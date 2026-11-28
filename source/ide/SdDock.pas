@@ -1028,24 +1028,8 @@ begin
 end;
 
 procedure TSdDockStatus.PaintBuffer(C: TCanvas);
-var
-  R: TRect;
-  Old: HFONT;
-  DC: HDC;
 begin
-  DC := C.Handle;
-  R := ClientRect;
-  UIFill(DC, R, clBtnFace);
-  { inside the view's flat frame: its sides go on down and close under the line - the view's
-    bottom line above parts the two }
-  UIVLine(DC, R.Left, R.Top, R.Bottom, clBtnShadow);
-  UIVLine(DC, R.Right - 1, R.Top, R.Bottom, clBtnShadow);
-  UIHLine(DC, R.Left, R.Right, R.Bottom - 1, clBtnShadow);
-  InflateRect(R, -4, 0);
-  Old := SelectObject(DC, UIFont.Handle);
-  UIText(DC, FText, R, DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX or
-    DT_PATH_ELLIPSIS, clBtnText);
-  SelectObject(DC, Old);
+  UIDrawViewStatus(C.Handle, ClientRect, FText);
 end;
 
 { ---------------------------------------------------------------- TSdDockSizer }

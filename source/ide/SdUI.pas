@@ -448,6 +448,9 @@ procedure UICloseTreeTheme;
 function UICheckBoxSize: Integer;          // the visual style's check box (13 at 96 DPI)
 procedure UIDrawGlyphButton(DC: HDC; const R: TRect; Glyph: TUIGlyph; State: TUIButtonState);
 procedure UIDrawBorder(DC: HDC; const R: TRect);           // the flat 1 px border of the views' lists
+{ a view's status line in R (UIDockTabHeight high), right under the view's frame: the frame's sides
+  go on down and close under it, the frame's bottom line above parts the two; Text in the UI font }
+procedure UIDrawViewStatus(DC: HDC; const R: TRect; const Text: string);
 procedure UIPaintFrameBorder(Wnd: HWND);                   // ... as the frame of a WS_BORDER window (WM_NCPAINT)
 { a tool button's highlight: a square box in a soft tint of the accent colour with a darker
   edge (bsHot), a stronger tint for bsDown and bsChecked; nothing for the other states }
@@ -3983,6 +3986,23 @@ end;
 procedure UIDrawBorder(DC: HDC; const R: TRect);
 begin
   UIFrame(DC, R, clBtnShadow);
+end;
+
+procedure UIDrawViewStatus(DC: HDC; const R: TRect; const Text: string);
+var
+  T: TRect;
+  Old: HFONT;
+begin
+  UIFill(DC, R, clBtnFace);
+  UIVLine(DC, R.Left, R.Top, R.Bottom, clBtnShadow);
+  UIVLine(DC, R.Right - 1, R.Top, R.Bottom, clBtnShadow);
+  UIHLine(DC, R.Left, R.Right, R.Bottom - 1, clBtnShadow);
+  T := R;
+  InflateRect(T, -4, 0);
+  Old := SelectObject(DC, UIFont.Handle);
+  UIText(DC, Text, T, DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX or DT_PATH_ELLIPSIS,
+    clBtnText);
+  SelectObject(DC, Old);
 end;
 
 { A window with WS_BORDER has a 1 px frame that Windows draws black: after its WM_NCPAINT this

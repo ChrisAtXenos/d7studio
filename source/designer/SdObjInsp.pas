@@ -2929,8 +2929,9 @@ begin
   end
   else
     Y := 2;
-  { Show status bar: a line of text below the list }
-  if OIOptions.ShowStatusBar then FStatusTop := ClientHeight - (H - 2) else FStatusTop := 0;
+  { Show status bar: a line of text below the list, inside its frame, as high as the dock's status
+    strip }
+  if OIOptions.ShowStatusBar then FStatusTop := ClientHeight - UIDockTabHeight else FStatusTop := 0;
   StripH := UIDockTabHeight;
   FTabs.SetBounds(1, Y, Max(0, W - 2), StripH);
   FFrameTop := Y + StripH;
@@ -2972,20 +2973,16 @@ procedure TObjectInspector.Paint;
 var
   DC: HDC;
   S: string;
-  TR: TRect;
 begin
   DC := Canvas.Handle;
   UIFill(DC, ClientRect, clBtnFace);
-  if FStatusTop > 0 then
+  if FStatusTop > FFrameTop then
   begin
-    if FFrameTop < FStatusTop then UIDrawBorder(DC, Rect(0, FFrameTop, ClientWidth, FStatusTop));
-    { as Delphi's: what the list leaves out }
+    UIDrawBorder(DC, Rect(0, FFrameTop, ClientWidth, FStatusTop));
+    { as Delphi's: what the list leaves out; the dock's status strip under the list's frame }
     if (FGrid <> nil) and (FGrid.HiddenCount > 0) then S := Format('%d hidden', [FGrid.HiddenCount])
     else S := 'All shown';
-    SelectObject(DC, Font.Handle);
-    TR := Rect(4, FStatusTop, ClientWidth - 4, ClientHeight);
-    UIText(DC, S, TR, DT_LEFT or DT_VCENTER or
-      DT_SINGLELINE or DT_NOPREFIX, clBtnText);
+    UIDrawViewStatus(DC, Rect(0, FStatusTop, ClientWidth, ClientHeight), S);
   end
   else if FFrameTop < ClientHeight then
     UIDrawBorder(DC, Rect(0, FFrameTop, ClientWidth, ClientHeight));

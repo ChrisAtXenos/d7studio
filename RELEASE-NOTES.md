@@ -11,6 +11,19 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.0.6.3] - 2026-11-28
+
+### Changed
+
+- **IDE**: the Object Inspector's status line (*Show status bar*) lies inside the property list's frame, under a line,
+  as the Components view's does.
+
+### Fixed
+
+- **Sources**: `source\D7Studio.dpr` builds in Delphi 7's IDE: the sources now carry its project options
+  (`D7Studio.dof`), which build it with runtime packages - without them the compiler stopped at "File not found:
+  'DesignIntf.dcu'".
+
 ## [1.0.6.2] - 2026-11-28
 
 ### Changed
@@ -458,7 +471,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.2...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.3...HEAD
+[1.0.6.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.2...v1.0.6.3
 [1.0.6.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.1...v1.0.6.2
 [1.0.6.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.0...v1.0.6.1
 [1.0.6.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.5.1...v1.0.6.0

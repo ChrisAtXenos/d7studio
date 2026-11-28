@@ -10,7 +10,10 @@ current Windows API.
 > RTL/VCL (`ModernMan`, `Utf8Mode`, `WindowsEx` ...), which a stock Delphi 7 does not have, so they
 > do not compile against it. Patch the Delphi 7 you build with by installing D7 Studio's setup, or
 > with `patch.ps1`, which comes with the patch, from an elevated PowerShell (see
-> [MODERNIZATION.md](MODERNIZATION.md)).
+> [MODERNIZATION.md](MODERNIZATION.md)). Then open `D7Studio.dpr` in Delphi 7's IDE and build it: its
+> `D7Studio.dof` builds it with runtime packages, `designide` among them - `DesignIntf` and the other
+> design-time units exist only in `designide.dcp`, so without them the compiler stops at "File not
+> found: 'DesignIntf.dcu'".
 
 ## Installing
 
