@@ -48,6 +48,7 @@ type
     aPMCompile: TAction;
     aPMBuild: TAction;
     aPMViewSource: TAction;
+    aPMPackageEditor: TAction;
     aPMStatusBar: TAction;
     ProjPopup: TPopupMenu;
     pmProjG1: TMenuItem;
@@ -65,6 +66,7 @@ type
     pmProjP4: TMenuItem;
     pmProjP5: TMenuItem;
     pmProjP6: TMenuItem;
+    pmProjP7: TMenuItem;
     pmProjG7: TMenuItem;
     pmProjG8: TMenuItem;
     pmProj1: TMenuItem;
@@ -454,6 +456,8 @@ begin
   aPMViewSource.Enabled := aPMSave.Enabled;
   aPMCompile.Enabled := aPMSave.Enabled and not Debugging and not Compiling;
   aPMBuild.Enabled := aPMCompile.Enabled;
+  { a package's editor: a closed package of the group is loaded for it (not while a compile runs) }
+  aPMPackageEditor.Enabled := (S <> '') and IsPackageFile(S) and (aPMSave.Enabled or not Compiling);
 end;
 
 function TProjectManagerView.SelectedProject: string;

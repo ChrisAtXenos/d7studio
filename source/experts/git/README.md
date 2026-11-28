@@ -19,9 +19,8 @@ IDE.
 
 The expert finds `git.exe` on the PATH, else in Git for Windows' folder (its registry key, the
 Program Files folders). **Settings...** in the Git view's menu names another one. The settings are
-under the IDE's registry key, in `Git`:
-- D7 Studio: `HKEY_CURRENT_USER\Software\D7Studio\Git`;
-- Delphi 7: `HKEY_CURRENT_USER\Software\Borland\Delphi\7.0\Git`.
+under the IDE's registry key, in `Git`: `HKEY_CURRENT_USER\Software\Borland\Delphi\7.0\Git` - D7 Studio shares Delphi 7's,
+so the settings are the same in both IDEs.
 
 ## Using it
 

@@ -12,8 +12,8 @@ unit SdEnvOptions;
 { D7 Studio - the values of Tools | Environment Options (Delphi 7's pages) and
   where they are kept ([Environment] ... in D7Studio.ini). The parts of the IDE read them here.
   The grid of the form designer stays in DesignEnv (SdFormDesigner), "Show compiler progress"
-  in SdSettings. The library folders start as Delphi 7's defaults in Delphi's folder
-  (SdDelphiDir); migrate.exe copies Delphi 7's own into the settings when D7 Studio is installed. }
+  in SdSettings. The library folders and the environment variables are Delphi 7's own,
+  read from and written to its registry key (SdDelphiDir.ReadDelphiValue): both IDEs share them. }
 
 interface
 
@@ -40,6 +40,11 @@ type
   TExpCategories = array of TExpCategory;
 
   TSdEnvOptions = class
+  private
+    { the library's folders and the variables as they were read from Delphi 7's key: Save writes
+      only what changed here, so what Delphi 7's IDE or an installer changed meanwhile stays }
+    FLibraryAsRead: TStringList;
+    FVarsAsRead: string;
   public
     { Preferences }
     AutosaveEditor, AutosaveDesktop, DesktopSymbols, AutoDragDocking: Boolean;
@@ -55,7 +60,7 @@ type
     OIShowReadOnly, OIBoldNonDefault, OIRefExpand, OIRefOnEvents: Boolean;
     OIColors: array[TOIColor] of TColor;
     OISpeedSetting: Integer;
-    { Library }
+    { Library: Delphi 7's, shared (its key's Library) }
     LibraryPath, BplOutputDir, DcpOutputDir, BrowsingPath: string;
     { Explorer (the Code Explorer; the Browser's view and scope) }
     ExAutoShow, ExHighlightIncomplete, ExShowSyntax, ExSortAlpha, ExFinishProperties: Boolean;
@@ -67,7 +72,8 @@ type
     TLSafeCall: Integer;
     TLIgnoreFlags: Boolean;
     TLFlags: array[0..3] of Boolean;    // Predefined, Restricted, Hidden, Can Create
-    { Environment Variables: the user's overrides (Name=Value) }
+    { Environment Variables: the user's overrides (Name=Value) - Delphi 7's, shared (its key's
+      Environment Variables) }
     VarOverrides: TStringList;
     { Components (D7 Studio's view of the palette; kept in [Components] as before) }
     CompClassic, CompHideCategory: Boolean;
@@ -157,6 +163,9 @@ const
   Sec = 'Environment';
   CompSec = 'Components';
   MetricSec = 'Metrics';
+  { the subkeys of Delphi 7's key D7 Studio shares: the library's folders, the user's variables }
+  LibrarySec = 'Library';
+  VariablesSec = 'Environment Variables';
 
 function ExpSortedCategories(const Sort: string): TExpCategories;
 var
@@ -364,12 +373,26 @@ constructor TSdEnvOptions.Create;
 begin
   inherited Create;
   VarOverrides := TStringList.Create;
+  FLibraryAsRead := TStringList.Create;
 end;
 
 destructor TSdEnvOptions.Destroy;
 begin
+  FLibraryAsRead.Free;
   VarOverrides.Free;
   inherited;
+end;
+
+{ the library's folders under their names in Delphi 7's key (Library) }
+function LibraryTable(E: TSdEnvOptions): TSdOptions;
+begin
+  Result := nil;
+  with E do
+    AddOptions(Result, [
+      OptStr('Search Path', LibraryPath),
+      OptStr('Package DPL Output', BplOutputDir),
+      OptStr('Package DCP Output', DcpOutputDir),
+      OptStr('Browsing Path', BrowsingPath)]);
 end;
 
 { the values of [Environment] and of [Components]: each key once, for reading and writing (in
@@ -411,10 +434,6 @@ begin
       AddOptions(Result, [OptColor('OIColor' + IntToStr(Ord(C)), OIColors[C])]);
     AddOptions(Result, [
       OptInt('OISpeedSetting', OISpeedSetting),
-      OptStr('LibraryPath', LibraryPath),
-      OptStr('BplOutputDir', BplOutputDir),
-      OptStr('DcpOutputDir', DcpOutputDir),
-      OptStr('BrowsingPath', BrowsingPath),
       OptFlag('ExAutoShow', ExAutoShow),
       OptFlag('ExHighlightIncomplete', ExHighlightIncomplete),
       OptFlag('ExShowSyntax', ExShowSyntax),
@@ -459,9 +478,9 @@ procedure TSdEnvOptions.Load;
 var
   C: TOIColor;
   I: Integer;
-  L: TStringList;
   X: TExpCategory;
   M: TMetricId;
+  T: TSdOptions;
 begin
   if Settings = nil then Exit;
   { the defaults: what a value missing from the settings is (EnvTable) }
@@ -491,7 +510,7 @@ begin
   OIRefOnEvents := True;
   for C := Low(TOIColor) to High(TOIColor) do OIColors[C] := DefaultOIColors[C];
   OISpeedSetting := 1;
-  { the library: Delphi 7's defaults, until it is changed here }
+  { the library: Delphi 7's defaults, for a Delphi 7 whose key has none }
   LibraryPath := '$(DELPHI)\Lib;$(DELPHI)\Bin;$(DELPHI)\Imports;$(DELPHI)\Projects\Bpl';
   BplOutputDir := '$(DELPHI)\Projects\Bpl';
   DcpOutputDir := '$(DELPHI)\Projects\Bpl';
@@ -530,19 +549,23 @@ begin
   ReadOptions(MetricTable(Self), Settings, MetricSec, []);
   for M := Low(TMetricId) to High(TMetricId) do
     ReadMetricSetting(Settings.ReadString(MetricSec, MetricDefs[M].Id, ''), Metrics[M]);
-  L := TStringList.Create;
-  try
-    Settings.ReadSectionValues('Environment Variables', L);
-    VarOverrides.Assign(L);
-  finally
-    L.Free;
+  { the library and the variables: Delphi 7's }
+  T := LibraryTable(Self);
+  FLibraryAsRead.Clear;
+  for I := 0 to High(T) do
+  begin
+    PString(T[I].Value)^ := ReadDelphiValue(LibrarySec, T[I].Key, PString(T[I].Value)^);
+    FLibraryAsRead.Add(T[I].Key + '=' + PString(T[I].Value)^);
   end;
+  ReadDelphiValues(VariablesSec, VarOverrides);
+  FVarsAsRead := VarOverrides.Text;
 end;
 
 function TSdEnvOptions.Save: Boolean;
 var
   I: Integer;
   M: TMetricId;
+  T: TSdOptions;
 begin
   Result := True;
   if Settings = nil then Exit;
@@ -554,9 +577,19 @@ begin
   WriteOptions(MetricTable(Self), Settings, MetricSec);
   for M := Low(TMetricId) to High(TMetricId) do
     Settings.WriteString(MetricSec, MetricDefs[M].Id, MetricSettingText(Metrics[M]));
-  Settings.EraseSection('Environment Variables');
-  for I := 0 to VarOverrides.Count - 1 do
-    Settings.WriteString('Environment Variables', VarOverrides.Names[I], VarOverrides.ValueFromIndex[I]);
+  { the library and the variables into Delphi 7's key: what changed here only }
+  T := LibraryTable(Self);
+  for I := 0 to High(T) do
+    if PString(T[I].Value)^ <> FLibraryAsRead.Values[T[I].Key] then
+    begin
+      WriteDelphiValue(LibrarySec, T[I].Key, PString(T[I].Value)^);
+      FLibraryAsRead.Values[T[I].Key] := PString(T[I].Value)^;
+    end;
+  if VarOverrides.Text <> FVarsAsRead then
+  begin
+    WriteDelphiValues(VariablesSec, VarOverrides);
+    FVarsAsRead := VarOverrides.Text;
+  end;
   Result := SaveSettings;
 end;
 

@@ -60,13 +60,15 @@ Setup changes Delphi 7's own folder:
   `ModernManUtf8.res` and `FastMM_FullDebugMode.dll`. The patched packages keep every export of
   Borland's, so Delphi 7's other packages load with them.
 - **D7 Studio** goes into `Bin`: `D7Studio.exe` with its map, Scintilla (`Scintilla.dll`,
-  `Lexilla.dll`), `migrate.exe`, `bugreport.exe` (*Help | Create Bug Report*), this file,
+  `Lexilla.dll`), `bugreport.exe` (*Help | Create Bug Report*), this file,
   [FEATURES.md](FEATURES.md), [RELEASE-NOTES.md](../RELEASE-NOTES.md) (what changed in each version),
   [MODERNIZATION.md](MODERNIZATION.md), [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (the
   licence of the IntelliJ Platform icons that D7 Studio's icons are made of) and `LICENSE.txt`,
   D7 Studio's license (MIT), which Setup also shows before it installs anything.
 - **D7 Studio's two experts**, the AI assistant and Git, go into `Projects\Bpl`: `AiHarness.bpl`
-  and `GitExpert.bpl`, design packages that D7 Studio loads (see "The IDE" below).
+  and `GitExpert.bpl`, design packages that Setup adds to Delphi 7's installed packages, so that
+  D7 Studio and Delphi 7's own IDE both load them (see "The IDE" below). Uninstalling takes them
+  out of that list again.
 - **Two demos** go into Delphi 7's `Demos` folder, as sources to open and build: `ModernDemo`, a
   tour of the modernized RTL/VCL, and `OtaDemo`, the Open Tools API demo. Uninstalling removes them
   with what was built in them.
@@ -97,14 +99,15 @@ Uninstalling D7 Studio puts Delphi 7's `Bin`, `Lib` and `Source` back as they we
 - The patched files get Borland's back from the backup; the files Setup added go.
 - Windows' stub of the WinHelp viewer comes back, with its owner and permissions; the viewer's
   other files go.
-- The files D7 Studio and `migrate` wrote go: in `Bin` its settings (`D7Studio.ini`,
-  `D7Studio.dof`, templates ...), `error.log`, `migrate.log`, `bugreport.txt`, `Debug\` and `Imports\` (type
+- The files D7 Studio wrote go: in `Bin` its settings (`D7Studio.ini`,
+  `D7Studio.dof` ...), `error.log`, `import.log`, `bugreport.txt`, `Debug\` and `Imports\` (type
   libraries imported without a project). Such files that were there before the installation
   stay, and so do files of other programs. A `Help2` folder that an earlier version of D7 Studio
   installed Delphi 7's help into is cleaned up the same way.
 - `Bin` gets its permissions back.
-- `HKEY_CURRENT_USER\Software\D7Studio` (D7 Studio's experts, the settings of its design windows
-  and experts) is deleted, for the user who uninstalls.
+- `HKEY_CURRENT_USER\Software\D7Studio`, where earlier versions kept the settings of the experts
+  and design windows, is deleted, for the user who uninstalls. What D7 Studio shares with Delphi 7
+  (below) stays Delphi 7's.
 
 Close D7 Studio, Delphi 7 and any WinHelp window first: the uninstaller does not start while a
 program runs from `Bin` or the WinHelp viewer runs.
@@ -114,35 +117,33 @@ Options in Setup:
   modernized RTL/VCL's document, the license and *Uninstall D7 Studio*. A desktop shortcut.
 - File associations, each off by default: `.dpr`, `.dpk`, `.bpg`, `.pas`, `.dfm`, `.inc`, `.res`,
   `.rc`, `.tlb`.
-- **Migrate the Delphi 7 configuration** into D7 Studio's settings: a checkbox on Setup's last
-  page, before *Launch D7 Studio*. It is checked on a first installation. Finish opens the
-  migration dialog, and D7 Studio starts when it is closed.
 
-**Migrating from Delphi 7.** The dialog shows what to take as a tree:
-- the groups: Library, Design packages, Experts, Files, Environment, Editor and Debugger Options,
-  Tools menu, Environment variables, History;
-- their parts, e.g. the library path apart from the browsing path, the editor's colours apart
-  from its key mapping, recent projects apart from history lists;
-- each design package, DLL expert, expert's settings, tool and environment variable that Delphi 7
-  has.
+**Shared with Delphi 7.** D7 Studio reads and writes these where Delphi 7's IDE keeps them, so a
+change made in one IDE shows in the other:
+- the installed design packages, enabled or not, and the DLL experts (Delphi 7's registry key,
+  `HKEY_CURRENT_USER\Software\Borland\Delphi\7.0`): a component package installed in either IDE
+  is on the other's palette too;
+- the library: the search path, the browsing path, the package output folders;
+- the environment variables;
+- the component palette's arrangement;
+- the code templates (`delphi32.dci`), the Object Repository (`Delphi32.dro`), the menu templates
+  (`delphi32.dmt`) and the component templates (`delphi.dct`) in Delphi 7's `Bin`;
+- the settings of the experts and of the design windows, under Delphi 7's key.
 
-*Migrate* closes it when the migration succeeds; when it fails, the report shows in the dialog.
-Either way the report goes to `migrate.log` next to `D7Studio.ini`. **Tools | Migrate from
-Delphi 7...**, a tool that Setup adds to D7 Studio's Tools menu, shows the same dialog at any time,
-also while D7 Studio runs (the settings count from its next start), and so does `migrate.exe`
-started on its own. From a
-command prompt: `migrate <folder> -WhatIf` shows what would change, `-Only <parts>` and
-`-Exclude <part>:<name>` choose, and `migrate -List -` prints the items (`migrate -Help` lists the
-parts).
+**Importing Delphi 7's settings.** The rest stays D7 Studio's own: Environment, Editor and
+Debugger Options, the editor's colours and key mapping, the file types, the To-Do List's filters,
+the default project options, the Tools menu, the history lists and the recent files.
+**Tools | Import Delphi 7 Settings...** copies Delphi 7's into D7 Studio, one way: Delphi 7 does
+not change. The dialog shows what to take as a tree - the groups, their parts (the editor's
+colours apart from its key mapping, recent projects apart from history lists) and each of
+Delphi 7's tools. *Import* closes it when the import succeeds; when it fails, the report shows in
+the dialog. Either way the report goes to `import.log` next to `D7Studio.ini`. D7 Studio takes the
+imported settings when it starts again, and offers to restart at once. It offers the import once,
+at the first start of a new installation.
 
-D7 Studio keeps its settings next to its EXE (`Bin\D7Studio.ini`); Setup lets the users write
-there. A new installation starts from default settings: editor,
-debugger, designer and formatter options, the library paths, the migration tool. An existing
-`D7Studio.ini` is kept; Setup only adds the migration tool to its Tools menu and the two experts to
-its design packages if they are missing. A new installation's design packages are Borland's
-standard ones and the two experts; migrating adds Delphi 7's.
-Its experts are listed in `HKCU\Software\D7Studio\Experts` and the `[Experts]` section of
-`D7Studio.ini`.
+D7 Studio keeps its own settings next to its EXE (`Bin\D7Studio.ini`); Setup lets the users write
+there. A new installation starts from default settings: editor, debugger, designer and formatter
+options. An existing `D7Studio.ini` is kept.
 
 ## The modernized RTL/VCL in your programs
 
@@ -291,8 +292,8 @@ IDE, area by area: what is new and what works better.
   of your own - every colour of the editor, its margins and highlights, the names by kind, the
   debugger's lines and the completion list, with a live sample; choosing an element shows where it
   is in the sample. Changing a built-in theme makes your own copy of it; themes can be duplicated,
-  renamed, deleted, imported and exported (`*.d7theme`). Migrating from Delphi 7 takes its current
-  colours.
+  renamed, deleted, imported and exported (`*.d7theme`). *Tools | Import Delphi 7 Settings* takes
+  Delphi 7's current colours.
 - **Projects and project groups** compiled with Delphi 7's dcc32; Win64 builds through RAD
   Studio's dcc64 when one is installed. A project's resource scripts (`{$R 'x.res' 'x.rc'}`, *Add
   to Project* of a `.rc`) are compiled by Delphi 7's brcc32 when they or a file they name change.
@@ -304,7 +305,8 @@ IDE, area by area: what is new and what works better.
   event log, evaluate/modify, CPU and FPU views.
 - **Resources and type libraries**: a resource view (bitmaps, icons, cursors, string tables,
   version, manifest), Import Type Library, Import ActiveX Control and the Type Library view.
-- **Experts**: Open Tools API experts (packages and DLLs), GExperts and CnWizards among them.
+- **Experts**: Open Tools API experts (packages and DLLs), GExperts and CnWizards among them. *Tools ▸ Environment
+  Options ▸ Experts* turns DLL experts on and off, adds, removes and orders them - Delphi 7's own list.
 - **AI assistant** (View ▸ AI Assistant): a chat in a dockable window that reads, searches, edits
   and compiles the code and changes forms through the IDE. It asks you before every change. Its
   backends: Claude (Anthropic's API), OpenAI, OpenRouter, Ollama, LM Studio and any
@@ -315,6 +317,7 @@ IDE, area by area: what is new and what works better.
   diffs and blame, and Git in the code editor's local menu (the editor's unsaved text included). It
   runs Git for Windows' `git.exe`.
 - Both experts are design packages that Setup installs (`AiHarness.bpl`, `GitExpert.bpl` in
-  Delphi 7's `Projects\Bpl`) and D7 Studio loads; Component ▸ Install Packages turns them off or
-  removes them. They use only Delphi 7's Tools API, so Delphi 7's own IDE can load them too.
+  Delphi 7's `Projects\Bpl`) and registers with Delphi 7, so both D7 Studio and Delphi 7's own IDE
+  load them (they use only Delphi 7's Tools API); Component ▸ Install Packages in either IDE turns
+  them off or removes them for both.
 - **Delphi 7's keyboard defaults** and menus.

@@ -12134,6 +12134,13 @@ object AppBuilder: TMainForm
       Hint = 'Formatter Options'
       OnExecute = ActTools
     end
+    object aImportDelphiSettings: TAction
+      Category = 'Tools'
+      Caption = '&Import Delphi 7 Settings...'
+      Hint = 'Import the settings of Delphi 7 that D7 Studio keeps apart'
+      ImageIndex = 257
+      OnExecute = ActTools
+    end
     object aFormatSource: TAction
       Category = 'Edit'
       Caption = 'F&ormat Source'
@@ -12923,6 +12930,9 @@ object AppBuilder: TMainForm
       end
       object ToolsGalleryItem: TMenuItem
         Action = ToolsGalleryCommand
+      end
+      object miImportDelphiSettings: TMenuItem
+        Action = aImportDelphiSettings
       end
       object N27: TMenuItem
         Caption = '-'

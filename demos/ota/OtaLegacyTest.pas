@@ -702,8 +702,8 @@ begin
   Check(IsWindow(ToolServices.GetParentHandle), 'GetParentHandle after a Free of ToolServices');
   Check(Pos('\Software\', ToolServices.GetBaseRegistryKey) = 1, 'GetBaseRegistryKey is a key under \Software',
     ToolServices.GetBaseRegistryKey);
-  Check(Pos('Borland', ToolServices.GetBaseRegistryKey) = 0, 'GetBaseRegistryKey is not Delphi''s key',
-    ToolServices.GetBaseRegistryKey);
+  Check(Pos('\Software\Borland\', ToolServices.GetBaseRegistryKey) = 1,
+    'GetBaseRegistryKey is Delphi 7''s key (D7 Studio shares it)', ToolServices.GetBaseRegistryKey);
   R := ToolServices.GetFormBounds(btCustomModule);
   ExpectInt('GetFormBounds(btCustomModule) width', R.Right - R.Left, 215);
   R := ToolServices.GetFormBounds(btForm);

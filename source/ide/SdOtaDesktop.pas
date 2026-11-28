@@ -15,8 +15,8 @@ unit SdOtaDesktop;
   setting through DeskUtil.IDEIniFile in its FormCreate and clears its instance variable through
   DeskUtil.GetFieldAddress in its FormDestroy, both called without a check: left nil, the window
   failed while it was made, and the expert with it.
-  * IDEIniFile: D7 Studio's registry key as an ini file (Delphi's: AppIniFile, its own key) - the
-    key IOTAServices.GetBaseRegistryKey names.
+  * IDEIniFile: Delphi 7's registry key, which D7 Studio shares, as an ini file (Delphi's:
+    AppIniFile) - the key IOTAServices.GetBaseRegistryKey names.
   * Register / Unregister / GetFieldAddress: the global variable that holds a desktop form, by the
     form's instance name (the third argument of RegisterDesktopFormClass).
   * The main window's created and shown events (DeskUtil's Add / RemoveMainForm*Event, DeskForm's
@@ -61,7 +61,7 @@ function DeskDebugText: string;
 implementation
 
 uses
-  Windows, SysUtils, Classes, IniFiles, Registry, DeskUtil, DeskForm, SdSettings, SdOtaCore;
+  Windows, SysUtils, Classes, IniFiles, Registry, DeskUtil, DeskForm, SdSettings, SdDelphiDir, SdOtaCore;
 
 type
   PDeskHandler = ^TMethod;
@@ -198,7 +198,7 @@ function DeskIniFile: TCustomIniFile;
 begin
   { one object for the whole session: designide's forms read and write through it and do not
     free it }
-  if IdeIni = nil then IdeIni := TRegistryIniFile.Create(SettingsRegKey);
+  if IdeIni = nil then IdeIni := TRegistryIniFile.Create(DelphiRegKey);
   Result := IdeIni;
 end;
 

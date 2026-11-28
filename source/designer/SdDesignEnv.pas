@@ -243,7 +243,7 @@ begin
 end;
 
 { Path and name, without extension, of the files Borland's designers keep next to the IDE:
-  the menu templates are <this>.dmt. }
+  the menu templates are <this>.dmt - Delphi 7's Bin\delphi32, shared with it. }
 function TSdDesignEnvironment.GetPathAndBaseExeName: string;
 begin
   Trace('GetPathAndBaseExeName');
@@ -256,8 +256,8 @@ begin
   Result := '';
 end;
 
-{ Registry key (HKEY_CURRENT_USER) under which design-time windows store their state. It is
-  D7 Studio's own key, never Delphi's: the user's Delphi settings stay untouched. }
+{ Registry key (HKEY_CURRENT_USER) under which design-time windows store their state: Delphi 7's,
+  which D7 Studio shares (SdDelphiDir.DelphiRegKey). }
 function TSdDesignEnvironment.GetBaseRegKey: string;
 begin
   Trace('GetBaseRegKey');

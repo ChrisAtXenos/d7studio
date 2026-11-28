@@ -1358,7 +1358,7 @@ begin
       except
         { a package's property editor failed: the rows made so far are shown, the error is
           kept in error.log }
-        on E: Exception do LogException(E, 'Object Inspector: the properties of the selection', SettingsDir + 'error.log');
+        on E: Exception do LogException(E, 'Object Inspector: the properties of the selection', ErrorLogFile);
       end;
       FRows.Sort(CompareRows);
       { the categories expanded before open again (from the last: an expansion moves the rows

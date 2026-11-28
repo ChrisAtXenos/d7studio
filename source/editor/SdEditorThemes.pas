@@ -14,13 +14,13 @@ unit SdEditorThemes;
   Debugger, Code Insight); D7 Studio's built-in themes Light, Dark and Classic; the text a theme
   is kept as - a section of the settings or of a theme file -; and Delphi 7's colours (the 28
   elements of its Color page) as a theme's: the settings of earlier versions of D7 Studio and
-  migrate's import of Delphi 7.
+  Tools | Import Delphi 7 Settings.
 
   A colour clDefault is the element's Default: SdEditorOptions.ElementFore / ElementBack work it
   out from the theme (the plain text's colours, D7 Studio's Light or Dark for such a ground). A
   theme keeps a Pascal element's colour that is Plain text's as Default (FollowPlainText), so a
   new Plain text colour changes every element without one of its own.
-  This unit needs nothing of the IDE: migrate.exe uses it as well. }
+  This unit needs nothing of the IDE's forms: the import (SdImportOptions) uses it as well. }
 
 interface
 

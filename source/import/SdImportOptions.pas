@@ -7,44 +7,41 @@
 {                                                          }
 {**********************************************************}
 
-unit MigOptions;
+unit SdImportOptions;
 
-{ migrate - Delphi 7's option values into D7Studio.ini: the library folders; Environment,
-  Editor and Debugger Options, the palette's arrangement, the To-Do List's filters; the Tools
-  menu; the environment variables; the history lists and the recent files.
+{ Tools | Import Delphi 7 Settings - Delphi 7's option values into D7Studio.ini: Environment,
+  Editor and Debugger Options, the To-Do List's filters; the Tools menu; the history lists and the
+  recent files.
 
   Where D7 Studio reads a value in Delphi 7's layout (TDelphiValues: [Editor], [Debugger],
   [Editor Source Options\<ID>], [ToDo List]) the key keeps Delphi's name and text; its own keys
   ([Environment], [Designer] ...) get the value converted - flags as 1 / 0. Delphi 7's editor
-  colours become D7 Studio's colour theme in use (MigrateColors, SdEditorThemes). A value of
-  Delphi 7 replaces D7 Studio's; lists (folders, tools, histories) are merged. D7 Studio reads no
-  registry for its options: a value its settings lack is taken from Delphi 7.
+  colours become D7 Studio's colour theme in use (ImportColors, SdEditorThemes). A value of
+  Delphi 7 replaces D7 Studio's; lists (tools, histories) are merged. D7 Studio reads none of these
+  options from Delphi 7's key: a value its settings lack is its own default.
 
-  Each procedure migrates the parts of its group that the run takes (MigCore.Wanted); the tools
-  and the environment variables are items that can be left out one by one (MigCore.ItemExcluded),
-  which List* gives to MigCore.ListItems. }
+  Each procedure imports the parts of its group that the run takes (SdImportCore.Wanted); the tools
+  are items that can be left out one by one (SdImportCore.ItemExcluded), which ListTools gives to
+  SdImportCore.ListItems. }
 
 interface
 
 uses
   Classes;
 
-procedure MigrateLibrary;
-procedure MigrateEnvironment;
-procedure MigrateEditor;
-procedure MigrateDebugger;
-procedure MigrateTools;
-procedure MigrateVariables;
-procedure MigrateHistory;
+procedure ImportEnvironment;
+procedure ImportEditor;
+procedure ImportDebugger;
+procedure ImportTools;
+procedure ImportHistory;
 
-{ the items of the parts tools and variables (MigCore.ListItems) }
+{ the items of the part tools (SdImportCore.ListItems) }
 procedure ListTools(List: TStrings);
-procedure ListVariables(List: TStrings);
 
 implementation
 
 uses
-  SysUtils, Graphics, MigCore, SdEditorThemes;
+  SysUtils, Graphics, SdDelphiDir, SdImportCore, SdEditorThemes;
 
 type
   { how a value of Delphi 7 becomes D7 Studio's: as it is, a flag 1 / 0, a path ($(DELPHI)\...),
@@ -53,7 +50,7 @@ type
 
 const
   { the values of [Editor] in Delphi's names: Editor\Options, Code Insight (its colours are the
-    theme's: MigrateColors) }
+    theme's: ImportColors) }
   EditorNames = 'Insert|Cursor Through Tabs|Group Undo|Cursor Beyond EOF|Undo After Save|' +
     'BRIEF RegEx|Persistent Blocks|Overwrite Blocks|Double Click Line|Find Text At Cursor|' +
     'Force Cut Copy Enabled|Preserve Line Ends|Find AutoCompletes|Undo Limit|BRIEF Cursor Shapes|' +
@@ -114,7 +111,7 @@ begin
     cvFlag: Result := FlagText(V);
     cvPath: Result := StudioPath(V);
     cvPathList: Result := StudioPathList(V);
-    cvFile: Result := ExpandDelphi(V);
+    cvFile: Result := ExpandDelphiMacros(V);
   else
     Result := V;
   end;
@@ -131,7 +128,7 @@ begin
   try
     Split(Names, L);
     for I := 0 to L.Count - 1 do
-      if DelphiValue(SubKey, L[I], V) then SetSetting(Section, L[I], V);
+      if FindDelphiValue(SubKey, L[I], V) then SetSetting(Section, L[I], V);
   finally
     L.Free;
   end;
@@ -146,7 +143,7 @@ begin
   I := 0;
   while I < High(Pairs) do
   begin
-    if DelphiValue(SubKey, Pairs[I], V) then SetSetting(Section, Pairs[I + 1], Convert(V, Conv));
+    if FindDelphiValue(SubKey, Pairs[I], V) then SetSetting(Section, Pairs[I + 1], Convert(V, Conv));
     Inc(I, 2);
   end;
 end;
@@ -157,7 +154,7 @@ var
   I: Integer;
   V: string;
 begin
-  if not DelphiValue(SubKey, Name, V) then Exit;
+  if not FindDelphiValue(SubKey, Name, V) then Exit;
   for I := 0 to High(Choices) do
     if Pos(UpperCase(Choices[I]), UpperCase(V)) > 0 then
     begin
@@ -196,36 +193,6 @@ begin
   end;
 end;
 
-{ a value of Delphi 7's library: a folder list merged into D7 Studio's (Delphi 7's alone when the
-  settings have none), a folder replaced }
-procedure MigrateLibraryValue(const Name, Key: string; List: Boolean);
-var
-  V: string;
-begin
-  if not DelphiValue('Library', Name, V) then Exit;
-  if List then
-    SetSetting('Environment', Key, MergeFolders(Settings.ReadString('Environment', Key, ''), V))
-  else
-    SetSetting('Environment', Key, StudioPath(V));
-end;
-
-procedure MigrateLibrary;
-begin
-  Part('Library (Environment Options | Library)');
-  if not DelphiKeyExists('Library') then
-  begin
-    Say('Delphi 7 has no library settings');
-    Exit;
-  end;
-  if Wanted('library.search') then MigrateLibraryValue('Search Path', 'LibraryPath', True);
-  if Wanted('library.browsing') then MigrateLibraryValue('Browsing Path', 'BrowsingPath', True);
-  if Wanted('library.output') then
-  begin
-    MigrateLibraryValue('Package DPL Output', 'BplOutputDir', False);
-    MigrateLibraryValue('Package DCP Output', 'DcpOutputDir', False);
-  end;
-end;
-
 { --- Environment, Editor and Debugger Options --- }
 
 { a flag of Delphi 7's key (True, Yes, 1); False when it is not there }
@@ -233,7 +200,7 @@ function DelphiFlag(const SubKey, Name: string): Boolean;
 var
   V: string;
 begin
-  Result := DelphiValue(SubKey, Name, V) and (FlagText(V) = '1');
+  Result := FindDelphiValue(SubKey, Name, V) and (FlagText(V) = '1');
 end;
 
 { D7 Studio's colours of before themes go: Delphi 7's take their place }
@@ -243,16 +210,16 @@ var
 
   procedure Drop(const Key: string);
   begin
-    if not Settings.ValueExists('Editor', Key) then Exit;
-    Settings.DeleteKey('Editor', Key);
+    if not StudioSettings.ValueExists('Editor', Key) then Exit;
+    StudioSettings.DeleteKey('Editor', Key);
     Inc(SettingsChanged);
     Say(Format('[Editor] %s removed (a colour of before themes)', [Key]));
   end;
 
 begin
-  if Settings.SectionExists(OldHighlightSection) then
+  if StudioSettings.SectionExists(OldHighlightSection) then
   begin
-    Settings.EraseSection(OldHighlightSection);
+    StudioSettings.EraseSection(OldHighlightSection);
     Inc(SettingsChanged);
     Say(Format('[%s] removed (the colours of before themes)', [OldHighlightSection]));
   end;
@@ -266,7 +233,7 @@ end;
   Studio's colour theme in use: the built-in theme that has the same colours (Delphi 7's Classic is
   D7 Studio's), else the user's theme "Delphi 7", made anew. What Delphi 7 has no element for - the
   frame, the highlights - is the theme's Default. }
-procedure MigrateColors;
+procedure ImportColors;
 var
   D: TDelphiColors;
   DE: TDelphiElement;
@@ -284,7 +251,7 @@ begin
   begin
     FillChar(D[DE], SizeOf(D[DE]), 0);
     K := 'Editor\Highlight\' + DelphiElementKeys[DE];
-    if not DelphiValue(K, 'Foreground Color New', Fore) or not DelphiValue(K, 'Background Color New', Back) then
+    if not FindDelphiValue(K, 'Foreground Color New', Fore) or not FindDelphiValue(K, 'Background Color New', Back) then
       Continue;
     D[DE].Fore := ThemeTextColor(Fore);
     D[DE].Back := ThemeTextColor(Back);
@@ -301,9 +268,9 @@ begin
   for E := eeCompletion to eeCompAbstract do C[E] := B[E];
   ColorsFromDelphi(D, C);
   for E := Low(DelphiSymbolKeys) to High(DelphiSymbolKeys) do
-    if DelphiValue('Code Insight', DelphiSymbolKeys[E], V) and (ThemeTextColor(V) <> clDefault) then
+    if FindDelphiValue('Code Insight', DelphiSymbolKeys[E], V) and (ThemeTextColor(V) <> clDefault) then
       C[E].Fore := ThemeTextColor(V);
-  if DelphiValue('Code Insight', DelphiInsightBackKey, V) and (ThemeTextColor(V) <> clDefault) then
+  if FindDelphiValue('Code Insight', DelphiInsightBackKey, V) and (ThemeTextColor(V) <> clDefault) then
     C[eeCompletion].Back := ThemeTextColor(V);
   DropOldColors;
   Name := BuiltinThemeOf(C);
@@ -327,7 +294,7 @@ begin
   SetSetting('Editor', 'Color SpeedSetting', Name);
 end;
 
-procedure MigrateFileTypes;
+procedure ImportFileTypes;
 var
   IDs, Types: TStringList;
   I: Integer;
@@ -337,9 +304,9 @@ begin
   try
     DelphiSubKeys('Editor\Source Options', IDs);
     { a list in the settings is the whole list (D7 Studio drops what it does not name) }
-    if Settings.ValueExists('Editor Source Options', 'Types') then
+    if StudioSettings.ValueExists('Editor Source Options', 'Types') then
     begin
-      Types.CommaText := Settings.ReadString('Editor Source Options', 'Types', '');
+      Types.CommaText := StudioSettings.ReadString('Editor Source Options', 'Types', '');
       for I := 0 to IDs.Count - 1 do
         if Types.IndexOf(IDs[I]) < 0 then Types.Add(IDs[I]);
       SetSetting('Editor Source Options', 'Types', Types.CommaText);
@@ -352,7 +319,7 @@ begin
   end;
 end;
 
-procedure MigrateEditor;
+procedure ImportEditor;
 var
   V: string;
 begin
@@ -363,14 +330,14 @@ begin
     CopySame('Code Insight', 'Editor', InsightNames);
     CopySame('Debugging', 'Editor', 'ToolTip Watches');
   end;
-  if Wanted('editor.keymapping') and DelphiValue('Editor\Options', 'Editor Keymapping', V) then
+  if Wanted('editor.keymapping') and FindDelphiValue('Editor\Options', 'Editor Keymapping', V) then
     if InList(V, KeymapNames) then SetSetting('Editor', 'Editor Keymapping', V)
-    else Warn(Format('the keymapping "%s" is not one of D7 Studio''s: not migrated', [V]));
-  if Wanted('editor.colors') then MigrateColors;
-  if Wanted('editor.filetypes') then MigrateFileTypes;
+    else Warn(Format('the keymapping "%s" is not one of D7 Studio''s: not imported', [V]));
+  if Wanted('editor.colors') then ImportColors;
+  if Wanted('editor.filetypes') then ImportFileTypes;
 end;
 
-procedure MigrateDebugger;
+procedure ImportDebugger;
 var
   L: TStringList;
   I: Integer;
@@ -398,7 +365,7 @@ begin
   end;
 end;
 
-procedure MigrateObjectInspector;
+procedure ImportObjectInspector;
 var
   I: Integer;
   V: string;
@@ -412,7 +379,7 @@ begin
   Custom := False;
   Any := False;
   for I := 0 to High(OIColorValues) do
-    if DelphiValue('Object Inspector', OIColorValues[I], V) then
+    if FindDelphiValue('Object Inspector', OIColorValues[I], V) then
     begin
       Any := True;
       SetSetting('Environment', OIColorKeys[I], V);
@@ -424,7 +391,7 @@ begin
     else SetSetting('Environment', 'OISpeedSetting', '1');
 end;
 
-procedure MigrateTypeLibrary;
+procedure ImportTypeLibrary;
 var
   V, U: string;
 begin
@@ -432,71 +399,25 @@ begin
     'IgnorePreDeclId', 'TLFlag0', 'IgnoreReserved', 'TLFlag1', 'IgnoreHidden', 'TLFlag2',
     'IgnoreCanCreate', 'TLFlag3'], cvFlag);
   { Safecall function mapping: All v-table interfaces (0), Only dual interfaces (1), Do not map (2) }
-  if DelphiValue('Type Library', 'SafeCallMapping', V) then
+  if FindDelphiValue('Type Library', 'SafeCallMapping', V) then
   begin
     U := UpperCase(V);
     if Pos('DUAL', U) > 0 then SetSetting('Environment', 'TLSafeCall', '1')
     else if (Pos('NOT ', U) > 0) or (Pos('N''T', U) > 0) then SetSetting('Environment', 'TLSafeCall', '2')
     else if (Pos('V-TABLE', U) > 0) or (Pos('ALL ', U) > 0) then SetSetting('Environment', 'TLSafeCall', '0')
-    else Warn(Format('Type Library | SafeCallMapping "%s" is not known: not migrated', [V]));
+    else Warn(Format('Type Library | SafeCallMapping "%s" is not known: not imported', [V]));
   end;
   { the folder of imported units: set unless it is D7 Studio's default (<settings>\Imports) }
-  if DelphiValue('ActiveX Controls', 'UnitDirName', V) and (V <> '') then
+  if FindDelphiValue('ActiveX Controls', 'UnitDirName', V) and (V <> '') then
   begin
-    V := ExpandDelphi(V);
-    if Settings.ValueExists('Import Type Library', 'UnitDir') or not SamePath(V, SettingsDir + '\Imports') then
+    V := ExpandDelphiMacros(V);
+    if StudioSettings.ValueExists('Import Type Library', 'UnitDir') or not SamePath(V, SettingsDir + '\Imports') then
       SetSetting('Import Type Library', 'UnitDir', V);
   end;
 end;
 
-{ Delphi's palette (Palette: <page>=Unit.TClass;...) in D7 Studio's layout ([Palette]: .Order,
-  <page>=TClass;..., the Frames tool as Frames, <page>.Hidden=...); pages without components
-  are left out }
-procedure MigratePalette;
-var
-  Vals, Items, Lines: TStringList;
-  I, K, D: Integer;
-  Name, Classes, Order, C: string;
-begin
-  Vals := TStringList.Create;
-  Items := TStringList.Create;
-  Lines := TStringList.Create;
-  try
-    DelphiValueList('Palette', Vals);
-    if Vals.Count = 0 then Exit;
-    Order := '';
-    for I := 0 to Vals.Count - 1 do
-    begin
-      Name := Vals.Names[I];
-      SplitList(Vals.ValueFromIndex[I], Items);
-      Classes := '';
-      for K := 0 to Items.Count - 1 do
-      begin
-        C := Items[K];
-        if C[1] = '.' then Delete(C, 1, 1)
-        else
-        begin
-          D := LastDelimiter('.', C);
-          if D > 0 then Delete(C, 1, D);
-        end;
-        if C <> '' then Classes := Classes + C + ';';
-      end;
-      if Classes = '' then Continue;
-      if not SameText(Copy(Name, Length(Name) - 6, 7), '.Hidden') then Order := Order + Name + ';';
-      Lines.Add(Name + '=' + Classes);
-    end;
-    Lines.Insert(0, '.Order=' + Order);
-    if ReplaceSection('Palette', Lines) then
-      Say(Format('[Palette]: Delphi 7''s arrangement of the components (%d pages)', [Lines.Count - 1]));
-  finally
-    Lines.Free;
-    Items.Free;
-    Vals.Free;
-  end;
-end;
-
 { Environment Options | Explorer, and Class Completion's "Finish incomplete properties" }
-procedure MigrateExplorer;
+procedure ImportExplorer;
 const
   { the Code Explorer's categories: Delphi's keys (SdEnvOptions' ExpCategoryKeys) }
   ExplorerKeys: array[0..16] of string = ('Private', 'Protected', 'Public', 'Published', 'Fields',
@@ -519,7 +440,7 @@ begin
   CopyMapped('Class Completion', 'Environment', ['Finish properties', 'ExFinishProperties'], cvFlag);
 end;
 
-procedure MigrateEnvironment;
+procedure ImportEnvironment;
 begin
   Part('Environment Options');
   if Wanted('environment.preferences') then
@@ -541,10 +462,9 @@ begin
       'Show Component Captions', 'ShowCaptions'], cvFlag);
     CopyMapped('Form Design', 'Designer', ['Grid Size X', 'GridX', 'Grid Size Y', 'GridY'], cvText);
   end;
-  if Wanted('environment.inspector') then MigrateObjectInspector;
-  if Wanted('environment.explorer') then MigrateExplorer;
-  if Wanted('environment.typelibrary') then MigrateTypeLibrary;
-  if Wanted('environment.palette') then MigratePalette;
+  if Wanted('environment.inspector') then ImportObjectInspector;
+  if Wanted('environment.explorer') then ImportExplorer;
+  if Wanted('environment.typelibrary') then ImportTypeLibrary;
   if Wanted('environment.todo') then CopySame('ToDo List', 'ToDo List', 'HiddenCategories|HiddenOwners|HiddenItems');
 end;
 
@@ -570,12 +490,12 @@ var
   S, T: string;
   I: Integer;
 begin
-  if not DelphiValue('Transfer', 'Count', S) then Exit;
+  if not FindDelphiValue('Transfer', 'Count', S) then Exit;
   for I := 0 to StrToIntDef(S, 0) - 1 do
-    if DelphiValue('Transfer', 'Title' + IntToStr(I), T) then AddItem(List, 'tools', T, MenuText(T));
+    if FindDelphiValue('Transfer', 'Title' + IntToStr(I), T) then AddItem(List, 'tools', T, MenuText(T));
 end;
 
-procedure MigrateTools;
+procedure ImportTools;
 var
   Cur: TStringList;
   Lines: TStringList;
@@ -583,7 +503,7 @@ var
   T, P, W, A, S: string;
 begin
   Part('Tools menu (Tools | Configure Tools)');
-  if not DelphiValue('Transfer', 'Count', S) then
+  if not FindDelphiValue('Transfer', 'Count', S) then
   begin
     Say('Delphi 7 has no tools');
     Exit;
@@ -593,28 +513,28 @@ begin
   Cur := TStringList.Create;
   Lines := TStringList.Create;
   try
-    M := Settings.ReadInteger('Transfer', 'Count', 0);
+    M := StudioSettings.ReadInteger('Transfer', 'Count', 0);
     for I := 0 to M - 1 do
     begin
       S := IntToStr(I);
-      Cur.Add(Settings.ReadString('Transfer', 'Title' + S, '') + #9 + Settings.ReadString('Transfer', 'Path' + S, '') +
-        #9 + Settings.ReadString('Transfer', 'WorkingDir' + S, '') + #9 + Settings.ReadString('Transfer', 'Params' + S, ''));
+      Cur.Add(StudioSettings.ReadString('Transfer', 'Title' + S, '') + #9 + StudioSettings.ReadString('Transfer', 'Path' + S, '') +
+        #9 + StudioSettings.ReadString('Transfer', 'WorkingDir' + S, '') + #9 + StudioSettings.ReadString('Transfer', 'Params' + S, ''));
     end;
     for I := 0 to N - 1 do
     begin
       S := IntToStr(I);
-      if not DelphiValue('Transfer', 'Title' + S, T) then Continue;
+      if not FindDelphiValue('Transfer', 'Title' + S, T) then Continue;
       if ItemExcluded('tools', T) then
       begin
         Say(Format('left out: the tool "%s"', [T]));
         Continue;
       end;
-      if not DelphiValue('Transfer', 'Path' + S, P) then P := '';
-      if not DelphiValue('Transfer', 'WorkingDir' + S, W) then W := '';
-      if not DelphiValue('Transfer', 'Params' + S, A) then A := '';
+      if not FindDelphiValue('Transfer', 'Path' + S, P) then P := '';
+      if not FindDelphiValue('Transfer', 'WorkingDir' + S, W) then W := '';
+      if not FindDelphiValue('Transfer', 'Params' + S, A) then A := '';
       { D7 Studio does not expand $(DELPHI) in a tool's program and folder: full names }
-      P := ExpandDelphi(P);
-      W := ExpandDelphi(W);
+      P := ExpandDelphiMacros(P);
+      W := ExpandDelphiMacros(W);
       { the same title: Delphi 7's tool takes its place }
       M := -1;
       for K := 0 to Cur.Count - 1 do
@@ -652,41 +572,6 @@ begin
   end;
 end;
 
-{ --- environment variables --- }
-
-procedure ListVariables(List: TStrings);
-var
-  L: TStringList;
-  I: Integer;
-begin
-  L := TStringList.Create;
-  try
-    DelphiValueList('Environment Variables', L);
-    for I := 0 to L.Count - 1 do
-      AddItem(List, 'variables', L.Names[I], L.Names[I] + ' = ' + L.ValueFromIndex[I]);
-  finally
-    L.Free;
-  end;
-end;
-
-procedure MigrateVariables;
-var
-  L: TStringList;
-  I: Integer;
-begin
-  Part('Environment variables (Environment Options | Environment Variables)');
-  L := TStringList.Create;
-  try
-    DelphiValueList('Environment Variables', L);
-    if L.Count = 0 then Say('Delphi 7 overrides none');
-    for I := 0 to L.Count - 1 do
-      if ItemExcluded('variables', L.Names[I]) then Say(Format('left out: the variable %s', [L.Names[I]]))
-      else SetSetting('Environment Variables', L.Names[I], L.ValueFromIndex[I]);
-  finally
-    L.Free;
-  end;
-end;
-
 { --- history lists and recent files --- }
 
 const
@@ -711,23 +596,23 @@ begin
 end;
 
 { a history list: D7 Studio's entries, then Delphi's it lacks (any case), at most HistoryMax }
-procedure MigrateHistoryList(const DelphiName, StudioName: string; Paths: Boolean);
+procedure ImportHistoryList(const DelphiName, StudioName: string; Paths: Boolean);
 var
   Sec, V: string;
   Items, Lines: TStringList;
   I, N: Integer;
 
 begin
-  if not DelphiValue('History Lists\' + DelphiName, 'Count', V) then Exit;
+  if not FindDelphiValue('History Lists\' + DelphiName, 'Count', V) then Exit;
   Sec := 'HistoryLists\' + StudioName;
   Items := TStringList.Create;
   Lines := TStringList.Create;
   try
-    N := Settings.ReadInteger(Sec, 'Count', 0);
-    for I := 0 to N - 1 do AddDistinct(Items, Settings.ReadString(Sec, 'Item' + IntToStr(I), ''), HistoryMax);
+    N := StudioSettings.ReadInteger(Sec, 'Count', 0);
+    for I := 0 to N - 1 do AddDistinct(Items, StudioSettings.ReadString(Sec, 'Item' + IntToStr(I), ''), HistoryMax);
     N := StrToIntDef(V, 0);
     for I := 0 to N - 1 do
-      if DelphiValue('History Lists\' + DelphiName, 'Item' + IntToStr(I), V) then
+      if FindDelphiValue('History Lists\' + DelphiName, 'Item' + IntToStr(I), V) then
         if Paths then AddDistinct(Items, MergeFolders('', V), HistoryMax) else AddDistinct(Items, V, HistoryMax);
     Lines.Add('Count=' + IntToStr(Items.Count));
     for I := 0 to Items.Count - 1 do Lines.Add('Item' + IntToStr(I) + '=' + Items[I]);
@@ -740,7 +625,7 @@ end;
 
 { Closed Files / Closed Projects (File_0=SourceModule,'<file>',...): the files that exist, after
   D7 Studio's own ([RecentFiles] / [RecentProjects] File0.., newest first) }
-procedure MigrateRecent(const SubKey, Section: string);
+procedure ImportRecent(const SubKey, Section: string);
 var
   Vals, Items, Lines: TStringList;
   I, A, B: Integer;
@@ -751,9 +636,9 @@ begin
   Items := TStringList.Create;
   Lines := TStringList.Create;
   try
-    DelphiValueList(SubKey, Vals);
+    ReadDelphiValues(SubKey, Vals);
     if Vals.Count = 0 then Exit;
-    for I := 0 to RecentMax - 1 do AddDistinct(Items, Settings.ReadString(Section, 'File' + IntToStr(I), ''), RecentMax);
+    for I := 0 to RecentMax - 1 do AddDistinct(Items, StudioSettings.ReadString(Section, 'File' + IntToStr(I), ''), RecentMax);
     for I := 0 to RecentMax - 1 do
     begin
       S := Vals.Values['File_' + IntToStr(I)];
@@ -774,7 +659,7 @@ begin
   end;
 end;
 
-procedure MigrateHistory;
+procedure ImportHistory;
 var
   I, E: Integer;
   D: string;
@@ -785,11 +670,11 @@ begin
     begin
       E := Pos('=', HistoryNames[I]);
       D := Copy(HistoryNames[I], 1, E - 1);
-      MigrateHistoryList(D, Copy(HistoryNames[I], E + 1, MaxInt),
+      ImportHistoryList(D, Copy(HistoryNames[I], E + 1, MaxInt),
         InList(D, 'hlLibraryPath|hlDPLOutput|hlDCPOutput|hIBrowsingPath'));
     end;
-  if Wanted('history.projects') then MigrateRecent('Closed Projects', 'RecentProjects');
-  if Wanted('history.files') then MigrateRecent('Closed Files', 'RecentFiles');
+  if Wanted('history.projects') then ImportRecent('Closed Projects', 'RecentProjects');
+  if Wanted('history.files') then ImportRecent('Closed Files', 'RecentFiles');
 end;
 
 end.

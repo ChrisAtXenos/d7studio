@@ -12,7 +12,7 @@ unit SdEnvOptionsFrame;
 { D7 Studio - Tools | Environment Options: Delphi 7's dialog, D7 Studio's additions on its pages
   (Preferences: Auto close on successful compile under Show compiler progress, User interface -
   the UI font, the fixed-size font, the zoom key, the dialogs' background; Designer: Show form positioner,
-  Snap lines) and its own pages Components and Metrics. The values: SdEnvOptions, the form grid in
+  Snap lines) and its own pages Experts (SdExpertList), Components and Metrics. The values: SdEnvOptions, the form grid in
   DesignEnv. A frame: the section Environment Options of the Options dialog (SdOptionsDlg), its
   pages without tabs. The editor's options are a section of their own (SdEditorOptionsFrame). }
 
@@ -20,7 +20,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls,
-  CheckLst, ActnList, SdEnvOptions, SdVarLists, SdMetrics;
+  CheckLst, ActnList, SdEnvOptions, SdVarLists, SdExpertList, SdMetrics;
 
 type
   TEnvOptionsFrame = class(TFrame)
@@ -163,7 +163,14 @@ type
     bEdit: TButton;
     bDelete: TButton;
     lvUserVars: TListView;
-
+    tsExperts: TTabSheet;
+    lblExperts: TLabel;
+    lblExpertsNote: TLabel;
+    lvExperts: TListView;
+    btnExpertAdd: TButton;
+    btnExpertRemove: TButton;
+    btnExpertUp: TButton;
+    btnExpertDown: TButton;
     tsComponents: TTabSheet;
     gbCompView: TGroupBox;
     chkCompClassic: TCheckBox;
@@ -210,6 +217,10 @@ type
     aVarNew: TAction;
     aVarEdit: TAction;
     aVarDelete: TAction;
+    aExpertAdd: TAction;
+    aExpertRemove: TAction;
+    aExpertUp: TAction;
+    aExpertDown: TAction;
     procedure BrowseDirExecute(Sender: TObject);
     procedure EditListExecute(Sender: TObject);
     procedure aPageAddExecute(Sender: TObject);
@@ -243,6 +254,7 @@ type
     FMetrics: TMetricSettings;      // Metrics: the settings as the page has them (the check boxes: On)
     FMetricShowing: Boolean;        // ... the chosen metric's boxes being filled
     FVars: TSdVarLists;             // the Environment Variables page and its commands (aVar...)
+    FExperts: TSdExpertList;        // the Experts page and its commands (aExpert...)
     FColors: array[TOIColor] of TColor;
     FPages: TStringList;            // palette pages; Objects: TStringList of class names
     FHidden: TStringList;           // components taken off the palette: Class=Page
@@ -346,6 +358,7 @@ var
   K: TSdWheelZoomKey;
 begin
   FVars := TSdVarLists.Create(lvSystemVars, lvUserVars, aVarOverride, aVarNew, aVarEdit, aVarDelete);
+  FExperts := TSdExpertList.Create(lvExperts, aExpertAdd, aExpertRemove, aExpertUp, aExpertDown);
   FPages := TStringList.Create;
   FHidden := TStringList.Create;
   for C := Low(TOIColor) to High(TOIColor) do lbColors.Items.Add(OIColorNames[C]);
@@ -369,6 +382,7 @@ var
   I: Integer;
 begin
   FVars.Free;
+  FExperts.Free;
   if FPages <> nil then                     // nil after a layout pass (UILayoutPass)
     for I := 0 to FPages.Count - 1 do FPages.Objects[I].Free;
   FPages.Free;
@@ -487,6 +501,8 @@ begin
   OverrideClick(nil);
   { Environment Variables }
   FVars.Fill(E.VarOverrides);
+  { Experts: Delphi 7's lists }
+  FExperts.Fill;
   { Components }
   chkCompClassic.Checked := E.CompClassic;
   chkCompCategories.Checked := not E.CompHideCategory;
@@ -592,6 +608,7 @@ begin
   E.TLFlags[2] := HiddenOverride.Checked;
   E.TLFlags[3] := CanCreateOverride.Checked;
   FVars.GetOverrides(E.VarOverrides);
+  FExperts.Save;
   E.CompClassic := chkCompClassic.Checked;
   E.CompHideCategory := not chkCompCategories.Checked;
   if cbCompSort.ItemIndex >= 0 then E.CompSort := cbCompSort.ItemIndex;
@@ -789,17 +806,16 @@ begin
   C := TStringList.Create;
   try
     L.Text := Layout;
-    C.Text := StringReplace(L.Values['.Order'], ';', #13#10, [rfReplaceAll]);
+    C.Text := LayoutItems(L.Values['.Order']);
     for I := 0 to C.Count - 1 do
       if Trim(C[I]) <> '' then FPages.AddObject(Trim(C[I]), TStringList.Create);
     for I := 0 to L.Count - 1 do
     begin
       if (L.Names[I] = '') or (L.Names[I][1] = '.') then Continue;
-      C.Text := StringReplace(L.ValueFromIndex[I], ';', #13#10, [rfReplaceAll]);
-      K := Pos('.Hidden', L.Names[I]);
-      if (K > 0) and (K = Length(L.Names[I]) - 6) then
+      C.Text := LayoutItems(L.ValueFromIndex[I]);
+      PageName := LayoutHiddenPage(L.Names[I]);
+      if PageName <> '' then
       begin
-        PageName := Copy(L.Names[I], 1, K - 1);
         for J := 0 to C.Count - 1 do
           if Trim(C[J]) <> '' then FHidden.Add(Trim(C[J]) + '=' + PageName);
       end
@@ -834,7 +850,7 @@ begin
     H := '';
     for J := 0 to FHidden.Count - 1 do
       if SameText(FHidden.ValueFromIndex[J], FPages[I]) then H := H + FHidden.Names[J] + ';';
-    if H <> '' then Result := Result + FPages[I] + '.Hidden=' + H + #13#10;
+    if H <> '' then Result := Result + FPages[I] + HiddenSuffix + '=' + H + #13#10;
   end;
   Result := '.Order=' + Order + #13#10 + Result;
 end;

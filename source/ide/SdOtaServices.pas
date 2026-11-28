@@ -24,8 +24,7 @@ unit SdOtaServices;
   * Wizards: what a package registers (RegisterPackageWizard - SdDesignHost passes it on) and
     what a DLL expert registers through its entry point INITWIZARD0001 (Delphi 1-3's experts,
     INITEXPERT0017 and RegisterLibraryExpert: SdOtaLegacy - as wizards too); the DLLs are named in
-    D7 Studio's registry key, Wizards and Experts (Delphi's layout), or in [Wizards] and [Experts]
-    of the settings.
+    Delphi 7's registry key, which D7 Studio shares: Wizards and Experts (SdSettings.ExpertFiles).
     IOTAMenuWizard: an item of the Help menu (an action of WizardActions); IOTARepositoryWizard:
     an item of File | New | Other. A package that is unloaded takes its wizards, notifiers and key
     bindings with it (OtaPackageUnloading), before its code goes.
@@ -67,6 +66,15 @@ procedure OtaHostReady(View: TSdMessageView);
   manager and the experts' DLLs load - as in Delphi 7, whose experts look for the main form while
   they start (GExperts asserts it) }
 procedure OtaLoadExperts;
+type
+  { a DLL expert at this start: not in the list then, loaded and running, or tried and failed (why: error.log) }
+  TDllExpertState = (desNotTried, desLoaded, desFailed);
+{ ... the DLL expert FileName's (a full name, any case) }
+function OtaDllExpertState(const FileName: string): TDllExpertState;
+{ why the DLL FileName cannot be an expert ('' it can): Windows cannot load it (a 64-bit or broken
+  file), or it has neither entry point - INITWIZARD0001 nor Delphi 1-3's INITEXPERT0017. It is mapped
+  without running its code }
+function ExpertDllProblem(const FileName: string): string;
 
 var
   { called after each expert DLL has started (the start-up screen lays out what it put on it) }
@@ -125,7 +133,7 @@ function OtaRunRepositoryWizard(const Name: string): Boolean;
 implementation
 
 uses
-  Messages, Registry, Contnrs, TypInfo, Variants, SdDesignHost, SdSettings, SdDelphiDir, SdEnvOptions,
+  Messages, Registry, Contnrs, TypInfo, Variants, ExptIntf, SdDesignHost, SdSettings, SdDelphiDir, SdEnvOptions,
   SdEditorThemes, SdEditorOptions, SdIcons,
   SdFileNames, SdOtaDesktop, SdFormDesigner, SdOtaToDo, SdOtaCodeInsight, SdOtaHighlight, SdOtaSpeedSettings,
   SdOtaToolsFilter, SdOtaRecord, SdOtaFileSystems, SdPageFileSystem, SdUI, SdOtaLegacy, SdOtaEditWindow,
@@ -526,6 +534,7 @@ type
 var
   Services: TSdIDEServices;          // the root (BorlandIDEServices holds it)
   Experts: TObjectList;              // TSdExpertDll
+  ExpertsTried: TStringList;         // the DLL experts' files LoadExperts tried, loaded or not
   HostIsReady: Boolean;
 
 { ---------------------------------------------------------------- TSdOtaService }
@@ -649,11 +658,11 @@ begin
   FNotifiers.Remove(Index);
 end;
 
-{ D7 Studio's own key, never Delphi's: an expert's settings stay with this IDE }
-{ D7 Studio's own key, with the backslash in front that Delphi 7's has (measured) }
+{ Delphi 7's key, which D7 Studio shares - an expert's settings are the same in both IDEs -, with the
+  backslash in front that Delphi 7's has (measured) }
 function TSdOtaGeneral.GetBaseRegistryKey: string;
 begin
-  Result := '\' + SettingsRegKey;
+  Result := '\' + DelphiRegKey;
 end;
 
 function TSdOtaGeneral.GetProductIdentifier: string;
@@ -1547,6 +1556,40 @@ begin
     end;
 end;
 
+function OtaDllExpertState(const FileName: string): TDllExpertState;
+var
+  I: Integer;
+begin
+  for I := 0 to Experts.Count - 1 do
+    if SameText(TSdExpertDll(Experts[I]).FileName, FileName) then
+    begin
+      Result := desLoaded;
+      Exit;
+    end;
+  if ExpertsTried.IndexOf(FileName) >= 0 then Result := desFailed
+  else Result := desNotTried;
+end;
+
+function ExpertDllProblem(const FileName: string): string;
+var
+  M: HMODULE;
+begin
+  M := LoadLibraryEx(PChar(FileName), 0, DONT_RESOLVE_DLL_REFERENCES);
+  if M = 0 then
+  begin
+    Result := 'Windows cannot load it: ' + SysErrorMessage(GetLastError);
+    Exit;
+  end;
+  try
+    if (GetProcAddress(M, ExpertEntryPoint) = nil) and (GetProcAddress(M, WizardEntryPoint) = nil) then
+      Result := Format('it is not an expert: it exports neither %s nor %s', [WizardEntryPoint, ExpertEntryPoint])
+    else
+      Result := '';
+  finally
+    FreeLibrary(M);
+  end;
+end;
+
 { Delphi 7's LoadExpertLib for each DLL: Delphi 1-3's entry point INITEXPERT0017 first, then the
   Open Tools API's INITWIZARD0001 - a DLL may have both. One that fails - an entry point returns
   False or raises, or it has neither - loses what it registered, its terminate procedures run, it
@@ -1564,7 +1607,8 @@ var
 begin
   Files := TStringList.Create;
   try
-    ExpertFiles(Settings, SettingsRegKey, Files);
+    ExpertFiles(Files);
+    ExpertsTried.AddStrings(Files);
     for I := 0 to Files.Count - 1 do
     begin
       { an expert that cannot be loaded: why, in error.log }
@@ -1581,7 +1625,7 @@ begin
         Continue;
       end;
       InstallUtf8ShimsForModules;
-      OldInit := GetProcAddress(M, 'INITEXPERT0017');
+      OldInit := GetProcAddress(M, ExpertEntryPoint);
       @Init := GetProcAddress(M, WizardEntryPoint);
       if (OldInit = nil) and not Assigned(Init) then
       begin
@@ -4570,6 +4614,7 @@ end;
 
 initialization
   Experts := TObjectList.Create(True);
+  ExpertsTried := TStringList.Create;
   InstallIDEServices;
   OtaWizardHook := RegisterWizard;
   OtaPackageUnloading := PackageUnloading;

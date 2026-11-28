@@ -48,6 +48,7 @@ uses
   SdSettings in 'ide\SdSettings.pas',
   SdEnvOptions in 'ide\SdEnvOptions.pas',
   SdVarLists in 'ide\SdVarLists.pas',
+  SdExpertList in 'ide\SdExpertList.pas',
   SdCrashLog in 'ide\SdCrashLog.pas',
   SdDesignHost in 'designer\SdDesignHost.pas',
   SdFormDesigner in 'designer\SdFormDesigner.pas',
@@ -125,6 +126,10 @@ uses
   SdAddRepositoryDlg in 'ide\SdAddRepositoryDlg.pas' {AddRepositoryDlg},
   SdRepositoryDlg in 'ide\SdRepositoryDlg.pas' {RepositoryDlg},
   SdCompTemplateDlg in 'ide\SdCompTemplateDlg.pas' {CompTemplateDlg},
+  SdImportCore in 'import\SdImportCore.pas',
+  SdImportOptions in 'import\SdImportOptions.pas',
+  SdImportFiles in 'import\SdImportFiles.pas',
+  SdImportDlg in 'import\SdImportDlg.pas' {ImportDelphiDlg},
   SdDockFloat in 'ide\SdDockFloat.pas' {DockFloatForm},
   SdDock in 'ide\SdDock.pas',
   SdFileNames in 'ide\SdFileNames.pas',
@@ -309,7 +314,7 @@ end;
 procedure StartupError(E: Exception);
 begin
   TSplashForm.Finish;
-  LogException(E, 'startup', SettingsDir + 'error.log');
+  LogException(E, 'startup', ErrorLogFile);
   MessageBox(0, PChar('D7 Studio could not start.'#13#10#13#10 + E.ClassName + ': ' + E.Message),
     'D7 Studio', MB_OK or MB_ICONERROR);
 end;
@@ -328,7 +333,7 @@ begin
         Settings.DeleteKey('Project', 'Last');
       if not(E is EAbort) then
       begin
-        LogException(E, 'startup', SettingsDir + 'error.log');
+        LogException(E, 'startup', ErrorLogFile);
         MessageBox(MainForm.Handle, PChar('D7 Studio could not open ' + FileName + #13#10#13#10 +
           E.ClassName + ': ' + E.Message), 'D7 Studio', MB_OK or MB_ICONERROR);
       end;
@@ -354,6 +359,8 @@ begin
       EndProcess(2);
     end;
     LoadSettings;
+    { the experts' settings are Delphi 7's key's: what D7 Studio kept of them before goes there once }
+    ShareExpertSettings;
     UIFontOverride := Settings.ReadString('UI', 'FontName', '');
     UIFontSizeOverride := Settings.ReadInteger('UI', 'FontSize', 0);
     UISetDialogBackground(Settings.ReadInteger('UI', 'DialogBackground', 0));
@@ -417,6 +424,8 @@ begin
     finally
       Files.Free;
     end;
+    { a new installation: the settings of Delphi 7 that D7 Studio keeps apart offered once }
+    MainForm.OfferImportAtFirstStart;
     { a newer release looked for in the background, when it is due }
     MainForm.CheckForUpdates(False);
   except

@@ -131,6 +131,13 @@ object ProjectManagerView: TProjectManagerView
       ImageIndex = 122
       OnExecute = CommandExecute
     end
+    object aPMPackageEditor: TAction
+      Category = 'Project'
+      Caption = 'Pac&kage Editor'
+      Hint = 'Show the package editor of the selected package'
+      ImageIndex = 146
+      OnExecute = CommandExecute
+    end
     object aPMStatusBar: TAction
       Category = 'Project'
       Caption = 'Stat&us Bar'
@@ -182,6 +189,9 @@ object ProjectManagerView: TProjectManagerView
     end
     object pmProjP6: TMenuItem
       Action = aPMViewSource
+    end
+    object pmProjP7: TMenuItem
+      Action = aPMPackageEditor
     end
     object pmProjG7: TMenuItem
       Action = aRemoveProject

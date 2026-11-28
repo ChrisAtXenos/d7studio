@@ -617,16 +617,24 @@ function ReadFormHeader(const DfmFile: string; out Text, FormName, FormClass: st
 function DfmHeader(const Data: string; out FormName, FormClass: string): Boolean;
 { the text of a form as a binary .dfm (Delphi's resource form: what it writes for binary forms) }
 function DfmTextToBinary(const Text: string): string;
+{ ... the binary stream alone (TPF0 ...: a component of a template, Delphi 7's delphi.dct), its
+  strings beyond ASCII as WideStrings }
+function DfmTextToStream(const Text: string): string;
 
 { component templates (SdRepository): the components copied from the designer as a template -
   placed at 0, 0 (their top left), their events taken out (a template carries no code); a
   template's components moved by DX, DY (where it is put) }
 function MakeTemplateText(const Text: string): string;
 function ShiftTemplateText(const Text: string; DX, DY: Integer): string;
+{ a template's text as its top-level components' texts (each with what it contains), in order }
+procedure TemplateParts(const Text: string; Parts: TStrings);
+{ the extent of a designer's selection, from 0, 0 (a template's components are at 0, 0): its top-level
+  components' bounds - a non-visual component as its tile on the form -, the root left out }
+function SelectionExtent(D: TFormDesigner): TRect;
 implementation
 
 uses
-  StdCtrls, ComCtrls, Themes, UxTheme, Math, DesignWindows, SdOsFrame, SdCrashLog, SdSettings, SdEncoding, SdFileNames;
+  StdCtrls, ComCtrls, Themes, UxTheme, Math, DesignWindows, SdOsFrame, SdCrashLog, SdSettings, SdDelphiDir, SdEncoding, SdFileNames;
 
 const
   RawClassName = 'SdDesignHelper';
@@ -802,7 +810,7 @@ begin
   try
     raise EReadError.Create(Text);
   except
-    on E: Exception do LogException(E, Context, SettingsDir + 'error.log');
+    on E: Exception do LogException(E, Context, ErrorLogFile);
   end;
 end;
 
@@ -988,31 +996,42 @@ end;
   memory stream: FixupResourceHeader writes the size back into the header, and a TStringStream
   would cut the form off there (Delphi 7's TStringStream.Write sets the string's length to the
   end of each write) }
-function DfmTextToBinary(const Text: string): string;
+function DfmTextToStream(const Text: string): string;
 var
   InS: TStringStream;
-  OutS, Bin, Wide: TMemoryStream;
-  ObjName, ObjClass: string;
-  Fixup: Integer;
+  Bin, Wide: TMemoryStream;
 begin
   InS := TStringStream.Create(Text);
-  OutS := TMemoryStream.Create;
   Bin := TMemoryStream.Create;
   Wide := TMemoryStream.Create;
   try
     ObjectTextToBinary(InS, Bin);
     Bin.Position := 0;
     StringsToWide(Bin, Wide);
+    SetString(Result, PChar(Wide.Memory), Wide.Size);
+  finally
+    InS.Free;
+    Bin.Free;
+    Wide.Free;
+  end;
+end;
+
+function DfmTextToBinary(const Text: string): string;
+var
+  OutS: TMemoryStream;
+  S, ObjName, ObjClass: string;
+  Fixup: Integer;
+begin
+  S := DfmTextToStream(Text);
+  OutS := TMemoryStream.Create;
+  try
     if not DfmObjectHeader(Text, ObjName, ObjClass) then ObjClass := '';
     OutS.WriteResourceHeader(ObjClass, Fixup);
-    OutS.CopyFrom(Wide, 0);
+    if S <> '' then OutS.WriteBuffer(S[1], Length(S));
     OutS.FixupResourceHeader(Fixup);
     SetString(Result, PChar(OutS.Memory), OutS.Size);
   finally
-    InS.Free;
     OutS.Free;
-    Bin.Free;
-    Wide.Free;
   end;
 end;
 
@@ -7401,7 +7420,7 @@ end;
 
 function TFormDesigner.GetBaseRegKey: string;
 begin
-  Result := '\' + SettingsRegKey;
+  Result := '\' + DelphiRegKey;
 end;
 
 function TFormDesigner.GetIDEOptions: TCustomIniFile;
@@ -7799,6 +7818,48 @@ var
   X, Y: Integer;
 begin
   Result := MapTopLevel(Text, DX, DY, False, X, Y);
+end;
+
+procedure TemplateParts(const Text: string; Parts: TStrings);
+var
+  L: TStringList;
+  I: Integer;
+  T: string;
+begin
+  Parts.Clear;
+  L := TStringList.Create;
+  try
+    L.Text := Text;
+    for I := 0 to L.Count - 1 do
+    begin
+      T := LowerCase(L[I]);
+      if (Copy(T, 1, 7) = 'object ') or (Copy(T, 1, 10) = 'inherited ') or (Copy(T, 1, 7) = 'inline ') or
+        (Parts.Count = 0) then
+        Parts.Add(L[I] + #13#10)
+      else
+        Parts[Parts.Count - 1] := Parts[Parts.Count - 1] + L[I] + #13#10;
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+function SelectionExtent(D: TFormDesigner): TRect;
+var
+  I: Integer;
+  R, U: TRect;
+  First: Boolean;
+begin
+  First := True;
+  U := Rect(0, 0, 0, 0);
+  for I := 0 to D.SelectionCount - 1 do
+  begin
+    if (D.Selections[I] = D.Root) or not (D.Selections[I] is TComponent) then Continue;
+    R := DraggedBounds(D.Selections[I]);
+    if First then U := R else UnionRect(U, U, R);
+    First := False;
+  end;
+  Result := Rect(0, 0, U.Right - U.Left, U.Bottom - U.Top);
 end;
 
 function MakeTemplateText(const Text: string): string;

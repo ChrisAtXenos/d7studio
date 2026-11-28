@@ -48,9 +48,9 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **Docking inside the editor area.** The guides over the editor dock a view inside the editor
   area, under the file tabs, at the left, top, right or bottom of the page. The page keeps the rest;
   these areas have tabbed groups, splitters and auto hide like the others, and desktops keep them.
-- **The dock's commands in every view's menu** (right-click its caption or its tab): _Dock Left_,
-  _Dock Right_, _Dock Bottom_, _Dock Bottom (Full Width)_, _Dock in Editor Area_ (left, top, right or
-  bottom), _Floating_, _Tabs_ (top, bottom, left or right), _Auto Hide_ and _Close_.
+- **The dock's commands in every view's menu** (right-click its caption or its tab): _Dock_ (_Dock Left_,
+  _Dock Right_, _Dock Bottom_, _Dock Bottom (Full Width)_, _Dock in Editor Area_ - left, top, right or
+  bottom -, _Floating_), _Tabs_ (top, bottom, left or right), _Auto Hide_ and _Close_.
 - **Auto hide.** The pin on a caption collapses its group into tabs along the window's edge. Click
   a tab, or rest the pointer on it, and the group slides out; it slides back when you leave it. Drag
   its inner edge to make it wider or taller. A failed compile slides Messages out, a debugger stop its view.
@@ -426,8 +426,11 @@ Delphi 7 has none of them.
 - **Safe saving**: every save writes a temporary file first and then replaces the old file in one
   step, so a save that fails leaves the old file as it was.
 - **Settings in one file** next to `D7Studio.exe` (`D7Studio.ini`), one per copy of D7 Studio.
-  Several copies can run at once without undoing each other's changes. D7 Studio never writes
-  Delphi 7's registry key, so Delphi 7's IDE keeps its own settings.
+  Several copies can run at once without undoing each other's changes.
+- **Shared with Delphi 7**: the installed packages and experts, the library paths, the environment variables,
+  the palette's arrangement, the code, menu and component templates and the Object Repository are Delphi 7's
+  own - a component installed in either IDE is in both. _Tools ▸ Import Delphi 7 Settings..._ takes the rest
+  of Delphi 7's settings (options, colours, key mapping, Tools menu, history) into D7 Studio's, one way.
 - **A crash log**: an unexpected error is written with its call stack to `error.log` next to the
   settings. _Help ▸ Create Bug Report..._ turns it into `bugreport.txt` for an issue: the errors grouped,
   their call stacks with procedures, lines and source, and the system, Delphi 7, the packages and experts.
@@ -441,6 +444,11 @@ Delphi 7 has none of them.
 Delphi 7's experts run in D7 Studio: design-time packages and DLL experts, GExperts and CnWizards
 among them, and Delphi 1-3's experts and version control managers. What is new:
 
+- **An expert manager** (_Tools ▸ Environment Options ▸ Experts_): the DLL experts in a list - check one to
+  load it, uncheck it to keep it without loading, and see whether each one is loaded, failed to load, loads at
+  the next start or has lost its file. _Add..._ (or drop DLLs on the list) takes only real experts, _Remove_
+  takes one off the list and leaves its file, _Move Up_ / _Move Down_ set the order they load in. Delphi 7's
+  IDE follows the same list. Delphi 7 has no such page: its experts are registry entries.
 - **Experts' windows dock** like D7 Studio's own views - tabs, auto hide, floating groups -, and
   desktops keep them and open them again.
 - **Unloading is safe.** When an expert package is unloaded or rebuilt, D7 Studio first drops the

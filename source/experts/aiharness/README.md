@@ -46,9 +46,8 @@ The model backend is abstract (`TAiBackend`). The backends:
    | OpenAI-compatible endpoint | typed | typed | optional | Chat Completions or Responses |
 
    The key is kept encrypted for your Windows account (DPAPI). It is stored under the IDE's
-   registry key, in `HKEY_CURRENT_USER\<the IDE's key>\AI Harness`:
-   - D7 Studio: `Software\D7Studio\AI Harness`;
-   - Delphi 7: `Software\Borland\Delphi\7.0\AI Harness`.
+   registry key, in `HKEY_CURRENT_USER\Software\Borland\Delphi\7.0\AI Harness` - D7 Studio shares Delphi 7's,
+   so the setting is the same in both IDEs.
 
    Without a saved key, the provider's environment variable (the table's) is used.
 

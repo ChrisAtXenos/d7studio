@@ -751,7 +751,7 @@ end;
   the error log with the IDE's others }
 procedure TDebugController.DbgError(Sender: TObject; E: Exception);
 begin
-  LogException(E, 'debugger', SettingsDir + 'error.log');
+  LogException(E, 'debugger', ErrorLogFile);
 end;
 
 { --- views --- }

@@ -14,7 +14,7 @@ unit SdCheckImages;
   is the image list's Width x Height at 96 DPI (the modernized VCL resamples the image lists of a
   form for its monitor), the box sits at its left. A cell wider than high keeps the box clear of
   the selection, which the Explorer style of the tree starts a few pixels before the node's text.
-  The Watch List (SdWatchViewFrame, 16 x 16), migrate.exe's dialog Migrate from Delphi 7 (MigDlg,
+  The Watch List (SdWatchViewFrame, 16 x 16), the dialog Import Delphi 7 Settings (SdImportDlg,
   20 x 16) and the refactorings' choices (SdRefactorListDlg) use them; the boxes of a tree of
   groups follow each other through SetCheck / ToggleCheck. }
 

@@ -1270,6 +1270,88 @@ object EnvOptionsFrame: TEnvOptionsFrame
         end
       end
     end
+    object tsExperts: TTabSheet
+      Caption = 'Experts'
+      TabVisible = False
+      object lblExperts: TLabel
+        Left = 9
+        Top = 9
+        Width = 620
+        Height = 19
+        AutoSize = False
+        Caption = 'DLL e&xperts (a checked one loads when D7 Studio or Delphi 7 starts):'
+        FocusControl = lvExperts
+      end
+      object lblExpertsNote: TLabel
+        Left = 9
+        Top = 335
+        Width = 620
+        Height = 30
+        AutoSize = False
+        Caption =
+          'Delphi 7 shares this list. A change takes effect at the next start. ' +
+          'Remove takes an expert off the list; its file stays. Drop DLL files on the list to add them.'
+        WordWrap = True
+      end
+      object lvExperts: TListView
+        Left = 9
+        Top = 27
+        Width = 620
+        Height = 300
+        Checkboxes = True
+        Columns = <
+          item
+            Caption = 'Expert'
+            Width = 125
+          end
+          item
+            Caption = 'File'
+            Width = 285
+          end
+          item
+            Caption = 'State'
+            Width = 190
+          end>
+        ColumnClick = False
+        HideSelection = False
+        ReadOnly = True
+        RowSelect = True
+        TabOrder = 0
+        ViewStyle = vsReport
+      end
+      object btnExpertAdd: TButton
+        Left = 9
+        Top = 379
+        Width = 88
+        Height = 26
+        Action = aExpertAdd
+        TabOrder = 1
+      end
+      object btnExpertRemove: TButton
+        Left = 105
+        Top = 379
+        Width = 88
+        Height = 26
+        Action = aExpertRemove
+        TabOrder = 2
+      end
+      object btnExpertUp: TButton
+        Left = 445
+        Top = 379
+        Width = 88
+        Height = 26
+        Action = aExpertUp
+        TabOrder = 3
+      end
+      object btnExpertDown: TButton
+        Left = 541
+        Top = 379
+        Width = 88
+        Height = 26
+        Action = aExpertDown
+        TabOrder = 4
+      end
+    end
     object tsComponents: TTabSheet
       Caption = 'Components'
       TabVisible = False
@@ -1612,6 +1694,18 @@ object EnvOptionsFrame: TEnvOptionsFrame
         end
         object aVarDelete: TAction
           Caption = '&Delete'
+        end
+        object aExpertAdd: TAction
+          Caption = '&Add...'
+        end
+        object aExpertRemove: TAction
+          Caption = '&Remove'
+        end
+        object aExpertUp: TAction
+          Caption = 'Move &Up'
+        end
+        object aExpertDown: TAction
+          Caption = 'Move &Down'
         end
       end
     end

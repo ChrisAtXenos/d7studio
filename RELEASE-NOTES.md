@@ -11,6 +11,42 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.0.7.0] - 2026-11-28
+
+### Added
+
+- **IDE**: *Tools ▸ Import Delphi 7 Settings...* takes what D7 Studio keeps apart from Delphi 7 - Environment, Editor
+  and Debugger Options, the editor's colours and key mapping, the file types, the To-Do List's filters, the default
+  project options, the Tools menu, the history lists and recent files - from Delphi 7, one way, chosen in a tree of
+  groups, parts and tools; D7 Studio then offers to restart. A new installation offers it once at its first start.
+- **IDE**: *Tools ▸ Environment Options ▸ Experts* manages the DLL experts, which D7 Studio and Delphi 7 share: a check
+  box loads or keeps each one, a column tells whether it is loaded, failed to load, loads at the next start or has lost
+  its file; *Add...* (or DLLs dropped on the list) takes only real experts, *Remove* takes one off the list and leaves
+  its file, *Move Up* / *Move Down* set the order they load in. A change takes effect at the next start.
+- **IDE**: the Project Manager's menu on a package has *Package Editor*: it shows that package's editor again after it
+  was closed, without making the package the active project (a closed package of the group is opened for it).
+
+### Changed
+
+- **IDE**: D7 Studio shares Delphi 7's list of installed design packages and DLL experts, its library paths (search,
+  browsing, package output), its environment variables, its palette arrangement (the pages' order, components moved
+  or taken off), its Object Repository, its code templates, its menu templates and its component templates (Delphi 7's
+  own files: a template made in either IDE is in both), and the experts' own settings (an expert set up in one IDE is
+  set up in the other; what D7 Studio kept of them before is carried over once). A component package, expert or
+  library folder installed in Delphi 7 - by its installer or in Delphi 7's IDE - is there at D7 Studio's next start,
+  with no migration, and a change made in D7 Studio is made in Delphi 7 too.
+- **IDE**: in every view's menu the places to put the view - *Dock Left* ... *Dock in Editor Area*, *Floating* - are
+  in a *Dock* submenu.
+- **Setup**: the AI assistant and Git experts are registered in Delphi 7's installed packages, so Delphi 7's own IDE
+  loads them as well; uninstalling takes them out again.
+- **Demos**: the OTA demo's self-test of Delphi 1-3's expert API expects the experts' registry key to be Delphi 7's,
+  which D7 Studio now shares.
+
+### Removed
+
+- **Setup**: `migrate.exe`, its *Migrate from Delphi 7* entry in the Tools menu and the migration on Setup's last page:
+  *Tools ▸ Import Delphi 7 Settings...* takes their place, and an update deletes an earlier version's `migrate.exe`.
+
 ## [1.0.6.4] - 2026-11-28
 
 ### Fixed
@@ -479,7 +515,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.4...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.7.0...HEAD
+[1.0.7.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.4...v1.0.7.0
 [1.0.6.4]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.3...v1.0.6.4
 [1.0.6.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.2...v1.0.6.3
 [1.0.6.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.1...v1.0.6.2

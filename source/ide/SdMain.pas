@@ -434,6 +434,7 @@ type
     ToolsEditorOptionsCommand: TAction;
     ToolsDebuggerOptionsCommand: TAction;
     aFormatterOptions: TAction;
+    aImportDelphiSettings: TAction;
     aFormatSource: TAction;
     aFormatProject: TAction;
     ToolsGalleryCommand: TAction;
@@ -671,6 +672,7 @@ type
     ToolsDebuggerOptionsItem: TMenuItem;
     miFormatterOptions: TMenuItem;
     ToolsGalleryItem: TMenuItem;
+    miImportDelphiSettings: TMenuItem;
     N27: TMenuItem;
     ToolsToolsItem: TMenuItem;
     WindowsMenu: TMenuItem;
@@ -1693,6 +1695,8 @@ type
     function ConfirmSaveGroup: Boolean;
     function SaveGroup(AskName: Boolean): Boolean;
     procedure ActivateProject(const FileName: string);
+    function LoadGroupProject(const FileName: string; Idx: Integer): TSdProject;
+    procedure ShowGroupPackage(const FileName: string);
     procedure AddExistingProject;
     procedure AddNewProject;
     procedure RemoveGroupProject(const FileName: string; Ask: Boolean; Keep: Boolean = False);
@@ -1890,6 +1894,14 @@ type
     { the check for updates in the background: Manual (Help | Check for Updates) reports every result,
       else it runs only when it is due (SdUpdate.UpdateCheckDue) and reports only a newer release }
     procedure CheckForUpdates(Manual: Boolean);
+    { Question asked ("... Restart now?"); Yes: D7 Studio closes and starts again (RestartWanted) }
+    procedure OfferRestart(const Question: string);
+    { Tools | Import Delphi 7 Settings: what D7 Studio keeps apart from Delphi 7 (SdImportDlg) into its
+      settings file; they count from its next start, which it offers }
+    procedure ImportDelphiSettings;
+    { a new installation's first start: the import offered once ([Shared] ImportOffered); never in
+      the test instance }
+    procedure OfferImportAtFirstStart;
     { Help | Create Bug Report: bugreport.txt of the crash log, opened in the editor }
     procedure CreateBugReport;
     { the IDE closed to update: D7Studio.dpr starts this setup once the experts are shut down }
@@ -1905,7 +1917,8 @@ uses
   ShlObj, SdDbgTD32, SdCompInfoDlg, SdCompListDlg, SdNewItemsDlg, SdNewThreadDlg,
   SdPrintDlg, SdPasLex, SdWatchEditDlg, TypInfo, FileCtrl, CommCtrl, PropertyCategories,
   SdFormatter, SdFormatterOptions, SdDiagram, SdPEHeader, ToolsAPI, SdOtaModules, SdOtaServices,
-  SdOtaDesktop, SdOtaCodeInsight, SdOtaEditWindow, SdDesignMenus, SdHints, Dialogs, SdUpdateDlg;
+  SdOtaDesktop, SdOtaCodeInsight, SdOtaEditWindow, SdDesignMenus, SdHints, Dialogs, SdUpdateDlg,
+  SdImportDlg;
 
 {$R *.dfm}
 
@@ -4241,14 +4254,14 @@ begin
 end;
 
 { the dock's commands at the end of each view's menu, the same in every one (made here, not in
-  the menus' .dfm): Dock Left ... Dock in Editor Area, Floating, Tabs, Auto Hide, and Close where
+  the menus' .dfm): the submenu Dock - Dock Left ... Dock in Editor Area, Floating -, Tabs, Auto Hide, and Close where
   Delphi's items of the menu have no Hide (PaneMenuPopup sets their states); the separator only
   after items of the view }
 procedure TMainForm.AddDockItems(const Menus: array of TPopupMenu);
 var
   I, K: Integer;
   M: TPopupMenu;
-  Tabs, Center: TMenuItem;
+  Dock, Tabs, Center: TMenuItem;
   E: TSdDockEdge;
   HasHide: Boolean;
 
@@ -4270,13 +4283,14 @@ begin
     for K := 0 to M.Items.Count - 1 do
       if M.Items[K].Action = aPaneHide then HasHide := True;
     if M.Items.Count > 0 then NewItem(M.Items, nil, cLineCaption, 0, False);
-    NewItem(M.Items, aPaneLeft, '', 0, True);
-    NewItem(M.Items, aPaneRight, '', 0, True);
-    NewItem(M.Items, aPaneBottom, '', 0, True);
-    NewItem(M.Items, aPaneBottomFull, '', 0, True);
-    Center := NewItem(M.Items, nil, 'Doc&k in Editor Area', 0, False);
+    Dock := NewItem(M.Items, nil, 'Doc&k', 0, False);
+    NewItem(Dock, aPaneLeft, '', 0, True);
+    NewItem(Dock, aPaneRight, '', 0, True);
+    NewItem(Dock, aPaneBottom, '', 0, True);
+    NewItem(Dock, aPaneBottomFull, '', 0, True);
+    Center := NewItem(Dock, nil, 'Dock in &Editor Area', 0, False);
     for E := Low(TSdDockEdge) to High(TSdDockEdge) do NewItem(Center, CenterPaneAction(E), '', 8, True);
-    NewItem(M.Items, aPaneFloat, '', 0, True);
+    NewItem(Dock, aPaneFloat, '', 0, True);
     Tabs := NewItem(M.Items, nil, '&Tabs', 0, False);
     NewItem(Tabs, aTabsTop, '', 7, True);
     NewItem(Tabs, aTabsBottom, '', 7, True);
@@ -4619,14 +4633,40 @@ begin
     NewName := Settings.ReadString('UI', 'FontName', '');
     NewSize := Settings.ReadInteger('UI', 'FontSize', 0);
     if (not SameText(NewName, OldName) or (NewSize <> OldSize)) and
-      (not SameText(NewName, UIFontOverride) or (NewSize <> UIFontSizeOverride)) and
-      (MessageBox(Handle, 'The user interface font takes effect when D7 Studio starts again. Restart now?',
-        AppTitle, MB_YESNO or MB_ICONQUESTION) = IDYES) then
-    begin
-      FRestart := True;
-      PostMessage(Handle, WM_CLOSE, 0, 0);
-    end;
+      (not SameText(NewName, UIFontOverride) or (NewSize <> UIFontSizeOverride)) then
+      OfferRestart('The user interface font takes effect when D7 Studio starts again. Restart now?');
   end;
+end;
+
+procedure TMainForm.OfferRestart(const Question: string);
+begin
+  if MessageBox(Handle, PChar(Question), AppTitle, MB_YESNO or MB_ICONQUESTION) = IDYES then
+  begin
+    FRestart := True;
+    PostMessage(Handle, WM_CLOSE, 0, 0);
+  end;
+end;
+
+procedure TMainForm.ImportDelphiSettings;
+begin
+  if TImportDelphiDlg.Execute(Self, ExtractFilePath(ParamStr(0)), SettingsDir) then
+    OfferRestart('Delphi 7''s settings are imported: D7 Studio uses them when it starts again. Restart now?');
+end;
+
+procedure TMainForm.OfferImportAtFirstStart;
+const
+  Section = 'Shared';
+  Key = 'ImportOffered';
+begin
+  if Settings.ReadBool(Section, Key, False) then Exit;
+  Settings.WriteBool(Section, Key, True);
+  SaveSettings;
+  { the test instance is never asked: its settings are the tests' }
+  if GetEnvironmentVariable('D7S_HOME') <> '' then Exit;
+  if MessageBox(Handle, 'Import the settings of Delphi 7 that D7 Studio keeps apart - its options, colours, ' +
+    'key mapping, Tools menu and history?'#13#10#13#10'Tools | Import Delphi 7 Settings does it later too.',
+    AppTitle, MB_YESNO or MB_ICONQUESTION) = IDYES then
+    ImportDelphiSettings;
 end;
 
 { a View command: the panel visible and chosen in its group; its content is brought up to
@@ -4786,7 +4826,7 @@ begin
   except
     on E: Exception do
     begin
-      LogException(E, 'test: ' + S, SettingsDir + 'error.log');
+      LogException(E, 'test: ' + S, ErrorLogFile);
       Message.Result := 2;
     end;
   end;
@@ -5075,7 +5115,18 @@ begin
     Pkg := DesignHost.FindPackage(A2);
     if Pkg <> nil then DesignHost.EnablePackage(Pkg, A1 = '1', S);
   end
-  else if Verb = 'menus' then                // menus <file> [path]: the items with their states
+  else if Verb = 'savepackages' then         // savepackages: the package list saved, as Install Packages' changes are
+    DesignHost.SavePackageList
+  else if Verb = 'palettelayout' then        // palettelayout <file>: the palette's arrangement, as Environment Options | Palette has it
+    WriteFileU(Arg, DesignHost.PaletteLayout)
+  else if Verb = 'setpalette' then           // setpalette <file>: an arrangement applied and saved, as Palette's OK
+    DesignHost.SetPaletteLayout(ReadFileU(Arg))
+  else if Verb = 'envlibrary' then           // envlibrary <path>: the library path set and saved, as Environment Options' OK
+  begin
+    EnvOptions.LibraryPath := Arg;
+    EnvOptions.Save;
+  end
+  else if Verb = 'menus' then               // menus <file> [path]: the items with their states
     DumpMenu(A1, A2)
   else if Verb = 'writedlg' then             // writedlg <dialog> <file>: the dialog as laid out, as .dfm text
     WriteDialogText(A1, A2)
@@ -5518,6 +5569,9 @@ begin
     L.Add('focus=' + S);
     L.Add('docktabs=' + FDock.DebugTabs);
     L.Add('compbar=' + FCompBar.DebugText);
+    { the library's folders and the variables, Delphi 7's: search|browsing|dpl|dcp, the overrides }
+    L.Add('library=' + EnvOptions.LibraryPath + '|' + EnvOptions.BrowsingPath + '|' + EnvOptions.BplOutputDir +
+      '|' + EnvOptions.DcpOutputDir + ' vars=' + EnvOptions.VarOverrides.CommaText);
     { the hidden palette experts drive (SdOtaPalette): its pages, the page shown, its tools, the
       tool chosen }
     L.Add('palette=' + FIdePalette.DebugText);
@@ -6023,7 +6077,7 @@ end;
 procedure TMainForm.AppException(Sender: TObject; E: Exception);
 begin
   if E is EAbort then Exit;
-  LogException(E, 'ui', SettingsDir + 'error.log');
+  LogException(E, 'ui', ErrorLogFile);
   MessageBox(Handle, PChar(E.Message), AppTitle, MB_OK or MB_ICONERROR);
 end;
 
@@ -6712,7 +6766,7 @@ begin
         try
           Sub.Click;
         except
-          on E: Exception do LogException(E, 'menu', SettingsDir + 'error.log');
+          on E: Exception do LogException(E, 'menu', ErrorLogFile);
         end;
         { the click may have made the menu's items anew: the item is looked for again }
         if (I < Item.Count) and (Item[I] = Sub) then
@@ -8093,7 +8147,7 @@ begin
   end;
   Screen.Cursor := crHourGlass;
   try
-    Ok := RunConsoleTool(Format('"%s" "%s" -Out "%s" -NoOpen', [Exe, SettingsDir + 'error.log', Report]),
+    Ok := RunConsoleTool(Format('"%s" "%s" -Out "%s" -NoOpen', [Exe, ErrorLogFile, Report]),
       ExcludeTrailingPathDelimiter(SettingsDir), Output, Code);
   finally
     Screen.Cursor := crDefault;
@@ -8185,7 +8239,7 @@ end;
 
 { project groups: Project | Add New / Existing Project, the Project Manager's Save Project Group
   (As), Activate, Remove Project, and the commands of the chosen project node - Save, Options,
-  Compile, Build, View Source act on that project, active or not (Delphi's TStdProjectContainer) }
+  Compile, Build, View Source, Package Editor act on that project, active or not (Delphi's TStdProjectContainer) }
 procedure TMainForm.ActGroup(Sender: TObject);
 var
   P: TSdProject;
@@ -8196,6 +8250,7 @@ begin
   else if Sender = FProjView.aSaveGroupAs then SaveGroup(True)
   else if Sender = FProjView.aActivateProject then ActivateProject(FProjView.SelectedProject)
   else if Sender = FProjView.aRemoveProject then RemoveGroupProject(FProjView.SelectedProject, True)
+  else if Sender = FProjView.aPMPackageEditor then ShowGroupPackage(FProjView.SelectedProject)
   else
   begin
     P := FGroup.LoadedProjectOf(FProjView.SelectedProject);
@@ -11445,21 +11500,37 @@ begin
     Exit;
   end;
   P := FGroup.Project(Idx);
-  if P = nil then
+  if P = nil then P := LoadGroupProject(FileName, Idx);
+  if P <> nil then SetActiveProject(P);
+end;
+
+{ the closed project Idx of the group, FileName, loaded again - the experts are told of it as of a
+  project opened; nil: a compile runs, its file is gone (said), it cannot be read (said) }
+function TMainForm.LoadGroupProject(const FileName: string; Idx: Integer): TSdProject;
+begin
+  Result := nil;
+  if CompileBusy then Exit;
+  if not FileExistsU(FileName) then
   begin
-    if CompileBusy then Exit;
-    if not FileExistsU(FileName) then
-    begin
-      MessageBox(Handle, PChar('Project not found: ' + FileName), AppTitle, MB_OK or MB_ICONERROR);
-      Exit;
-    end;
-    if not OtaFileNotification(ofnFileOpening, FileName) then Exit;
-    P := LoadProjectOrSay(FileName);
-    if P = nil then Exit;
-    FGroup.SetProject(Idx, P);
-    ProjectJoined(FileName, P);
+    MessageBox(Handle, PChar('Project not found: ' + FileName), AppTitle, MB_OK or MB_ICONERROR);
+    Exit;
   end;
-  SetActiveProject(P);
+  if not OtaFileNotification(ofnFileOpening, FileName) then Exit;
+  Result := LoadProjectOrSay(FileName);
+  if Result = nil then Exit;
+  FGroup.SetProject(Idx, Result);
+  ProjectJoined(FileName, Result);
+end;
+
+{ the Project Manager's Package Editor: the package FileName's editor, the package loaded first when it
+  is a closed one of the group - it is not activated }
+procedure TMainForm.ShowGroupPackage(const FileName: string);
+var
+  P: TSdProject;
+begin
+  P := FGroup.LoadedProjectOf(FileName);
+  if (P = nil) and (FGroup.IndexOf(FileName) >= 0) then P := LoadGroupProject(FileName, FGroup.IndexOf(FileName));
+  if (P <> nil) and P.IsPackage then ShowPackageEditor(P, True);
 end;
 
 { Project | Add Existing Project: a .dpr or .dpk into the group, active }
@@ -14824,11 +14895,13 @@ begin
   end;
 end;
 
-{ the component templates onto the palette (the Components view) }
+{ the component templates onto the palette (the Components view): Delphi 7's VCL templates (a CLX
+  one stays in its file), their components' streams as one template text }
 procedure TMainForm.LoadCompTemplates;
 var
   T: TCompTemplates;
-  I: Integer;
+  I, K: Integer;
+  Text: string;
 begin
   if DesignHost = nil then Exit;
   DesignHost.ClearTemplates;
@@ -14836,23 +14909,53 @@ begin
   try
     T.Load;
     for I := 0 to T.Count - 1 do
-      DesignHost.AddTemplate(T[I].Name, T[I].Page, DesignHost.FindComponentClass(T[I].ClassName), T[I].Text,
-        T[I].IconFile);
+    begin
+      if not SameText(T[I].Kind, VclTemplateKind) then Continue;
+      Text := '';
+      for K := 0 to High(T[I].Streams) do Text := Text + DfmBinaryToText(T[I].Streams[K]);
+      DesignHost.AddTemplate(T[I].Name, T[I].Page, DesignHost.FindComponentClass(T[I].ClassName),
+        MakeTemplateText(Text), T[I].Icon);
+    end;
   finally
     T.Free;
   end;
   DesignHost.TemplatesChanged;
 end;
 
+{ a template's icon as Delphi 7 keeps it, a .bmp file's bytes: the bitmap file the user chose,
+  else the palette's bitmap of its first component's class }
+function TemplateIcon(const IconFile: string; Cls: TClass): string;
+var
+  B: TBitmap;
+  S: TStringStream;
+begin
+  Result := '';
+  if (IconFile <> '') and FileExistsU(IconFile) then
+  begin
+    Result := ReadFileU(IconFile);
+    Exit;
+  end;
+  B := DesignHost.ComponentBitmap(Cls);
+  if B = nil then Exit;
+  S := TStringStream.Create('');
+  try
+    B.SaveToStream(S);
+    Result := S.DataString;
+  finally
+    S.Free;
+  end;
+end;
+
 { Component | Create Component Template: the selected components (with what they contain) as a
-  template - Delphi's dialog: its name, its page, its icon }
+  template - Delphi's dialog: its name, its page, its icon - into Delphi 7's file, its form: a
+  stream per top-level component, the extent, the icon }
 procedure TMainForm.CreateCompTemplate;
 var
   D: TFormDesigner;
   Text, Name, Page, Icon, Cls: string;
   T: TCompTemplates;
   Tpl: TCompTemplate;
-  Pages: TStringList;
+  Pages, Parts: TStringList;
   I: Integer;
 begin
   D := ActiveDesigner;
@@ -14871,10 +14974,20 @@ begin
     if not CompTemplateDialog(Self, Pages, DesignHost.ComponentBitmap(D.Selections[0].ClassType), Name, Page, Icon) then Exit;
     T.Load;
     Tpl := T.Add(Name);
+    Tpl.Raw := '';
+    Tpl.Kind := VclTemplateKind;
     Tpl.Page := Page;
     Tpl.ClassName := Cls;
-    Tpl.IconFile := Icon;
-    Tpl.Text := MakeTemplateText(Text);
+    Tpl.Icon := TemplateIcon(Icon, D.Selections[0].ClassType);
+    Tpl.Bounds := SelectionExtent(D);
+    Parts := TStringList.Create;
+    try
+      TemplateParts(MakeTemplateText(Text), Parts);
+      SetLength(Tpl.Streams, Parts.Count);
+      for I := 0 to Parts.Count - 1 do Tpl.Streams[I] := DfmTextToStream(Parts[I]);
+    finally
+      Parts.Free;
+    end;
     T.Save;
   finally
     T.Free;
@@ -18260,6 +18373,8 @@ begin
     ShowOptions(osDebugger)
   else if Sender = aFormatterOptions then
     ShowOptions(osFormatter)
+  else if Sender = aImportDelphiSettings then
+    ImportDelphiSettings
   else if Sender = ToolsToolsCommand then
     ConfigureToolsDialog(Self)
   else if Sender = ComponentNewCommand then

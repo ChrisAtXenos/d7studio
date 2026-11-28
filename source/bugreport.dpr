@@ -136,7 +136,7 @@ begin
       end;
       Inc(I);
     end;
-    if Options.LogFile = '' then Options.LogFile := SettingsDir + 'error.log';
+    if Options.LogFile = '' then Options.LogFile := ErrorLogFile;
     Options.LogFile := ExpandFileName(Options.LogFile);
     if Options.OutFile = '' then Options.OutFile := ExtractFilePath(Options.LogFile) + 'bugreport.txt';
     Options.OutFile := ExpandFileName(Options.OutFile);

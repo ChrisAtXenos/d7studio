@@ -501,10 +501,14 @@ begin
   end;
 end;
 
+const
+  { what the log's entries of the experts' errors begin with }
+  OtaLogContext = 'Open Tools API: ';
+
 procedure OtaError(E: Exception; const Where: string);
 begin
   try
-    LogException(E, 'Open Tools API: ' + Where, SettingsDir + 'error.log');
+    LogException(E, OtaLogContext + Where, ErrorLogFile);
   except
   end;
 end;
@@ -559,7 +563,7 @@ procedure OtaLog(const Where, Text: string; Show: Boolean);
 var
   E: Exception;
 begin
-  LogMessage('Open Tools API: ' + Where, Text, SettingsDir + 'error.log');
+  LogMessage(OtaLogContext + Where, Text, ErrorLogFile);
   if not Show then Exit;
   E := Exception.Create(Text);
   try

@@ -27,9 +27,9 @@ Open Tools API, as Delphi 7's IDE still gives it.
   * The add-in notifiers (TIAddInNotifier), in the order registered: the Open Tools API's file
     events after the IDE notifiers (when none cancelled), files added to and removed from the
     project, and for AddNotifierEx's the compile (enBeforeCompile before the new BeforeCompile).
-  * The version control manager of Delphi 1-3 (VcsIntf: a DLL with INITVCS0014, named in D7
-    Studio's registry key or settings, Version Control | VCSManager), with a TIToolServices of its
-    own: its menu before Tools, its verbs actions.
+  * The version control manager of Delphi 1-3 (VcsIntf: a DLL with INITVCS0014, named in Delphi
+    7's registry key, Version Control | VCSManager), with a TIToolServices of its own: its menu
+    before Tools, its verbs actions.
   * An expert's objects belong to another module (a DLL without packages has its own TObject,
     TInterface and Exception): only their virtual methods are called, and whatever they raise is
     caught whatever its class - logged (error.log), shown too while the user's command runs it.
@@ -1203,10 +1203,10 @@ begin
   raise Exception.Create(Message);
 end;
 
-{ D7 Studio's own key (HKEY_CURRENT_USER), never Delphi's }
+{ Delphi 7's key (HKEY_CURRENT_USER), which D7 Studio shares: an expert's settings are the same in both IDEs }
 function TSdToolServices.GetBaseRegistryKey: string;
 begin
-  Result := '\' + SettingsRegKey;
+  Result := '\' + DelphiRegKey;
 end;
 
 { the bounds of a new form and of a new data module (custom module) }
@@ -1874,29 +1874,11 @@ begin
   if V <> '' then Caption := V;
 end;
 
-{ the version control manager's DLL: D7 Studio's registry key, Version Control | VCSManager, or
-  [Version Control] VCSManager= of the settings }
+{ the version control manager's DLL, as Delphi 7 has it: Version Control | VCSManager of its
+  registry key, which D7 Studio shares }
 function VcsFileName: string;
-var
-  Reg: TRegistry;
 begin
-  Result := '';
-  Reg := TRegistry.Create(KEY_READ);
-  try
-    Reg.RootKey := HKEY_CURRENT_USER;
-    try
-      if Reg.OpenKeyReadOnly(SettingsRegKey + '\' + VcsSection) then
-      begin
-        if Reg.ValueExists(VcsValue) then Result := Reg.ReadString(VcsValue);
-        Reg.CloseKey;
-      end;
-    except
-    end;
-  finally
-    Reg.Free;
-  end;
-  if (Result = '') and (Settings <> nil) then Result := Settings.ReadString(VcsSection, VcsValue, '');
-  Result := ExpandDelphiMacros(Result);
+  Result := ExpandDelphiMacros(ReadDelphiValue(VcsSection, VcsValue, ''));
 end;
 
 procedure LoadVcs;

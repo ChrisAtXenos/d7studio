@@ -48,9 +48,10 @@ implementation
 uses
   SdSettings, SdFileNames, SdDelphiDir, SdEncoding;
 
+{ Delphi 7's code templates, which D7 Studio shares: delphi32.dci of its Bin }
 function CodeTemplatesFile: string;
 begin
-  Result := IncludeTrailingPathDelimiter(SettingsDir) + 'D7Studio.dci';
+  Result := DelphiSharedDir + 'delphi32.dci';
 end;
 
 { "[name | description | file type]" }
@@ -158,23 +159,17 @@ begin
   end;
 end;
 
+{ Delphi 7's file is in the system code page, read and written so }
 procedure LoadCodeTemplates;
-var
-  F: string;
 begin
-  F := CodeTemplatesFile;
-  if not FileExistsU(F) then
-  begin
-    F := DelphiBin + 'delphi32.dci';
-  end;
-  { Delphi's file is in the system code page; D7 Studio's own one UTF-8 beyond ASCII }
-  if FileExistsU(F) then CodeTemplates := ParseCodeTemplates(SystemFileToIde(ReadFileU(F)))
+  if FileExistsU(CodeTemplatesFile) then
+    CodeTemplates := ParseCodeTemplates(SystemFileToIde(ReadFileU(CodeTemplatesFile)))
   else SetLength(CodeTemplates, 0);
 end;
 
 procedure SaveCodeTemplates;
 begin
-  WriteFileU(CodeTemplatesFile, CodeTemplatesText(CodeTemplates));
+  WriteFileU(CodeTemplatesFile, IdeToSystemFile(CodeTemplatesText(CodeTemplates)));
 end;
 
 end.

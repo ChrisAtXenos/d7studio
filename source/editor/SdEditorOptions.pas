@@ -15,8 +15,8 @@ unit SdEditorOptions;
   D7 Studio's own options.
 
   Kept in the settings alone ([Editor], [Editor Source Options] and a section per file type,
-  Delphi's value names - SdSettings.TDelphiValues; migrate.exe copies Delphi 7's into them when D7
-  Studio is installed; the user's themes in [Editor Theme\<name>]). Where the settings have none
+  Delphi's value names - SdSettings.TDelphiValues; Tools | Import Delphi 7 Settings copies Delphi
+  7's into them; the user's themes in [Editor Theme\<name>]). Where the settings have none
   yet, the values are Delphi 7's factory defaults and the theme is D7 Studio's Light. The colours
   of earlier versions ([Editor Highlight], the scroll bars' and the completion list's colours)
   become a theme once (ConvertOldColors). }

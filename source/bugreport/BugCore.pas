@@ -20,7 +20,7 @@ unit BugCore;
   The report:
   - the system: D7 Studio's version, Windows, the code pages, the monitors and their DPI, Delphi
     7's folder, whether the modernized RTL/VCL is applied, the run-time packages D7 Studio loads;
-  - the design packages and DLL experts of the settings beside the log (D7Studio.ini);
+  - the design packages and DLL experts Delphi 7 has installed (D7 Studio shares its lists);
   - the modules of the call stacks: where they are, their versions, their maps;
   - the errors grouped - the same class, message (addresses aside) and top of the stack -, newest
     first, each with its count and the call stack of its newest entry: a frame the log left
@@ -37,7 +37,7 @@ uses
 
 type
   TBugReportOptions = record
-    LogFile: string;        // D7 Studio's error.log; the settings (D7Studio.ini) are beside it
+    LogFile: string;        // D7 Studio's error.log
     OutFile: string;        // the report
     SourceDirs: TStrings;   // more folders to find sources in, with their subfolders; nil: none
     Last: Integer;          // only the newest Last entries of the log; 0: all
@@ -51,7 +51,7 @@ procedure WriteBugReport(const Options: TBugReportOptions; out Summary: string);
 implementation
 
 uses
-  Windows, SysUtils, IniFiles, Forms, ShellScaling, SdDbgTD32, SdCrashLog, SdFileNames, SdEncoding,
+  Windows, SysUtils, Forms, ShellScaling, SdDbgTD32, SdCrashLog, SdFileNames, SdEncoding,
   SdSettings, SdDelphiDir, SdSysInfo;
 
 const
@@ -116,7 +116,6 @@ type
     FSrcPaths: TStringList;
     FSrcIndexed: Boolean;
     FSrcCache: TStringList;  // full path -> TStringList of its lines
-    FIni: TMemIniFile;       // D7Studio.ini beside the log; nil: none
     procedure Add(const S: string);
     procedure AddFmt(const Fmt: string; const Args: array of const);
     procedure Heading(const S: string);
@@ -390,23 +389,22 @@ begin
   FSrcPaths := TStringList.Create;
   FSrcCache := TStringList.Create;
   FSrcCache.Sorted := True;
-  if FileExists(FLogDir + 'D7Studio.ini') then FIni := TMemIniFile.Create(FLogDir + 'D7Studio.ini');
   { where the modules of the stacks are looked for: D7 Studio's folder, Delphi 7's Bin and its
-    packages' folder, the folders of the settings' packages and experts }
+    packages' folder, the folders of Delphi 7's packages and experts }
   AddDir(FLogDir);
   if FStudioExe <> '' then AddDir(ExtractFilePath(FStudioExe));
   AddDir(DelphiBin);
   AddDir(DelphiRoot + 'Projects\Bpl');
   Names := TStringList.Create;
   try
-    SettingsPackages(FIni, Names);
+    SettingsPackages(Names);
     for I := 0 to Names.Count - 1 do
     begin
       F := Names.Names[I];
       if Copy(F, 1, 1) = '-' then Delete(F, 1, 1);
       AddDir(ExtractFilePath(F));
     end;
-    ExpertFiles(FIni, SettingsRegKey, Names);
+    ExpertFiles(Names);
     for I := 0 to Names.Count - 1 do AddDir(ExtractFilePath(Names[I]));
   finally
     Names.Free;
@@ -428,7 +426,6 @@ begin
   FSrcNames.Free;
   FSrcPaths.Free;
   FSrcCache.Free;
-  FIni.Free;
   FOut.Free;
   inherited Destroy;
 end;
@@ -808,15 +805,10 @@ var
   Enabled: Boolean;
 begin
   Heading('Design packages and experts');
-  if FIni = nil then
-  begin
-    Add('  (no D7Studio.ini beside the log)');
-    Exit;
-  end;
   L := TStringList.Create;
   try
-    if not SettingsPackages(FIni, L) then
-      Add('  Design packages: Borland''s standard ones (the settings list none)')
+    if not SettingsPackages(L) then
+      Add('  Design packages: Borland''s standard ones (Delphi 7 lists none)')
     else
     begin
       Add('  Design packages:');
@@ -832,7 +824,7 @@ begin
         Add('    ' + S);
       end;
     end;
-    ExpertFiles(FIni, SettingsRegKey, L);
+    ExpertFiles(L);
     if L.Count = 0 then
       Add('  DLL experts: none')
     else

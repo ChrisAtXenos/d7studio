@@ -68,7 +68,8 @@ Setup installs the first four, the notices and the license into Delphi 7's `Bin`
 ## This repository
 
 - `source\` - D7 Studio's sources: the IDE (`ide`, `editor`, `designer`, `codeinsight`,
-  `debugger`), `migrate`, which carries an existing Delphi 7 configuration over, `bugreport`, which makes a bug
+  `debugger`), `import`, which takes Delphi 7's settings into D7 Studio's (*Tools | Import Delphi 7
+  Settings*), `bugreport`, which makes a bug
   report of D7 Studio's crash log (*Help | Create Bug Report*), and the two
   experts (`experts\aiharness`, `experts\git`, with the code they share in `experts\kit`);
   `README.md` and `FEATURES.md` with a copy of `patch\MODERNIZATION.md` beside them, as Setup

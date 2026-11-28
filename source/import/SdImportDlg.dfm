@@ -1,10 +1,10 @@
-object MigrateDlg: TMigrateDlg
+object ImportDelphiDlg: TImportDelphiDlg
   Left = 200
   Top = 120
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
-  Caption = 'Migrate from Delphi 7'
-  ClientHeight = 561
+  Caption = 'Import Delphi 7 Settings'
+  ClientHeight = 531
   ClientWidth = 560
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
@@ -16,18 +16,18 @@ object MigrateDlg: TMigrateDlg
   Position = poOwnerFormCenter
   PixelsPerInch = 96
   TextHeight = 15
-  OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   object lblNote: TLabel
     Left = 12
-    Top = 468
+    Top = 438
     Width = 536
     Height = 30
     AutoSize = False
     Caption =
-      'Delphi 7'#39's values replace D7 Studio'#39's; library folders, packages, ' +
-      'experts, tools and history lists are merged.'
+      'Delphi 7'#39's values replace D7 Studio'#39's; tools and history lists a' +
+      're merged. Packages, experts, library, palette and templates are ' +
+      'shared with Delphi 7.'
     WordWrap = True
   end
   object gbParts: TGroupBox
@@ -35,7 +35,7 @@ object MigrateDlg: TMigrateDlg
     Top = 12
     Width = 536
     Height = 414
-    Caption = 'Migrate'
+    Caption = 'Import'
     TabOrder = 0
     object tvParts: TTreeView
       Left = 9
@@ -56,35 +56,27 @@ object MigrateDlg: TMigrateDlg
     Left = 12
     Top = 274
     Width = 536
-    Height = 158
+    Height = 152
     ReadOnly = True
     ScrollBars = ssBoth
     TabOrder = 1
     Visible = False
     WordWrap = False
   end
-  object cbOverwrite: TCheckBox
-    Left = 12
-    Top = 442
-    Width = 536
-    Height = 19
-    Caption = '&Replace D7 Studio'#39's menu templates with Delphi 7'#39's'
-    TabOrder = 2
-  end
   object Checks: TImageList
     Width = 20
     Left = 12
-    Top = 506
+    Top = 476
   end
   object pnlFooter: TPanel
     Left = 0
-    Top = 510
+    Top = 480
     Width = 560
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
     ParentBackground = False
-    TabOrder = 3
+    TabOrder = 2
     object lnFooter: TShape
       Left = 0
       Top = 0
@@ -93,15 +85,15 @@ object MigrateDlg: TMigrateDlg
       Brush.Color = clBtnShadow
       Pen.Color = clBtnShadow
     end
-    object btnMigrate: TButton
+    object btnImport: TButton
       Left = 364
       Top = 13
       Width = 88
       Height = 26
-      Caption = '&Migrate'
+      Caption = '&Import'
       Default = True
       TabOrder = 0
-      OnClick = btnMigrateClick
+      OnClick = btnImportClick
     end
     object btnCancel: TButton
       Left = 460

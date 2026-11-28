@@ -17,8 +17,8 @@ uses
   Types, SysUtils, Classes, Graphics, IniFiles, SdEncoding;
 
 type
-  { The values of one kind of options, under Delphi 7's value names (migrate.exe copies Delphi 7's
-    into the settings when D7 Studio is installed): a section of the settings, else the default
+  { The values of one kind of options, under Delphi 7's value names (Tools | Import Delphi 7 Settings
+    copies Delphi 7's into the settings): a section of the settings, else the default
     the caller gives. Delphi writes every value as a string ("True", "80", "clGray"). }
   TDelphiValues = class
   private
@@ -82,10 +82,20 @@ procedure WriteSystemIniFile(Ini: TMemIniFile);
   names Delphi's Bin has as well are D7Studio.dof and D7Studio.msginfo.ini, SdProject /
   SdMsgInfo - Delphi's own are never written); D7S_HOME names another one (the tests) }
 function SettingsDir: string;
-{ D7 Studio's own registry key (HKEY_CURRENT_USER, no leading backslash): Software\D7Studio, for
-  the test instance (D7S_HOME) Software\D7Studio\Test. Borland's design-time windows keep their
-  settings in it (BaseRegistryKey). }
+{ the crash log, error.log in SettingsDir: SdCrashLog's entries, which bugreport.exe reads }
+function ErrorLogFile: string;
+{ D7 Studio's own registry key of before (HKEY_CURRENT_USER, no leading backslash): Software\D7Studio,
+  for the test instance (D7S_HOME) Software\D7Studio\Test - the experts' and Borland's design-time
+  windows' settings were kept there; they are Delphi 7's key's now (SdDelphiDir.DelphiRegKey), and
+  ShareExpertSettings copies them there once }
 function SettingsRegKey: string;
+{ the settings experts and Borland's design windows kept under SettingsRegKey copied into Delphi 7's
+  key, which they share now: each subkey Delphi 7's lacks - nothing overwritten -, not the lists of
+  before (Experts, Wizards, Version Control) nor the test instance's key; then D7Studio.ini's copies
+  of what D7 Studio shares now are deleted (the lists, the library, the palette, the variables, the
+  Tools menu's migrate.exe of earlier versions); once (D7Studio.ini [Shared] ExpertSettings). Before the packages and
+  experts load. }
+procedure ShareExpertSettings;
 { the main window's place when it is not maximized ([Layout] Left, Top, Width, Height): where
   it opens, and the monitor of the start-up screen }
 function MainWindowRect: TRect;
@@ -109,24 +119,46 @@ function ColorFromText(const S: string; Default: TColor): TColor;
 function FileEncoding(const FileName, Bytes: string): TSdEncoding;
 function RememberedEncoding(const FileName: string; var E: TSdEncoding): Boolean;
 procedure RememberFileEncoding(const FileName: string; const E: TSdEncoding);
-{ the design packages of Ini's [Design Packages], in its order: "file=description", the file's
-  $(DELPHI) expanded, a leading '-' when it is disabled; False when Ini has no such list (D7 Studio
-  then starts with Borland's standard packages) }
-function SettingsPackages(Ini: TCustomIniFile; Names: TStrings): Boolean;
+{ a package that only extends Borland's IDE itself and cannot work in another host (its file
+  name decides) }
+function IsSkippedPackage(const FileName: string): Boolean;
+{ the design packages Delphi 7 has installed - D7 Studio shares its list -, in its order, without
+  Borland's IDE's own (IsSkippedPackage): "file=description" (DelphiRegKey's Known Packages), the
+  file's $(DELPHI) expanded, a leading '-' when it is disabled (Disabled Packages); False when
+  Delphi 7 has no such list (D7 Studio then starts with Borland's standard packages) }
+function SettingsPackages(Names: TStrings): Boolean;
+{ D7 Studio's packages written into Delphi 7's list: Entries as SettingsPackages gives them (each
+  package with its state and description), Removed the files taken out of the list. Every other
+  package of Delphi 7's list - Borland's IDE's own, one installed in Delphi 7 meanwhile - stays as
+  it is, and so do its places and the names Delphi 7 wrote; a new package is added at the end }
+procedure WritePackages(Entries, Removed: TStrings);
 { what a design package is called: Stored (the description a package list keeps) unless it is empty
   or Delphi's "(Untitled)", else the package's own DESCRIPTION, else its file name without the
   extension }
 function PackageDescription(const FileName, Stored: string): string;
-{ the experts' DLLs, as Delphi 7 reads them - Wizards, then Experts (any value name, the file as
-  its value; each DLL may have either entry point): the registry key RegKey in Delphi's layout
-  (SettingsRegKey), and the sections [Wizards] and [Experts] of Ini (name=file; nil: none);
-  $(DELPHI) expanded, each file once }
-procedure ExpertFiles(Ini: TCustomIniFile; const RegKey: string; Files: TStrings);
+{ the experts' DLLs Delphi 7 loads - D7 Studio shares its list: Wizards, then Experts of
+  DelphiRegKey (any value name, the file as its value; each DLL may have either entry point);
+  $(DELPHI) expanded, each file once; not Disabled Experts }
+procedure ExpertFiles(Files: TStrings);
+
+const
+  { the flags of an entry of ReadExpertList (its Objects) }
+  ExpertEnabled = 1;      // loaded at the start (Wizards or Experts), else kept in Disabled Experts
+  ExpertWizard = 2;       // ... of Wizards
+
+{ the DLL experts of DelphiRegKey as its keys list them - Wizards, then Experts (the order they load
+  in), then Disabled Experts (D7 Studio's, beside Delphi 7's Disabled Packages: the ones that do not
+  load) -, as "name=file" lines, the file as written there, the flags above as Objects }
+procedure ReadExpertList(List: TStrings);
+{ ... written back: each key made exactly the list's entries of it, in the list's order - an enabled
+  one into Wizards when it came from there (ExpertWizard), else into Experts; one not enabled into
+  Disabled Experts, unchanged. A key that is not there is made only for entries }
+procedure WriteExpertList(List: TStrings);
 
 implementation
 
 uses
-  Windows, Registry, SdFileNames, SdCrashLog, SdDelphiDir;
+  Windows, WindowsEx, Registry, SdFileNames, SdCrashLog, SdDelphiDir;
 
 const
   EncodingSection = 'Encodings';   // <file name, lower case>=<encoding> chosen by the user (EncodingKey)
@@ -378,10 +410,129 @@ begin
   Result := ExtractFilePath(ParamStr(0));
 end;
 
+function ErrorLogFile: string;
+begin
+  Result := SettingsDir + 'error.log';
+end;
+
 function SettingsRegKey: string;
 begin
   Result := 'Software\D7Studio';
   if GetEnvironmentVariable('D7S_HOME') <> '' then Result := Result + '\Test';
+end;
+
+{ what D7Studio.ini kept of the settings D7 Studio shares with Delphi 7 now, deleted: the package
+  list (the Add dialog's folder stays), the DLL experts, the version control manager, the palette,
+  the environment variables, the library's folders, and the Tools menu's entry of migrate.exe
+  (Tools | Import Delphi 7 Settings took its place) - the entries after it renumbered }
+procedure DropOldLists;
+const
+  OldSections: array[0..4] of string = ('Experts', 'Wizards', 'Version Control', 'Palette', 'Environment Variables');
+  OldLibraryKeys: array[0..3] of string = ('LibraryPath', 'BplOutputDir', 'DcpOutputDir', 'BrowsingPath');
+  Transfer = 'Transfer';
+var
+  I, N, K, Count: Integer;
+  Keys, Kept: TStringList;
+  Name, Index: string;
+begin
+  for I := Low(OldSections) to High(OldSections) do Settings.EraseSection(OldSections[I]);
+  for I := Low(OldLibraryKeys) to High(OldLibraryKeys) do Settings.DeleteKey('Environment', OldLibraryKeys[I]);
+  Keys := TStringList.Create;
+  Kept := TStringList.Create;
+  try
+    Settings.ReadSection('Design Packages', Keys);
+    for I := 0 to Keys.Count - 1 do
+      if not SameText(Keys[I], 'LastDir') then Settings.DeleteKey('Design Packages', Keys[I]);
+    { the Tools menu: <Name><index> keys; an entry whose program is migrate.exe left out }
+    Count := Settings.ReadInteger(Transfer, 'Count', 0);
+    Settings.ReadSectionValues(Transfer, Keys);
+    N := 0;
+    for I := 0 to Count - 1 do
+    begin
+      if SameText(ExtractFileName(Settings.ReadString(Transfer, 'Path' + IntToStr(I), '')), 'migrate.exe') then
+        Continue;
+      Index := IntToStr(I);
+      for K := 0 to Keys.Count - 1 do
+      begin
+        Name := Keys.Names[K];
+        if (Length(Name) > Length(Index)) and (Copy(Name, Length(Name) - Length(Index) + 1, MaxInt) = Index) and
+          not (Name[Length(Name) - Length(Index)] in ['0'..'9']) then
+          Kept.Add(Copy(Name, 1, Length(Name) - Length(Index)) + IntToStr(N) + '=' + Keys.ValueFromIndex[K]);
+      end;
+      Inc(N);
+    end;
+    if N < Count then
+    begin
+      Settings.EraseSection(Transfer);
+      Settings.WriteInteger(Transfer, 'Count', N);
+      for I := 0 to Kept.Count - 1 do Settings.WriteString(Transfer, Kept.Names[I], Kept.ValueFromIndex[I]);
+    end;
+  finally
+    Kept.Free;
+    Keys.Free;
+  end;
+end;
+
+procedure ShareExpertSettings;
+const
+  SharedSection = 'Shared';
+  { the subkeys not copied: the lists of before (Delphi 7's are used), the test instance's key }
+  NotCopied = '|experts|wizards|version control|test|';
+var
+  Src, Dst: TRegistry;
+  Subs: TStringList;
+  I: Integer;
+  Ok: Boolean;
+begin
+  if (Settings = nil) or Settings.ReadBool(SharedSection, 'ExpertSettings', False) then Exit;
+  Ok := True;
+  Src := TRegistry.Create(KEY_READ);
+  Dst := TRegistry.Create;
+  Subs := TStringList.Create;
+  try
+    try
+      Src.RootKey := HKEY_CURRENT_USER;
+      Dst.RootKey := HKEY_CURRENT_USER;
+      if Src.OpenKeyReadOnly(SettingsRegKey) then
+      begin
+        Src.GetKeyNames(Subs);
+        Src.CloseKey;
+      end;
+      for I := 0 to Subs.Count - 1 do
+      begin
+        if (Pos('|' + LowerCase(Subs[I]) + '|', NotCopied) > 0) or
+          Dst.KeyExists('\' + DelphiRegKey + '\' + Subs[I]) then Continue;
+        { the subkey with its values and its own subkeys (RegCopyTree: Windows Vista and later) }
+        if Src.OpenKeyReadOnly('\' + SettingsRegKey + '\' + Subs[I]) and
+          Dst.OpenKey('\' + DelphiRegKey + '\' + Subs[I], True) then
+        begin
+          if RegCopyTree(Src.CurrentKey, nil, Dst.CurrentKey) <> ERROR_SUCCESS then Ok := False;
+        end
+        else Ok := False;
+        Src.CloseKey;
+        Dst.CloseKey;
+      end;
+    except
+      on E: Exception do
+      begin
+        LogException(E, 'the experts'' settings copied into Delphi 7''s key', ErrorLogFile);
+        Ok := False;
+      end;
+    end;
+  finally
+    Subs.Free;
+    Dst.Free;
+    Src.Free;
+  end;
+  if not Ok then
+  begin
+    LogMessage('the experts'' settings copied into Delphi 7''s key', 'a key could not be copied: tried again at the next start',
+      ErrorLogFile);
+    Exit;
+  end;
+  DropOldLists;
+  Settings.WriteBool(SharedSection, 'ExpertSettings', True);
+  SaveSettings;
 end;
 
 function MainWindowRect: TRect;
@@ -478,7 +629,7 @@ begin
     begin
       Result := False;
       SaveError := E.Message;
-      LogException(E, 'saving the settings', SettingsDir + 'error.log');
+      LogException(E, 'saving the settings', ErrorLogFile);
     end;
   end;
 end;
@@ -541,31 +692,131 @@ begin
   if not RememberedEncoding(FileName, Result) then Result := DetectEncoding(Bytes);
 end;
 
-function SettingsPackages(Ini: TCustomIniFile; Names: TStrings): Boolean;
 const
-  Section = 'Design Packages';
+  { the keys of Delphi 7's package list (name: the file, value: the description) }
+  KnownPackagesKey = 'Known Packages';
+  DisabledPackagesKey = 'Disabled Packages';
+  { packages that only extend Borland's IDE itself: its editor's script and Emacs bindings, the
+    diagram view, the SQL Explorer, and the copies of others Borland's IDE keeps for itself }
+  SkipPackages: array[0..5] of string = (
+    'dclsmpedit70', 'dclemacsedit70', 'designdgm70', 'dbx70', 'dcldbx70x', 'dclocx70x');
+
+function IsSkippedPackage(const FileName: string): Boolean;
 var
-  I, N, P1, P2: Integer;
-  S, FileName, Path: string;
+  Base: string;
+  J: Integer;
+begin
+  Base := LowerCase(ChangeFileExt(ExtractFileName(FileName), ''));
+  for J := Low(SkipPackages) to High(SkipPackages) do
+    if Base = SkipPackages[J] then
+    begin
+      Result := True;
+      Exit;
+    end;
+  Result := False;
+end;
+
+{ the index in List of the line of the file FileName (expanded, any case): lines "file=..." or
+  a file alone, a file in Delphi 7's form ($(DELPHI)\...); -1 none }
+function IndexOfPackage(List: TStrings; const FileName: string): Integer;
+var
+  F: string;
+begin
+  for Result := 0 to List.Count - 1 do
+  begin
+    F := List.Names[Result];
+    if F = '' then F := List[Result];
+    if SameText(ExpandDelphiMacros(F), FileName) then Exit;
+  end;
+  Result := -1;
+end;
+
+function SettingsPackages(Names: TStrings): Boolean;
+var
+  Known, Disabled: TStringList;
+  I: Integer;
+  F: string;
 begin
   Names.Clear;
-  Result := (Ini <> nil) and (Ini.ReadInteger(Section, 'Count', -1) >= 0);
-  if not Result then Exit;
-  N := Ini.ReadInteger(Section, 'Count', 0);
-  for I := 0 to N - 1 do
-  begin
-    { "P<n>=<1 or 0>|<file>|<description>"; $(DELPHI)\...: a package of D7 Studio's folder
-      (SdDesignHost.SavePackageList) }
-    S := Ini.ReadString(Section, 'P' + IntToStr(I), '');
-    P1 := Pos('|', S);
-    if P1 = 0 then Continue;
-    FileName := Copy(S, P1 + 1, MaxInt);
-    P2 := Pos('|', FileName);
-    if P2 = 0 then P2 := Length(FileName) + 1;
-    Path := ExpandDelphiMacros(Copy(FileName, 1, P2 - 1));
-    FileName := Path + '=' + PackageDescription(Path, Copy(FileName, P2 + 1, MaxInt));
-    if Copy(S, 1, P1 - 1) = '0' then FileName := '-' + FileName;
-    Names.Add(FileName);
+  Known := TStringList.Create;
+  Disabled := TStringList.Create;
+  try
+    Result := ReadDelphiValues(KnownPackagesKey, Known);
+    if not Result then Exit;
+    ReadDelphiValues(DisabledPackagesKey, Disabled);
+    for I := 0 to Known.Count - 1 do
+    begin
+      F := ExpandDelphiMacros(Known.Names[I]);
+      if (F = '') or IsSkippedPackage(F) then Continue;
+      F := F + '=' + PackageDescription(F, Known.ValueFromIndex[I]);
+      if IndexOfPackage(Disabled, ExpandDelphiMacros(Known.Names[I])) >= 0 then F := '-' + F;
+      Names.Add(F);
+    end;
+  finally
+    Disabled.Free;
+    Known.Free;
+  end;
+end;
+
+procedure WritePackages(Entries, Removed: TStrings);
+var
+  Known, Disabled, NewKnown, NewDisabled, Files, Used: TStringList;
+  I, K: Integer;
+  F: string;
+begin
+  Known := TStringList.Create;
+  Disabled := TStringList.Create;
+  NewKnown := TStringList.Create;
+  NewDisabled := TStringList.Create;
+  Files := TStringList.Create;      // the entries' files, "file=description", in Entries' order
+  Used := TStringList.Create;       // the name each entry is written under (Delphi 7's, else the file)
+  try
+    for I := 0 to Entries.Count - 1 do
+    begin
+      F := Entries[I];
+      if Copy(F, 1, 1) = '-' then Delete(F, 1, 1);
+      Files.Add(F);
+      Used.Add('');
+    end;
+    ReadDelphiValues(KnownPackagesKey, Known);
+    ReadDelphiValues(DisabledPackagesKey, Disabled);
+    { Delphi 7's list in its order: the entries' descriptions taken, the removed ones left out }
+    for I := 0 to Known.Count - 1 do
+    begin
+      F := ExpandDelphiMacros(Known.Names[I]);
+      if IndexOfPackage(Removed, F) >= 0 then Continue;
+      K := IndexOfPackage(Files, F);
+      if K < 0 then NewKnown.Add(Known[I])
+      else if Used[K] = '' then
+      begin
+        Used[K] := Known.Names[I];
+        NewKnown.Add(Known.Names[I] + '=' + Files.ValueFromIndex[K]);
+      end;
+    end;
+    { the new ones at the end }
+    for K := 0 to Files.Count - 1 do
+      if Used[K] = '' then
+      begin
+        Used[K] := Files.Names[K];
+        NewKnown.Add(Files[K]);
+      end;
+    { disabled: the entries' state; the others of Delphi 7's list as they were }
+    for I := 0 to Disabled.Count - 1 do
+    begin
+      F := ExpandDelphiMacros(Disabled.Names[I]);
+      if (IndexOfPackage(Removed, F) < 0) and (IndexOfPackage(Files, F) < 0) then NewDisabled.Add(Disabled[I]);
+    end;
+    for K := 0 to Entries.Count - 1 do
+      if Copy(Entries[K], 1, 1) = '-' then NewDisabled.Add(Used[K] + '=' + Files.ValueFromIndex[K]);
+    WriteDelphiValues(KnownPackagesKey, NewKnown);
+    WriteDelphiValues(DisabledPackagesKey, NewDisabled);
+  finally
+    Used.Free;
+    Files.Free;
+    NewDisabled.Free;
+    NewKnown.Free;
+    Disabled.Free;
+    Known.Free;
   end;
 end;
 
@@ -583,50 +834,68 @@ begin
   if Result = '' then Result := ChangeFileExt(ExtractFileName(FileName), '');
 end;
 
-procedure ExpertFiles(Ini: TCustomIniFile; const RegKey: string; Files: TStrings);
 const
-  Sections: array[0..1] of string = ('Wizards', 'Experts');
+  { Delphi 7's keys of the DLL experts, in the order they load; D7 Studio's of the disabled ones }
+  ExpertKeys: array[0..2] of string = ('Wizards', 'Experts', 'Disabled Experts');
+  ExpertKeyFlags: array[0..2] of Integer = (ExpertEnabled or ExpertWizard, ExpertEnabled, 0);
+
+procedure ExpertFiles(Files: TStrings);
 var
-  Reg: TRegistry;
-  Names: TStringList;
-  I, K: Integer;
+  L: TStringList;
+  I: Integer;
   F: string;
 begin
   Files.Clear;
-  Names := TStringList.Create;
-  Reg := TRegistry.Create(KEY_READ);
+  L := TStringList.Create;
   try
-    Reg.RootKey := HKEY_CURRENT_USER;
-    for K := Low(Sections) to High(Sections) do
+    ReadExpertList(L);
+    for I := 0 to L.Count - 1 do
     begin
-      try
-        Names.Clear;
-        if Reg.OpenKeyReadOnly(RegKey + '\' + Sections[K]) then
-        begin
-          Reg.GetValueNames(Names);
-          for I := 0 to Names.Count - 1 do
-          begin
-            F := ExpandDelphiMacros(Reg.ReadString(Names[I]));
-            if (F <> '') and (Files.IndexOf(F) < 0) then Files.Add(F);
-          end;
-          Reg.CloseKey;
-        end;
-      except
-      end;
-      if Ini <> nil then
-      begin
-        Names.Clear;
-        Ini.ReadSectionValues(Sections[K], Names);
-        for I := 0 to Names.Count - 1 do
-        begin
-          F := ExpandDelphiMacros(Names.ValueFromIndex[I]);
-          if (F <> '') and (Files.IndexOf(F) < 0) then Files.Add(F);
-        end;
-      end;
+      F := ExpandDelphiMacros(L.ValueFromIndex[I]);
+      if (Integer(L.Objects[I]) and ExpertEnabled <> 0) and (F <> '') and (Files.IndexOf(F) < 0) then Files.Add(F);
     end;
   finally
-    Reg.Free;
-    Names.Free;
+    L.Free;
+  end;
+end;
+
+procedure ReadExpertList(List: TStrings);
+var
+  Values: TStringList;
+  I, K: Integer;
+begin
+  List.Clear;
+  Values := TStringList.Create;
+  try
+    for K := Low(ExpertKeys) to High(ExpertKeys) do
+    begin
+      ReadDelphiValues(ExpertKeys[K], Values);
+      for I := 0 to Values.Count - 1 do List.AddObject(Values[I], TObject(ExpertKeyFlags[K]));
+    end;
+  finally
+    Values.Free;
+  end;
+end;
+
+procedure WriteExpertList(List: TStrings);
+var
+  Lists: array[0..2] of TStringList;
+  I, K, F: Integer;
+begin
+  for K := Low(Lists) to High(Lists) do Lists[K] := TStringList.Create;
+  try
+    for I := 0 to List.Count - 1 do
+    begin
+      F := Integer(List.Objects[I]);
+      if F and ExpertEnabled = 0 then K := 2
+      else if F and ExpertWizard <> 0 then K := 0
+      else K := 1;
+      Lists[K].Add(List[I]);
+    end;
+    for K := Low(Lists) to High(Lists) do
+      if (Lists[K].Count > 0) or DelphiKeyExists(ExpertKeys[K]) then WriteDelphiValues(ExpertKeys[K], Lists[K]);
+  finally
+    for K := Low(Lists) to High(Lists) do Lists[K].Free;
   end;
 end;
 

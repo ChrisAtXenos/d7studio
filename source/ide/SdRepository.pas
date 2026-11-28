@@ -12,24 +12,26 @@ unit SdRepository;
 { D7 Studio - the Object Repository and the component templates.
 
   * The repository (File | New | Other, Add to Repository, Tools | Repository): Delphi 7's
-    Delphi32.dro (D7 Studio's folder, SdDelphiDir) is read while D7 Studio has not changed
-    anything; the first change writes the whole repository to D7 Studio's own file,
-    <settings>\D7Studio.dro, in the same format, and from then on that file is read. Delphi's
-    file is never written. An item is a section named after its template's files without the
-    extension (a form's unit, a project's project file): Type (FormTemplate, ProjectTemplate),
-    Name, Page, Icon, Description, Author, DefaultMainForm, DefaultNewForm, DefaultProject,
-    Ancestor - every key of a section is kept as it is, also the ones D7 Studio does not know.
-    The files of D7 Studio's folder (its ObjRepos) are $(DELPHI)\... in the files - the section
-    names, Icon and Ancestor -, full paths in memory.
-  * The component templates (Component | Create Component Template): <settings>\D7Studio.dct, an
-    ini file, a section per template - its page, the class of its first component (the icon) and
-    the components as .dfm text (one line, line breaks as \n). They are items of the Components
-    view; adding one pastes its components. }
+    Delphi32.dro of its Bin (SdDelphiDir.DelphiSharedDir), which D7 Studio shares - read and
+    written as Delphi 7 does, in the system code page. An item is a section named after its
+    template's files without the extension (a form's unit, a project's project file): Type
+    (FormTemplate, ProjectTemplate), Name, Page, Icon, Description, Author, DefaultMainForm,
+    DefaultNewForm, DefaultProject, Ancestor - every key of a section is kept as it is, also the
+    ones D7 Studio does not know. The files are full paths, as Delphi 7 writes them - the section
+    names, Icon and Ancestor ($(DELPHI)\... is read too).
+  * The component templates (Component | Create Component Template): Delphi 7's delphi.dct of its
+    Bin, which D7 Studio shares - Delphi 7's binary file, "Borland Palette Template Library.",
+    #13#10#26, a version (0, 2, 0, 0), then a record per template: its size (a 32-bit number), its
+    kind and name ("dfm*TPanelButton") and its palette page (short strings), its bitmap (the size,
+    a .bmp file), its data (the size; the bounds - left, top, right, bottom - as TWriter writes
+    integers, the components' binary streams one after another) and a 32-bit number (0 here: no
+    code of the components' events). A template D7 Studio does not change is written back as it
+    was read. They are items of the Components view; adding one pastes its components. }
 
 interface
 
 uses
-  SysUtils, Classes, IniFiles;
+  Windows, SysUtils, Classes, IniFiles;
 
 type
   TRepoItem = class
@@ -73,11 +75,28 @@ type
     procedure SetDefault(const Key: string; Item: TRepoItem; Value: Boolean);
   end;
 
+  { the components of a template, as Delphi 7 keeps them: binary streams (TPF0 ...), one per
+    component the template was made of (with what it contains) }
+  TTemplateStreams = array of string;
+
+const
+  { the kind of a VCL template in Delphi 7's file (a CLX one is xfm) }
+  VclTemplateKind = 'dfm';
+
+type
+
   TCompTemplate = class
   public
-    Name, Page, ClassName: string;
-    IconFile: string;                // a bitmap of its own ('': its first component's icon)
-    Text: string;                    // the components as .dfm text
+    Name, Page: string;
+    Kind: string;                    // Delphi 7's: dfm (a VCL template), xfm (CLX)
+    ClassName: string;               // of its first component (read from its stream)
+    Icon: string;                    // the palette's bitmap, a .bmp file's bytes
+    Bounds: TRect;                   // the components' place on the form they came from
+    Streams: TTemplateStreams;
+    Trailer: string;                 // what Delphi 7 writes after the streams (#0#0)
+    { the record as read from Delphi 7's file, written back as it was (with what D7 Studio does
+      not keep: the code of the components' events); '' for a new or changed template }
+    Raw: string;
   end;
 
   TCompTemplates = class
@@ -98,33 +117,30 @@ type
 
 
 function DelphiRepositoryFile: string;
-function OwnRepositoryFile: string;
+{ Delphi 7's component templates, which D7 Studio shares: delphi.dct of its Bin }
+function DelphiTemplatesFile: string;
 
 implementation
 
 uses
-  SdSettings, SdDelphiDir, SdFileNames;
+  SdSettings, SdDelphiDir, SdFileNames, SdEncoding;
 
+{ Delphi 7's Object Repository, which D7 Studio shares: Delphi32.dro of its Bin }
 function DelphiRepositoryFile: string;
 begin
-  Result := DelphiBin + 'Delphi32.dro';
+  Result := DelphiSharedDir + 'Delphi32.dro';
 end;
 
-{ the keys of an item that name files: $(DELPHI)\... in the file (a file of D7 Studio's folder,
-  SdDelphiDir), full paths in memory }
+{ the keys of an item that name files: full paths, as Delphi 7 writes them ($(DELPHI)\... read
+  too) }
 function IsPathKey(const Key: string): Boolean;
 begin
   Result := SameText(Key, 'Icon') or SameText(Key, 'Ancestor');
 end;
 
-function OwnRepositoryFile: string;
+function DelphiTemplatesFile: string;
 begin
-  Result := SettingsDir + 'D7Studio.dro';
-end;
-
-function OwnTemplatesFile: string;
-begin
-  Result := SettingsDir + 'D7Studio.dct';
+  Result := DelphiSharedDir + 'delphi.dct';
 end;
 
 { ---------------------------------------------------------------- TRepoItem }
@@ -210,22 +226,18 @@ begin
   Result := TRepoItem(FItems[Index]);
 end;
 
-{ D7 Studio's file once it exists, else Delphi's: every section of the form and project
-  templates, and the pages - [Repository Pages] in its order, then the pages the items name }
+{ Delphi 7's file (in the system code page): every section of the form and project templates,
+  and the pages - [Repository Pages] in its order, then the pages the items name }
 procedure TRepository.Load;
 var
   Ini: TMemIniFile;
   Sections, Keys: TStringList;
   I, K: Integer;
   It: TRepoItem;
-  FileName: string;
 begin
   Clear;
-  FileName := OwnRepositoryFile;
-  if not FileExists(FileName) then FileName := DelphiRepositoryFile;
-  if not FileExists(FileName) then Exit;
-  { Delphi's file is in the system code page; D7 Studio's own one UTF-8 beyond ASCII }
-  Ini := OpenSystemIniFile(FileName);
+  if not FileExists(DelphiRepositoryFile) then Exit;
+  Ini := OpenSystemIniFile(DelphiRepositoryFile);
   Sections := TStringList.Create;
   Keys := TStringList.Create;
   try
@@ -260,7 +272,7 @@ end;
 procedure TRepository.Save;
 var
   L: TStringList;
-  I, K: Integer;
+  I: Integer;
 begin
   L := TStringList.Create;
   try
@@ -269,15 +281,11 @@ begin
     for I := 0 to FItems.Count - 1 do
     begin
       L.Add('');
-      L.Add('[' + CollapseDelphiMacros(Items[I].Path) + ']');
-      for K := 0 to Items[I].FValues.Count - 1 do
-        if IsPathKey(Items[I].FValues.Names[K]) then
-          L.Add(Items[I].FValues.Names[K] + '=' + CollapseDelphiMacros(Items[I].FValues.ValueFromIndex[K]))
-        else
-          L.Add(Items[I].FValues[K]);
+      L.Add('[' + Items[I].Path + ']');
+      L.AddStrings(Items[I].FValues);
     end;
-    ForceDirectories(ExtractFilePath(OwnRepositoryFile));
-    WriteFileU(OwnRepositoryFile, L.Text);       // the safe save: a failure leaves the old file
+    { Delphi 7's file, in the system code page; the safe save: a failure leaves the old file }
+    WriteFileU(DelphiRepositoryFile, IdeToSystemFile(L.Text));
   finally
     L.Free;
   end;
@@ -336,47 +344,164 @@ end;
 
 { ---------------------------------------------------------------- the component templates }
 
-function Escape(const S: string): string;
+const
+  { Delphi 7's template file: its header and the version after it }
+  TemplatesHeader = 'Borland Palette Template Library.'#13#10#26;
+  TemplatesVersion = #0#2#0#0;
+  { what Delphi 7 writes after a template's streams }
+  DefaultTrailer = #0#0;
+
+type
+  { the bytes of Delphi 7's template file being read, and where (1-based) }
+  TDctReader = record
+    Data: string;
+    Pos: Integer;
+  end;
+
+function ReadU32(var R: TDctReader; out V: Integer): Boolean;
 begin
-  Result := StringReplace(S, '\', '\\', [rfReplaceAll]);
-  Result := StringReplace(Result, #13#10, '\n', [rfReplaceAll]);
+  Result := R.Pos + 3 <= Length(R.Data);
+  if not Result then Exit;
+  Move(R.Data[R.Pos], V, 4);
+  Inc(R.Pos, 4);
 end;
 
-{ Escape backwards; never longer than S ("\n" is two characters as #13#10 is): written into a
-  string of S's length, cut at the end (a character at a time, a template's text was copied for
-  every character) }
-function Unescape(const S: string): string;
+function ReadShort(var R: TDctReader; out S: string): Boolean;
 var
-  I, N: Integer;
+  N: Integer;
 begin
-  SetLength(Result, Length(S));
-  N := 0;
-  I := 1;
-  while I <= Length(S) do
-  begin
-    if (S[I] = '\') and (I < Length(S)) then
-    begin
-      if S[I + 1] = 'n' then
-      begin
-        Result[N + 1] := #13;
-        Result[N + 2] := #10;
-        Inc(N, 2);
-      end
-      else
-      begin
-        Result[N + 1] := S[I + 1];
-        Inc(N);
+  S := '';
+  Result := R.Pos <= Length(R.Data);
+  if not Result then Exit;
+  N := Ord(R.Data[R.Pos]);
+  Result := R.Pos + N <= Length(R.Data);
+  if not Result then Exit;
+  S := Copy(R.Data, R.Pos + 1, N);
+  Inc(R.Pos, N + 1);
+end;
+
+{ a template's extent - four integers as TWriter.WriteInteger writes them - at the start of Data, and
+  what follows it (Rest); False when they are not there }
+function ReadBounds(const Data: string; out Bounds: TRect; out Rest: string): Boolean;
+var
+  S: TStringStream;
+  R: TReader;
+begin
+  S := TStringStream.Create(Data);
+  try
+    R := TReader.Create(S, 4096);
+    try
+      try
+        Bounds.Left := R.ReadInteger;
+        Bounds.Top := R.ReadInteger;
+        Bounds.Right := R.ReadInteger;
+        Bounds.Bottom := R.ReadInteger;
+        Rest := Copy(Data, R.Position + 1, MaxInt);
+        Result := True;
+      except
+        Result := False;
       end;
-      Inc(I, 2);
-    end
-    else
-    begin
-      Result[N + 1] := S[I];
-      Inc(N);
-      Inc(I);
+    finally
+      R.Free;
     end;
+  finally
+    S.Free;
   end;
-  SetLength(Result, N);
+end;
+
+function U32(V: Integer): string;
+begin
+  SetLength(Result, 4);
+  Move(V, Result[1], 4);
+end;
+
+function ShortStr(const S: string): string;
+begin
+  Result := Chr(Length(S)) + S;
+end;
+
+{ a template's extent as ReadBounds reads it }
+function BoundsData(const Bounds: TRect): string;
+var
+  S: TStringStream;
+  W: TWriter;
+begin
+  S := TStringStream.Create('');
+  try
+    W := TWriter.Create(S, 4096);
+    try
+      W.WriteInteger(Bounds.Left);
+      W.WriteInteger(Bounds.Top);
+      W.WriteInteger(Bounds.Right);
+      W.WriteInteger(Bounds.Bottom);
+    finally
+      W.Free;
+    end;
+    Result := S.DataString;
+  finally
+    S.Free;
+  end;
+end;
+
+{ the binary streams one after another (TPF0 ...) as a stream each - each read to its end as a
+  component with what it contains -, and what follows them (Rest) }
+function SplitStreams(const Data: string; out Rest: string): TTemplateStreams;
+var
+  Input: TStringStream;
+  Scratch: TMemoryStream;
+  P, N: Integer;
+begin
+  Result := nil;
+  Input := TStringStream.Create(Data);
+  Scratch := TMemoryStream.Create;
+  try
+    P := 0;
+    while Copy(Data, P + 1, 4) = 'TPF0' do
+    begin
+      Input.Position := P;
+      Scratch.Clear;
+      try
+        ObjectBinaryToText(Input, Scratch);
+      except
+        Break;
+      end;
+      N := Length(Result);
+      SetLength(Result, N + 1);
+      Result[N] := Copy(Data, P + 1, Input.Position - P);
+      P := Input.Position;
+    end;
+    Rest := Copy(Data, P + 1, MaxInt);
+  finally
+    Scratch.Free;
+    Input.Free;
+  end;
+end;
+
+{ the class of a component's binary stream: after its signature and its prefix }
+function StreamClassName(const Data: string): string;
+var
+  S: TStringStream;
+  R: TReader;
+  Flags: TFilerFlags;
+  ChildPos: Integer;
+begin
+  S := TStringStream.Create(Data);
+  try
+    R := TReader.Create(S, 4096);
+    try
+      try
+        R.ReadSignature;
+        R.ReadPrefix(Flags, ChildPos);
+        Result := R.ReadStr;
+      except
+        Result := '';
+      end;
+    finally
+      R.Free;
+    end;
+  finally
+    S.Free;
+  end;
 end;
 
 constructor TCompTemplates.Create;
@@ -406,57 +531,74 @@ end;
 
 procedure TCompTemplates.Load;
 var
-  Ini: TMemIniFile;
-  Sections: TStringList;
-  I: Integer;
+  R: TDctReader;
+  Size, Start, IconSize, DataSize, K: Integer;
   T: TCompTemplate;
+  S, Rest: string;
+  B: TRect;
 begin
-  for I := 0 to FItems.Count - 1 do TObject(FItems[I]).Free;
+  for K := 0 to FItems.Count - 1 do TObject(FItems[K]).Free;
   FItems.Clear;
-  if not FileExists(OwnTemplatesFile) then Exit;
-  Ini := TMemIniFile.Create(OwnTemplatesFile);
-  Sections := TStringList.Create;
-  try
-    Ini.ReadSections(Sections);
-    for I := 0 to Sections.Count - 1 do
+  if not FileExists(DelphiTemplatesFile) then Exit;
+  R.Data := ReadFileU(DelphiTemplatesFile);
+  if Copy(R.Data, 1, Length(TemplatesHeader)) <> TemplatesHeader then Exit;
+  R.Pos := Length(TemplatesHeader) + Length(TemplatesVersion) + 1;
+  while R.Pos <= Length(R.Data) do
+  begin
+    if not ReadU32(R, Size) or (Size <= 0) or (R.Pos + Size - 1 > Length(R.Data)) then Break;
+    Start := R.Pos;
+    T := TCompTemplate.Create;
+    FItems.Add(T);
+    T.Raw := Copy(R.Data, Start - 4, Size + 4);
+    if ReadShort(R, S) then
     begin
-      T := TCompTemplate.Create;
-      T.Name := Sections[I];
-      T.Page := Ini.ReadString(Sections[I], 'Page', 'Templates');
-      T.ClassName := Ini.ReadString(Sections[I], 'Class', '');
-      T.IconFile := Ini.ReadString(Sections[I], 'Icon', '');
-      T.Text := Unescape(Ini.ReadString(Sections[I], 'Text', ''));
-      FItems.Add(T);
+      K := Pos('*', S);
+      T.Kind := Copy(S, 1, K - 1);
+      T.Name := Copy(S, K + 1, MaxInt);
     end;
-  finally
-    Sections.Free;
-    Ini.Free;
+    ReadShort(R, T.Page);
+    if ReadU32(R, IconSize) then
+    begin
+      T.Icon := Copy(R.Data, R.Pos, IconSize);
+      Inc(R.Pos, IconSize);
+    end;
+    if ReadU32(R, DataSize) and ReadBounds(Copy(R.Data, R.Pos, DataSize), B, Rest) then
+    begin
+      T.Bounds := B;
+      T.Streams := SplitStreams(Rest, T.Trailer);
+    end;
+    if Length(T.Streams) > 0 then T.ClassName := StreamClassName(T.Streams[0]);
+    R.Pos := Start + Size;
   end;
 end;
 
 procedure TCompTemplates.Save;
 var
-  L: TStringList;
-  I: Integer;
+  S, Data, Rec, Kind: string;
+  I, K: Integer;
+  T: TCompTemplate;
 begin
-  L := TStringList.Create;
-  try
-    for I := 0 to FItems.Count - 1 do
+  S := TemplatesHeader + TemplatesVersion;
+  for I := 0 to FItems.Count - 1 do
+  begin
+    T := Items[I];
+    if T.Raw <> '' then
     begin
-      if I > 0 then L.Add('');
-      L.Add('[' + Items[I].Name + ']');
-      L.Add('Page=' + Items[I].Page);
-      L.Add('Class=' + Items[I].ClassName);
-      L.Add('Icon=' + Items[I].IconFile);
-      L.Add('Text=' + Escape(Items[I].Text));
+      S := S + T.Raw;
+      Continue;
     end;
-    ForceDirectories(ExtractFilePath(OwnTemplatesFile));
-    WriteFileU(OwnTemplatesFile, L.Text);        // the safe save: a failure leaves the old file
-  finally
-    L.Free;
+    Data := BoundsData(T.Bounds);
+    for K := 0 to High(T.Streams) do Data := Data + T.Streams[K];
+    if T.Trailer <> '' then Data := Data + T.Trailer else Data := Data + DefaultTrailer;
+    Kind := T.Kind;
+    if Kind = '' then Kind := VclTemplateKind;
+    Rec := ShortStr(Kind + '*' + T.Name) + ShortStr(T.Page) + U32(Length(T.Icon)) + T.Icon +
+      U32(Length(Data)) + Data + U32(0);
+    S := S + U32(Length(Rec)) + Rec;
   end;
+  { the safe save: a failure leaves the old file }
+  WriteFileU(DelphiTemplatesFile, S);
 end;
-
 function TCompTemplates.Find(const Name: string): TCompTemplate;
 var
   I: Integer;

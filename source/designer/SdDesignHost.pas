@@ -76,6 +76,7 @@ type
     FTemplates: TList;               // the component templates' items (not in FItems)
     FItems: TStringList;
     FPackages: TList;
+    FRemovedPackages: TStringList;     // files taken out of the list since it was saved (SavePackageList)
     FBitmaps: TStringList;
     FNotifications: TInterfaceList;
     FCurModule: HMODULE;
@@ -109,6 +110,8 @@ type
       an exception -, and to OnLog as "Context: Text" }
     procedure LogError(const Context, Text: string; E: Exception);
     procedure CallRegister(Module: HMODULE; const PackageName: string);
+    procedure ReadPaletteSettings(Cfg: TStrings);
+    procedure WritePaletteSettings(const Text: string);
   public
     constructor Create;
     destructor Destroy; override;
@@ -155,10 +158,10 @@ type
     { a palette item's icon: its own (a component template's, the Frames tool's), else its class's }
     function ItemBitmap(Item: TPaletteItem): TBitmap;
     { the component templates on the palette (the Components view): all of them taken off, one
-      put on (Cls: its first component's class; IconFile: a bitmap of its own, '' none), then
-      TemplatesChanged: the palette arranged again, the views told }
+      put on (Cls: its first component's class; Icon: its bitmap, a .bmp file's bytes, '' none),
+      then TemplatesChanged: the palette arranged again, the views told }
     procedure ClearTemplates;
-    procedure AddTemplate(const AName, APage: string; Cls: TComponentClass; const Text, IconFile: string);
+    procedure AddTemplate(const AName, APage: string; Cls: TComponentClass; const Text, Icon: string);
     procedure TemplatesChanged;
     { design notifications }
     procedure AddNotification(const N: IDesignNotification);
@@ -192,6 +195,13 @@ const
   { the Frames tool's name: its caption, its name in the palette's layout and on Delphi's palette
     (SelectedToolName) }
   FramesToolName = 'Frames';
+  { a palette layout's name of the components taken off a page: "<page>.Hidden" }
+  HiddenSuffix = '.Hidden';
+
+{ a palette layout's list "a;b;c;" as lines (TStrings.Text) }
+function LayoutItems(const S: string): string;
+{ the page of a palette layout's name "<page>.Hidden"; '' when Name is a page's own }
+function LayoutHiddenPage(const Name: string): string;
 
 var
   DesignHost: TDesignHost;
@@ -216,9 +226,6 @@ uses
   ExtCtrls, SdIcons, SdSettings, SdDelphiDir, SdCrashLog, Utf8Mode;
 
 const
-  { packages that only extend the Borland IDE itself and cannot work in another host }
-  SkipPackages: array[0..5] of string = (
-    'dclsmpedit70', 'dclemacsedit70', 'designdgm70', 'dbx70', 'dcldbx70x', 'dclocx70x');
   { units whose Register procedure needs Borland IDE services }
   SkipUnits: array[0..1] of string = ('dbexpt', 'ddereg');
 
@@ -259,21 +266,6 @@ begin
     else if Pos('@Toolsapi@BorlandIDEServices', S) > 0 then Result := iiOpenTools;
   except
   end;
-end;
-
-function IsSkippedPackage(const FileName: string): Boolean;
-var
-  Base: string;
-  J: Integer;
-begin
-  Base := LowerCase(ChangeFileExt(ExtractFileName(FileName), ''));
-  for J := Low(SkipPackages) to High(SkipPackages) do
-    if Base = SkipPackages[J] then
-    begin
-      Result := True;
-      Exit;
-    end;
-  Result := False;
 end;
 
 function ComponentDisplayName(const ClassName: string): string;
@@ -480,6 +472,7 @@ begin
   FItems.Sorted := True;
   FItems.Duplicates := dupIgnore;
   FPackages := TList.Create;
+  FRemovedPackages := TStringList.Create;
   FBitmaps := TStringList.Create;
   FBitmaps.Sorted := True;
   FNotifications := TInterfaceList.Create;
@@ -505,6 +498,7 @@ begin
   FPages.Free;
   for I := 0 to FPackages.Count - 1 do TObject(FPackages[I]).Free;
   FPackages.Free;
+  FRemovedPackages.Free;
   FDefaultBitmap.Free;
   inherited;
 end;
@@ -515,9 +509,11 @@ begin
 end;
 
 procedure TDesignHost.LogError(const Context, Text: string; E: Exception);
+var
+  Where: string;
 begin
-  if E <> nil then LogException(E, 'design package ' + Context, SettingsDir + 'error.log')
-  else LogMessage('design package ' + Context, Text, SettingsDir + 'error.log');
+  Where := 'design package ' + Context;
+  if E <> nil then LogException(E, Where, ErrorLogFile) else LogMessage(Where, Text, ErrorLogFile);
   Log(Context + ': ' + Text);
 end;
 
@@ -546,15 +542,14 @@ begin
   UnregisterDesignNotificationProc := HookUnregisterDesignNotification;
   RegisterDragTargetProc := HookRegisterDragTarget;
   RegisterDesignDragObjectProc := HookRegisterDesignDragObject;
-  BaseRegistryKey := '\' + SettingsRegKey;
+  BaseRegistryKey := '\' + DelphiRegKey;
   { The component designer and its environment: Borland's design-time windows (action list
     editor, collection editor, menu designer ...) ask ComponentDesigner.ActiveDesigner for
-    them. Their own files (menu templates) live next to D7 Studio's settings, their window
-    settings under D7 Studio's registry key - the test instance uses a key of its own. }
-  Base := SettingsDir + 'D7Studio';
-  if not FileExists(Base + '.dmt') and FileExists(DelphiBin + 'delphi32.dmt') then
-    CopyFile(PChar(DelphiBin + 'delphi32.dmt'), PChar(Base + '.dmt'), True);
-  InstallComponentDesigner(Base, SettingsRegKey);
+    them. Their own files are Delphi 7's, which D7 Studio shares: the menu templates are
+    delphi32.dmt of its Bin (SdDelphiDir.DelphiSharedDir); their window settings are under D7
+    Studio's registry key - the test instance uses a key of its own. }
+  Base := DelphiSharedDir + 'delphi32';
+  InstallComponentDesigner(Base, DelphiRegKey);
   { standard VCL property editors (registered by the IDE core in Delphi itself) }
   RegisterPropertyEditor(TypeInfo(TComponentName), TComponent, 'Name', TComponentNameProperty);
   RegisterPropertyEditor(TypeInfo(TFontName), TFont, 'Name', TFontNameProperty);
@@ -621,9 +616,10 @@ begin
   FTemplates.Clear;
 end;
 
-procedure TDesignHost.AddTemplate(const AName, APage: string; Cls: TComponentClass; const Text, IconFile: string);
+procedure TDesignHost.AddTemplate(const AName, APage: string; Cls: TComponentClass; const Text, Icon: string);
 var
   Item: TPaletteItem;
+  S: TStringStream;
 begin
   if Cls = nil then Exit;
   Item := TPaletteItem.Create;
@@ -632,13 +628,18 @@ begin
   Item.RegPage := APage;
   Item.Caption := AName;
   Item.Template := Text;
-  if (IconFile <> '') and FileExists(IconFile) then
+  if Icon <> '' then
   begin
     Item.Bitmap := TBitmap.Create;
+    S := TStringStream.Create(Icon);
     try
-      Item.Bitmap.LoadFromFile(IconFile);
-    except
-      FreeAndNil(Item.Bitmap);
+      try
+        Item.Bitmap.LoadFromStream(S);
+      except
+        FreeAndNil(Item.Bitmap);
+      end;
+    finally
+      S.Free;
     end;
   end;
   FTemplates.Add(Item);
@@ -741,6 +742,203 @@ begin
   end;
 end;
 
+const
+  { Delphi 7's key of the palette's arrangement, which D7 Studio shares: a value per page (in the
+    pages' order) - its components as "Unit.TClass;" (".TClass" without a unit, ".Frames" the Frames
+    tool) -, and "<page>.Hidden" the components taken off it }
+  PaletteKey = 'Palette';
+
+function LayoutItems(const S: string): string;
+begin
+  Result := StringReplace(S, ';', #13#10, [rfReplaceAll]);
+end;
+
+{ a layout's list "a;b;c;" as lines }
+function SplitLayout(const S: string): TStringList;
+begin
+  Result := TStringList.Create;
+  Result.Text := LayoutItems(S);
+end;
+
+function LayoutHiddenPage(const Name: string): string;
+var
+  K: Integer;
+begin
+  Result := '';
+  K := Length(Name) - Length(HiddenSuffix) + 1;
+  if (K > 1) and SameText(Copy(Name, K, MaxInt), HiddenSuffix) then Result := Copy(Name, 1, K - 1);
+end;
+
+{ the layout's name of an entry of Delphi 7's palette: the class ("Unit.TClass", ".TClass"), Frames
+  (".Frames") }
+function PaletteEntryName(const Entry: string): string;
+var
+  D: Integer;
+begin
+  Result := Trim(Entry);
+  D := LastDelimiter('.', Result);
+  if D > 0 then Delete(Result, 1, D);
+end;
+
+{ the entries of a value of Delphi 7's palette ("Unit.TClass;...") as lines "TClass=Unit.TClass": the
+  layout's name and the entry as Delphi 7 wrote it, in order; an entry without a name left out }
+function PaletteEntries(const Value: string): TStringList;
+var
+  Items: TStringList;
+  I: Integer;
+  C: string;
+begin
+  Result := TStringList.Create;
+  Items := SplitLayout(Value);
+  try
+    for I := 0 to Items.Count - 1 do
+    begin
+      C := PaletteEntryName(Items[I]);
+      if C <> '' then Result.Add(C + '=' + Trim(Items[I]));
+    end;
+  finally
+    Items.Free;
+  end;
+end;
+
+{ Delphi 7's palette arrangement as a layout (".Order=pages;", "page=classes;", "page.Hidden=..."):
+  its pages in its order; a page without components is left out }
+procedure TDesignHost.ReadPaletteSettings(Cfg: TStrings);
+var
+  Vals, Items: TStringList;
+  I, K: Integer;
+  Classes, Order: string;
+begin
+  Cfg.Clear;
+  Vals := TStringList.Create;
+  try
+    ReadDelphiValues(PaletteKey, Vals);
+    Order := '';
+    for I := 0 to Vals.Count - 1 do
+    begin
+      Classes := '';
+      Items := PaletteEntries(Vals.ValueFromIndex[I]);
+      try
+        for K := 0 to Items.Count - 1 do Classes := Classes + Items.Names[K] + ';';
+      finally
+        Items.Free;
+      end;
+      if Classes = '' then Continue;
+      if LayoutHiddenPage(Vals.Names[I]) = '' then Order := Order + Vals.Names[I] + ';';
+      Cfg.Add(Vals.Names[I] + '=' + Classes);
+    end;
+    if Cfg.Count > 0 then Cfg.Insert(0, '.Order=' + Order);
+  finally
+    Vals.Free;
+  end;
+end;
+
+{ a layout (PaletteLayout's text; '' none: Delphi 7's palette as its packages register it) written
+  as Delphi 7's arrangement: each component as Delphi 7 wrote it, else "Unit.TClass" of its class;
+  the components and pages of Delphi 7's that D7 Studio does not know - their packages not loaded
+  here - stay where they were }
+procedure TDesignHost.WritePaletteSettings(const Text: string);
+var
+  Lay, Old, New, Entries, Items, Pages: TStringList;
+  I, K: Integer;
+  Item: TPaletteItem;
+
+  { Delphi 7's entry of the layout's name C }
+  function EntryOf(const C: string): string;
+  begin
+    Result := Entries.Values[C];
+    if Result <> '' then Exit;
+    Item := FindItem(C);
+    if SameText(C, FramesToolName) then Result := '.' + FramesToolName
+    else if (Item <> nil) and (Item.ComponentClass <> nil) then
+      Result := GetTypeData(PTypeInfo(Item.ComponentClass.ClassInfo))^.UnitName + '.' + C
+    else Result := '.' + C;
+  end;
+
+  { a component of Delphi 7's that D7 Studio knows (the layout places it, or not) }
+  function Known(const C: string): Boolean;
+  begin
+    Result := SameText(C, FramesToolName) or (FindItem(C) <> nil);
+  end;
+
+  { the layout's list Name (a page, or "<page>.Hidden") as Delphi 7's value, followed by the
+    components of Delphi 7's list of that name that D7 Studio does not know }
+  procedure AddPage(const Name: string);
+  var
+    J: Integer;
+    Value: string;
+    Items: TStringList;
+  begin
+    Value := '';
+    Items := SplitLayout(Lay.Values[Name]);
+    try
+      for J := 0 to Items.Count - 1 do
+        if Trim(Items[J]) <> '' then Value := Value + EntryOf(Trim(Items[J])) + ';';
+    finally
+      Items.Free;
+    end;
+    Items := PaletteEntries(Old.Values[Name]);
+    try
+      for J := 0 to Items.Count - 1 do
+        if not Known(Items.Names[J]) then Value := Value + Items.ValueFromIndex[J] + ';';
+    finally
+      Items.Free;
+    end;
+    New.Add(Name + '=' + Value);
+  end;
+
+begin
+  Lay := TStringList.Create;
+  Old := TStringList.Create;
+  New := TStringList.Create;
+  Entries := TStringList.Create;    // "TClass=Unit.TClass" of Delphi 7's entries
+  try
+    if Text <> '' then
+    begin
+      Lay.Text := Text;
+      ReadDelphiValues(PaletteKey, Old);
+      for I := 0 to Old.Count - 1 do
+      begin
+        Items := PaletteEntries(Old.ValueFromIndex[I]);
+        try
+          for K := 0 to Items.Count - 1 do
+            if Entries.IndexOfName(Items.Names[K]) < 0 then Entries.Add(Items[K]);
+        finally
+          Items.Free;
+        end;
+      end;
+      { the layout's pages in the order of its .Order (then any other it names), each followed by
+        its hidden list }
+      Pages := SplitLayout(Lay.Values['.Order']);
+      try
+        for I := 0 to Lay.Count - 1 do
+          if (Lay.Names[I] <> '') and (Lay.Names[I][1] <> '.') and (LayoutHiddenPage(Lay.Names[I]) = '') and
+            (Pages.IndexOf(Lay.Names[I]) < 0) then Pages.Add(Lay.Names[I]);
+        for I := 0 to Pages.Count - 1 do
+          if Trim(Pages[I]) <> '' then
+          begin
+            AddPage(Trim(Pages[I]));
+            if Lay.IndexOfName(Trim(Pages[I]) + HiddenSuffix) >= 0 then AddPage(Trim(Pages[I]) + HiddenSuffix);
+          end;
+        { a hidden list of a page the layout does not otherwise name }
+        for I := 0 to Lay.Count - 1 do
+          if (LayoutHiddenPage(Lay.Names[I]) <> '') and (New.IndexOfName(Lay.Names[I]) < 0) then AddPage(Lay.Names[I]);
+      finally
+        Pages.Free;
+      end;
+      { Delphi 7's pages the layout does not name, as they were }
+      for I := 0 to Old.Count - 1 do
+        if New.IndexOfName(Old.Names[I]) < 0 then New.Add(Old[I]);
+    end;
+    WriteDelphiValues(PaletteKey, New);
+  finally
+    Entries.Free;
+    New.Free;
+    Old.Free;
+    Lay.Free;
+  end;
+end;
+
 function TDesignHost.PaletteLayout: string;
 var
   I, J: Integer;
@@ -761,39 +959,26 @@ begin
         Classes := Classes + TPaletteItem(P.Items[J]).LayoutName + ';';
     Result := Result + P.Name + '=' + Classes + #13#10;
     Hidden := HiddenOn(P.Name);
-    if Hidden <> '' then Result := Result + P.Name + '.Hidden=' + Hidden + #13#10;
+    if Hidden <> '' then Result := Result + P.Name + HiddenSuffix + '=' + Hidden + #13#10;
   end;
   Result := '.Order=' + Order + #13#10 + Result;
 end;
 
 procedure TDesignHost.SetPaletteLayout(const Text: string);
-var
-  L: TStringList;
-  I: Integer;
 begin
-  if Settings = nil then Exit;
-  Settings.EraseSection('Palette');
-  L := TStringList.Create;
-  try
-    L.Text := Text;
-    for I := 0 to L.Count - 1 do
-      if L.Names[I] <> '' then Settings.WriteString('Palette', L.Names[I], L.ValueFromIndex[I]);
-  finally
-    L.Free;
-  end;
-  SaveSettings;
+  WritePaletteSettings(Text);
   ArrangePalette;
   if Assigned(FOnPaletteChanged) then FOnPaletteChanged(Self);
 end;
 
-{ the pages and their components as the layout of the settings says }
+{ the pages and their components as Delphi 7's arrangement says }
 procedure TDesignHost.ArrangePalette;
 var
   Cfg: TStringList;
 begin
   Cfg := TStringList.Create;
   try
-    if Settings <> nil then Settings.ReadSectionValues('Palette', Cfg);
+    ReadPaletteSettings(Cfg);
     ArrangeFrom(Cfg);
   finally
     Cfg.Free;
@@ -825,16 +1010,11 @@ end;
 procedure TDesignHost.ArrangeFrom(Cfg: TStrings);
 var
   Names: TStringList;
-  I, J, K: Integer;
+  I, J: Integer;
   Item: TPaletteItem;
   P: TPalettePage;
   Order: TList;
-
-  function Split(const S: string): TStringList;
-  begin
-    Result := TStringList.Create;
-    Result.Text := StringReplace(S, ';', #13#10, [rfReplaceAll]);
-  end;
+  Hidden: string;
 
   { a page the layout names: at the end, the order of the layout comes later }
   function PageOf(const AName: string): TPalettePage;
@@ -859,7 +1039,7 @@ begin
     if Cfg.Count > 0 then
     begin
       { the pages of the layout in its order }
-      Names := Split(Cfg.Values['.Order']);
+      Names := SplitLayout(Cfg.Values['.Order']);
       try
         for I := 0 to Names.Count - 1 do
           if Trim(Names[I]) <> '' then Order.Add(PageOf(Trim(Names[I])));
@@ -869,12 +1049,12 @@ begin
       for I := 0 to Cfg.Count - 1 do
       begin
         if (Cfg.Names[I] = '') or (Cfg.Names[I][1] = '.') then Continue;
-        Names := Split(Cfg.ValueFromIndex[I]);
+        Names := SplitLayout(Cfg.ValueFromIndex[I]);
         try
-          K := Pos('.Hidden', Cfg.Names[I]);
-          if (K > 0) and (K = Length(Cfg.Names[I]) - 6) then
+          Hidden := LayoutHiddenPage(Cfg.Names[I]);
+          if Hidden <> '' then
           begin
-            P := PageOf(Copy(Cfg.Names[I], 1, K - 1));
+            P := PageOf(Hidden);
             for J := 0 to Names.Count - 1 do
             begin
               Item := FindItem(Trim(Names[J]));
@@ -972,7 +1152,7 @@ procedure TDesignHost.CallRegister(Module: HMODULE; const PackageName: string);
 var
   Ctx: TEnumCtx;
   Flags, I, J: Integer;
-  Mangled, U: string;
+  Mangled, U, Where: string;
   P: Pointer;
   Skip: Boolean;
 begin
@@ -992,20 +1172,19 @@ begin
       Mangled := '@' + UpperCase(Copy(U, 1, 1)) + LowerCase(Copy(U, 2, MaxInt)) + '@Register$qqrv';
       P := GetProcAddress(Module, PChar(Mangled));
       if P = nil then Continue;
+      Where := PackageName + ', ' + U + '.Register';
       HookDialogs;
       try
         try
           TRegProc(P);
         except
-          on E: Exception do
-            LogError(PackageName + ', ' + U + '.Register', 'failed (' + E.Message + ')', E);
+          on E: Exception do LogError(Where, 'failed (' + E.Message + ')', E);
         end;
       finally
         UnhookDialogs;
       end;
       if SuppressedDialogs > 0 then
-        LogError(PackageName + ', ' + U + '.Register',
-          'showed a message box, which was suppressed: it may need Borland IDE services', nil);
+        LogError(Where, 'showed a message box, which was suppressed: it may need Borland IDE services', nil);
     end;
   finally
     Ctx.Units.Free;
@@ -1398,6 +1577,8 @@ begin
 end;
 
 function TDesignHost.InstallPackage(const FileName: string; var Error: string): TPackageEntry;
+var
+  I: Integer;
 begin
   Error := '';
   Initialize;
@@ -1415,6 +1596,8 @@ begin
     Exit;
   end;
   Result := AddEntry(FileName, PackageDescription(FileName, ''), True);
+  I := FRemovedPackages.IndexOf(FileName);
+  if I >= 0 then FRemovedPackages.Delete(I);
   if not LoadEntry(Result) then
   begin
     { not a design package of this Delphi, or it needs something that is missing: forget it }
@@ -1430,6 +1613,7 @@ begin
   Result := UnloadEntry(E, Error);
   if Result then
   begin
+    FRemovedPackages.Add(E.FileName);
     FPackages.Remove(E);
     E.Free;
   end;
@@ -1451,35 +1635,35 @@ begin
   end;
 end;
 
-{ The list lives in D7Studio.ini: [Design Packages] Count=n, P<i>=<0|1>|<file>|<description>; a
-  file of D7 Studio's folder is written as $(DELPHI)\... (the list stays right when the folder
-  is moved; LoadInstalledPackages expands it). }
+{ The list is Delphi 7's (SdSettings.SettingsPackages): D7 Studio's packages, their states and
+  descriptions, and the ones taken out are merged into it (WritePackages) - what Delphi 7's IDE or
+  an installer changed in it meanwhile stays }
 procedure TDesignHost.SavePackageList;
 var
-  I, N: Integer;
+  I: Integer;
   E: TPackageEntry;
-  LastDir: string;
+  Entries: TStringList;
+  S: string;
 begin
-  if Settings = nil then Exit;
-  { the list is written anew; the folder of the Add dialog stays }
-  LastDir := Settings.ReadString('Design Packages', 'LastDir', '');
-  Settings.EraseSection('Design Packages');
-  if LastDir <> '' then Settings.WriteString('Design Packages', 'LastDir', LastDir);
-  N := 0;
-  for I := 0 to FPackages.Count - 1 do
-  begin
-    E := TPackageEntry(FPackages[I]);
-    if E.BuiltIn then Continue;
-    Settings.WriteString('Design Packages', 'P' + IntToStr(N),
-      Format('%d|%s|%s', [Ord(E.Enabled), CollapseDelphiMacros(E.FileName), E.Description]));
-    Inc(N);
+  Entries := TStringList.Create;
+  try
+    for I := 0 to FPackages.Count - 1 do
+    begin
+      E := TPackageEntry(FPackages[I]);
+      if E.BuiltIn then Continue;
+      S := E.FileName + '=' + E.Description;
+      if not E.Enabled then S := '-' + S;
+      Entries.Add(S);
+    end;
+    WritePackages(Entries, FRemovedPackages);
+    FRemovedPackages.Clear;
+  finally
+    Entries.Free;
   end;
-  Settings.WriteInteger('Design Packages', 'Count', N);
-  SaveSettings;
 end;
 
-{ The first start (no list in the settings; migrate.exe copies Delphi 7's installed packages into
-  them when D7 Studio is installed): Borland's standard packages ("file=description") }
+{ The first start on a Delphi 7 without a package list: Borland's standard packages
+  ("file=description") }
 procedure TDesignHost.SeedPackages(Names: TStrings);
 var
   I: Integer;
@@ -1518,7 +1702,7 @@ begin
   Names := TStringList.Create;
   try
     { "file=description", a leading '-' when disabled }
-    if not SettingsPackages(Settings, Names) then
+    if not SettingsPackages(Names) then
       SeedPackages(Names);
     { the standard package first: other packages depend on its registrations }
     for I := 0 to Names.Count - 1 do
