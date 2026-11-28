@@ -132,6 +132,7 @@ type
       package notifications) }
     procedure UnloadAtExit(Modules: TList);
     function PackageInUse(E: TPackageEntry): string;
+    { the components a loaded package registered: "TClass=Page", the objects their classes }
     procedure GetPackageComponents(E: TPackageEntry; List: TStrings);
     { Environment Options | Palette, kept as Delphi keeps it: "<page>=TClass;TClass;..." per page
       in palette order (the Frames tool as Frames: TPaletteItem.LayoutName), "<page>.Hidden=..."
@@ -1396,7 +1397,8 @@ begin
   for I := 0 to FItems.Count - 1 do
   begin
     Item := TPaletteItem(FItems.Objects[I]);
-    if Item.Module = E.Module then List.Add(Item.ComponentClass.ClassName + '=' + Item.Page);
+    if Item.Module = E.Module then
+      List.AddObject(Item.ComponentClass.ClassName + '=' + Item.Page, TObject(Item.ComponentClass));
   end;
 end;
 

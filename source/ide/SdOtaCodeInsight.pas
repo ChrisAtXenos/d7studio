@@ -1045,8 +1045,7 @@ begin
   end;
   FParams := PL;
   Anchor := EditPosToOffset(Ed, EdPos);
-  P := Ed.PointFromPos(Anchor);
-  P := Ed.ClientToScreen(Point(P.X, P.Y + Ed.TextHeight + 2));
+  P := Ed.ScreenPointBelow(Anchor);
   ParamHint.ShowHints(P, Hints, Sel, Ed.TextHeight + 4, Delim + ' ');
   FParamShown := True;
   FState := csParams;

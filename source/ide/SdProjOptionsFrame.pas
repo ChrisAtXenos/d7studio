@@ -849,7 +849,7 @@ procedure TProjOptionsFrame.aPkgComponentsExecute(Sender: TObject);
 var
   E: TPackageEntry;
   L: TStringList;
-  I, Index: Integer;
+  I: Integer;
 begin
   E := SelectedPackage(DesignPackageList);
   if E = nil then Exit;
@@ -862,8 +862,7 @@ begin
       Exit;
     end;
     for I := 0 to L.Count - 1 do L[I] := L.Names[I] + '   (' + L.ValueFromIndex[I] + ')';
-    Index := 0;
-    ListDialog(Self, PackageCaption(E) + ' Components', L, Index);
+    ComponentListDialog(Self, PackageCaption(E) + ' Components', L, '');
   finally
     L.Free;
   end;

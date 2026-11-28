@@ -29,7 +29,7 @@ uses
   SdPackageAddDlg, SdNavHistory, SdOptionsDlg, SdOtaCore, SdMessageView, SdResourceViewFrame, SdResources,
   SdResImage, SdResPage, SdOtaPalette, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView,
-  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdMacroPlayDlg, SdFileExplorer, SdRichView;
+  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight;
 
 const
   WM_SDTESTKEY = WM_APP + 76;          // test mode: the postkey command's key, from the message loop (CMTestKey)
@@ -105,6 +105,7 @@ type
     function DesignerBar: TWinControl; override;
     function CodeBar: TWinControl; override;
     function MinimapBar: TWinControl; override;
+    function UndoBar: TWinControl; override;
     procedure HistoryViewMade(View: TSdHistoryView); override;
     procedure PageBarChanged(Page: TEditorPage); override;
     procedure PageEdited(Page: TEditorPage; Position, LinesAdded: Integer); override;
@@ -119,6 +120,7 @@ type
     procedure CICancel(Page: TEditorPage); override;
     procedure OpenLink(Page: TEditorPage; const FileName: string; const Anchor: WideString); override;
     procedure PreviewViewMade(View: TSdRichView); override;
+    procedure QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint); override;
   end;
 
   TMainForm = class(TForm)
@@ -246,6 +248,8 @@ type
     aFoldNested: TAction;
     aFoldRegions: TAction;
     aCodeFolding: TAction;
+    aStickyScroll: TAction;
+    miViewStickyScroll: TMenuItem;
     aMinimapMenu: TAction;
     aMinimapShow: TAction;
     aMinimapPreview: TAction;
@@ -393,6 +397,7 @@ type
     ViewCodeExplorerCommand: TAction;
     ecViewExplorer: TAction;
     ViewCompListCommand: TAction;
+    aViewInsight: TAction;
     aViewComponents: TAction;
     ViewWindowListCommand: TAction;
     ViewAddlMsgInfoCommand: TAction;
@@ -454,6 +459,8 @@ type
     HistoryActions: TActionList;
     DesktopActions: TActionList;
     WizardActions: TActionList;
+    QuickFixActions: TActionList;
+    QuickFixPopup: TPopupMenu;
     MainMenu: TMainMenu;
     FileMenu: TMenuItem;
     New1: TMenuItem;
@@ -574,6 +581,7 @@ type
     ViewBrowserItem: TMenuItem;
     CodeExplorer: TMenuItem;
     ViewCompListItem: TMenuItem;
+    miViewInsight: TMenuItem;
     miViewComponents: TMenuItem;
     ViewWindowListItem: TMenuItem;
     ViewAddlMsgInfoItem: TMenuItem;
@@ -764,6 +772,9 @@ type
     tbRefactor: TToolButton;
     MinimapBar: TToolBar;
     tbMinimap: TToolButton;
+    UndoBar: TToolBar;
+    tbUndo: TToolButton;
+    tbRedo: TToolButton;
     MinimapPopup: TPopupMenu;
     mmShow: TMenuItem;
     mmSep1: TMenuItem;
@@ -827,6 +838,7 @@ type
     aBrowseSymbolAtCursor: TAction;
     aTopicSearch: TAction;
     ecCompleteClass: TAction;
+    aQuickFix: TAction;
     aRefRename: TAction;
     aRefDeclareVar: TAction;
     aRefDeclareField: TAction;
@@ -904,6 +916,7 @@ type
     pmEdComplete: TMenuItem;
     pmEdTodo: TMenuItem;
     pmEdFormatSource: TMenuItem;
+    miEditQuickFix: TMenuItem;
     miRefactorMenu: TMenuItem;
     rpRename: TMenuItem;
     rpRenameUnit: TMenuItem;
@@ -1043,6 +1056,8 @@ type
     MsgPopup: TPopupMenu;
     pmMsg1: TMenuItem;
     pmMsg2: TMenuItem;
+    pmMsgQuickFix: TMenuItem;
+    pmEdQuickFix: TMenuItem;
     pmMsg3: TMenuItem;
     pmMsg4: TMenuItem;
     pmMsg5: TMenuItem;
@@ -1090,12 +1105,14 @@ type
     procedure MessagesKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure ErrorListDblClick(Sender: TObject);
     procedure StatusBarMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+    procedure StatusBarDrawPanel(StatusBar: TStatusBar; Panel: TStatusPanel; const Rect: TRect);
     procedure ViewDblClick(Sender: TObject);
     procedure PaneMenuPopup(Sender: TObject);
     procedure ActPane(Sender: TObject);
     procedure ActViewMenu(Sender: TObject);
     procedure ActTwin(Sender: TObject);
     procedure ActEditorMenu(Sender: TObject);
+    procedure ActQuickFix(Sender: TObject);
     procedure ActRefactor(Sender: TObject);
     procedure ActBookmark(Sender: TObject);
     procedure ActAlign(Sender: TObject);
@@ -1117,7 +1134,8 @@ type
     procedure ActExit(Sender: TObject);
     procedure ActEdit(Sender: TObject);
     procedure ActEditor(Sender: TObject);
-    procedure ActCodeFolding(Sender: TObject);
+    procedure ActEditorSwitch(Sender: TObject);
+    procedure StickyJumped(Sender: TObject);
     procedure ActMinimap(Sender: TObject);
     procedure ActMinimapMenu(Sender: TObject);
     procedure ActMacroMenu(Sender: TObject);
@@ -1195,6 +1213,10 @@ type
     FDocs: TList;                    // every page of the file area in its tabs' order: the files' and the resources' (TSdResPage)
     FDesignWinHost: ISdDesignHost;
     FProject: TSdProject;            // the active project: one of FGroup's (the group owns it)
+    FQuickFixes: TList;              // Quick Fix: the fixes of the menu last filled (TQuickFix) ...
+    FQuickFixPage: TEditorPage;      // ... of an error of this page ...
+    FQuickFixError: TCIError;        // ... this one
+    FQuickFixGo: Boolean;            // the caret goes to the error before a fix (the Error List's menu)
     FGroup: TSdProjectGroup;         // the project group: its projects loaded, FProject the active one; the packages beside it
     FNewProjectMode: TOpenMode;      // Add New Project: the project New Items makes joins the group
     FDebugProject: TSdProject;       // the project whose program the debug session runs (nil: none, an attach)
@@ -1505,6 +1527,13 @@ type
     function RefCurrentText(const FileName: string; out Text: string): Boolean;
     procedure RefShow(R: TRefactoring);
     procedure RefApply(Sender: TObject);
+    procedure RefEditPage(P: TEditorPage; R: TRefactoring; const F: string);
+    procedure ShowQuickFixMenu(P: TEditorPage; const ScreenPt: TPoint);
+    procedure QuickFixFill(Menu: TMenuItem; P: TEditorPage; const E: TCIError; GoToError: Boolean);
+    procedure QuickFixExecute(Sender: TObject);
+    procedure QuickFixClear;
+    procedure QuickFixSubmenu(Item: TMenuItem; P: TEditorPage; const E: TCIError; GoToError: Boolean);
+    function ErrorListError(out P: TEditorPage; out E: TCIError): Boolean;
     { A with its enabled state as it is now (the window sets the states at idle time), when it is
       enabled: what Execute answered }
     function RunEnabled(A: TCustomAction): Boolean;
@@ -1555,6 +1584,14 @@ type
     procedure NewComponent;
     procedure PlaceComponent(Cls: TComponentClass);
     procedure ShowComponentList;
+    procedure PaletteComponents(L: TStringList);
+    procedure ShowInsight;
+    procedure InsightCommands(Entries: TList; Menu: TMenuItem; const Path: string);
+    procedure InsightFiles(Entries: TList);
+    procedure InsightOptions(Entries: TList);
+    procedure InsightComponents(Entries: TList);
+    procedure InsightDesktops(Entries: TList);
+    procedure RunInsightEntry(E: TInsightEntry);
     procedure NewItems;
     procedure RefreshTodoList;
     { the experts' To-Do items (IOTAToDoServices, SdOtaToDo): collected again and shown (UpdateList),
@@ -1914,7 +1951,7 @@ var
 implementation
 
 uses
-  ShlObj, SdDbgTD32, SdCompInfoDlg, SdCompListDlg, SdNewItemsDlg, SdNewThreadDlg,
+  ShlObj, SdDbgTD32, SdCompInfoDlg, SdNewItemsDlg, SdQuickFix, SdNewThreadDlg,
   SdPrintDlg, SdPasLex, SdWatchEditDlg, TypInfo, FileCtrl, CommCtrl, PropertyCategories,
   SdFormatter, SdFormatterOptions, SdDiagram, SdPEHeader, ToolsAPI, SdOtaModules, SdOtaServices,
   SdOtaDesktop, SdOtaCodeInsight, SdOtaEditWindow, SdDesignMenus, SdHints, Dialogs, SdUpdateDlg,
@@ -2965,6 +3002,12 @@ begin
   Result := FMain.MinimapBar;
 end;
 
+{ Undo and Redo of the code and design views: the Edit menu's actions }
+function TMainServices.UndoBar: TWinControl;
+begin
+  Result := FMain.UndoBar;
+end;
+
 { the History tab's menu: the timeline's commands on its list, the diff's on its windows (HistoryMenuPopup) }
 procedure TMainServices.HistoryViewMade(View: TSdHistoryView);
 begin
@@ -3048,6 +3091,11 @@ end;
 procedure TMainServices.PreviewViewMade(View: TSdRichView);
 begin
   View.PopupMenu := FMain.PreviewMenu;
+end;
+
+procedure TMainServices.QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint);
+begin
+  FMain.ShowQuickFixMenu(Page, ScreenPt);
 end;
 
 { a Markdown file opens in its Preview tab at the heading, any other file as File | Open opens it }
@@ -3353,6 +3401,7 @@ begin
   FEditWindow := TEditControl.CreateShared(Self);
   FEditWindow.Borderless := True;       // the page's views have the frame, around the page bar too
   FEditWindow.SelectionMenu := SelectionPopup;
+  FEditWindow.OnStickyJump := StickyJumped;   // a sticky line clicked: a jump of the browse history
   aMinimapEntire.Caption := MinimapModeCaptions[True];
   FEditWindow.Visible := False;
   FEditWindow.Parent := CenterPanel;
@@ -4323,6 +4372,8 @@ procedure TMainForm.PaneMenuPopup(Sender: TObject);
 var
   C: TComponent;
   L: TListBox;
+  EP: TEditorPage;
+  EE: TCIError;
   W: TWatchItem;
   E: TSdDockEdge;
   Dockable, InCenter: Boolean;
@@ -4361,6 +4412,9 @@ begin
   aTabsRight.Checked := (FMenuPanel <> nil) and (FMenuPanel.Group.TabSide = tsRight);
   aAutoHide.Checked := (FMenuPanel <> nil) and FMenuPanel.Group.AutoHide;
   L := MenuList;
+  { the Error List: the fixes of the error chosen (Quick Fix; the caret goes to it first) }
+  if (L <> ErrorList) or not ErrorListError(EP, EE) then EP := nil;
+  QuickFixSubmenu(pmMsgQuickFix, EP, EE, True);
   aMsgViewSource.Enabled := L.ItemIndex >= 0;
   aMsgEditSource.Enabled := L.ItemIndex >= 0;
   aMsgClear.Enabled := L.Items.Count > 0;
@@ -4763,6 +4817,8 @@ begin
   FTodoHost.Free;
   FFileExpHost.Free;
   FMacros.Free;
+  QuickFixClear;
+  FQuickFixes.Free;
   ClearTodoTexts;
   FTodoTexts.Free;
   FMsgHints.Free;
@@ -6109,6 +6165,7 @@ var
   HasProj, Code, Dbg, Paused, Pas: Boolean;
   I, N, Need: Integer;
   AK: TAlignKind;
+  QE: TCIError;
   FA: TSciFoldAction;
   S: string;
 begin
@@ -6195,6 +6252,7 @@ begin
   for FA := Low(TSciFoldAction) to High(TSciFoldAction) do
     FoldAction(FA).Enabled := (Ed <> nil) and Ed.CanFold(FA);
   aCodeFolding.Checked := EditorOptions.ShowFolding;
+  aStickyScroll.Checked := EditorOptions.StickyScroll;
   aMinimapShow.Checked := EditorOptions.Minimap <> MinimapNone;
   aMinimapPreview.Enabled := aMinimapShow.Checked;
   aMinimapPreview.Checked := EditorOptions.Minimap = MinimapPreview;
@@ -6424,6 +6482,7 @@ begin
   aTopicSearch.Enabled := (Ed <> nil);
   EditAddToDoItemCommand.Enabled := (Ed <> nil) and not Ed.ReadOnly;
   ecCompleteClass.Enabled := Pas and not Ed.ReadOnly;
+  aQuickFix.Enabled := Pas and not Ed.ReadOnly and P.ErrorAtCaret(QE);
   { Refactor: a Pascal file's code that can be changed; Extract Method and Introduce Variable a
     selection of it }
   aRefRename.Enabled := Pas and not Ed.ReadOnly;
@@ -6547,6 +6606,32 @@ begin
   end;
 end;
 
+{ the message panel (spMessage, owner-drawn) shows its text; while it has none - no hint, compile,
+  debugger state or search result - where IDE Insight is, in grey. The text starts where Windows
+  starts a panel's text. }
+procedure TMainForm.StatusBarDrawPanel(StatusBar: TStatusBar; Panel: TStatusPanel; const Rect: TRect);
+var
+  R: TRect;
+  S: string;
+  Color: TColor;
+begin
+  S := Panel.Text;
+  Color := clBtnText;
+  if S = '' then
+  begin
+    if aViewInsight.ShortCut <> 0 then
+      S := Format('Press %s for IDE Insight: find a command, file, option, component or desktop',
+        [ShortCutToText(aViewInsight.ShortCut)])
+    else
+      S := 'View > IDE Insight finds a command, file, option, component or desktop';
+    Color := clGrayText;
+  end;
+  R := Rect;
+  Inc(R.Left);
+  SetBkMode(StatusBar.Canvas.Handle, TRANSPARENT);
+  UIText(StatusBar.Canvas.Handle, S, R, DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS, Color);
+end;
+
 { a click on the status bar's count of errors shows the Error List }
 procedure TMainForm.StatusBarMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 var
@@ -6562,15 +6647,25 @@ end;
 procedure TMainForm.ErrorListDblClick(Sender: TObject);
 var
   P: TEditorPage;
+  E: TCIError;
+begin
+  if not ErrorListError(P, E) then Exit;
+  NavMark;
+  ShowPageLine(P, E.Line, E.Col);
+end;
+
+{ the error chosen in the Error List and its page (the page shown, whose errors the list holds) }
+function TMainForm.ErrorListError(out P: TEditorPage; out E: TCIError): Boolean;
+var
   I: Integer;
 begin
   P := ActivePage;
   I := ErrorList.ItemIndex;
-  if (P = nil) or (P <> FErrorListPage) or (I < 0) then Exit;
+  Result := (P <> nil) and (P = FErrorListPage) and (I >= 0);
+  if not Result then Exit;
   I := Integer(ErrorList.Items.Objects[I]);
-  if I >= P.ErrorCount then Exit;
-  NavMark;
-  ShowPageLine(P, P.Errors[I].Line, P.Errors[I].Col);
+  Result := (I >= 0) and (I < P.ErrorCount);
+  if Result then E := P.Errors[I];
 end;
 
 procedure TMainForm.UpdateCaption;
@@ -7924,6 +8019,125 @@ end;
 { the changes made: the texts must still be those the refactoring read; an open file's changes in its
   editor as one undo step, a closed file's written (History keeps the text before), a form's through
   its designer (a component's or a handler's name, a class), else its page or its file }
+{ Edit | Quick Fix (Alt+Enter): the fixes of the error at the caret, as a menu under it }
+procedure TMainForm.ActQuickFix(Sender: TObject);
+var
+  P: TEditorPage;
+  E: TCIError;
+begin
+  P := ActivePage;
+  if (P = nil) or not P.CodeView or not P.ErrorAtCaret(E) then Exit;
+  ShowQuickFixMenu(P, P.Editor.ScreenPointBelow(E.Start));
+end;
+
+{ a Quick Fix submenu (the code editor's, the Error List's): shown with the fixes of error E of page P while
+  that may have some; P nil: hidden }
+procedure TMainForm.QuickFixSubmenu(Item: TMenuItem; P: TEditorPage; const E: TCIError; GoToError: Boolean);
+begin
+  Item.Visible := (P <> nil) and P.ErrorsCurrent and HasQuickFixes(E);
+  if Item.Visible then QuickFixFill(Item, P, E, GoToError);
+end;
+
+{ the fixes of the error at P's caret as QuickFixPopup at ScreenPt (Alt+Enter, the light bulb) }
+procedure TMainForm.ShowQuickFixMenu(P: TEditorPage; const ScreenPt: TPoint);
+var
+  E: TCIError;
+begin
+  if not P.ErrorAtCaret(E) then Exit;
+  QuickFixFill(QuickFixPopup.Items, P, E, False);
+  QuickFixPopup.Popup(ScreenPt.X, ScreenPt.Y);
+end;
+
+procedure TMainForm.QuickFixClear;
+var
+  I: Integer;
+begin
+  if FQuickFixes = nil then Exit;
+  for I := 0 to FQuickFixes.Count - 1 do TObject(FQuickFixes[I]).Free;
+  FQuickFixes.Clear;
+end;
+
+{ Menu's items: the fixes of error E of page P (SdQuickFix), an action each (QuickFixActions); none: an
+  item that says so. GoToError: the caret goes to the error before a fix is made (the Error List's menu) }
+procedure TMainForm.QuickFixFill(Menu: TMenuItem; P: TEditorPage; const E: TCIError; GoToError: Boolean);
+var
+  I: Integer;
+  A: TAction;
+begin
+  Menu.Clear;
+  ClearActions(QuickFixActions);
+  if FQuickFixes = nil then FQuickFixes := TList.Create;
+  QuickFixClear;
+  FQuickFixPage := P;
+  FQuickFixError := E;
+  FQuickFixGo := GoToError;
+  if P.IsPascal and not P.Editor.ReadOnly and P.ErrorsCurrent then
+  begin
+    Screen.Cursor := crHourGlass;
+    try
+      QuickFixes(FCodeInsight, P.FileName, P.GetSource, E, FQuickFixes);
+    finally
+      Screen.Cursor := crDefault;
+    end;
+  end;
+  for I := 0 to FQuickFixes.Count - 1 do
+    NewActionItem(Menu, NewAction(QuickFixActions, NoAccel(TQuickFix(FQuickFixes[I]).Caption), '', I, QuickFixExecute));
+  if FQuickFixes.Count = 0 then
+  begin
+    A := NewAction(QuickFixActions, 'No quick fix for this error', '', -1, QuickFixExecute);
+    A.Enabled := False;
+    NewActionItem(Menu, A);
+  end;
+end;
+
+{ a fix of the menu made at once in its page, one undo step - as a refactoring's changes are made, without
+  the Refactorings view's preview }
+procedure TMainForm.QuickFixExecute(Sender: TObject);
+var
+  P: TEditorPage;
+  R: TRefactoring;
+  Err: string;
+  I: Integer;
+begin
+  I := TAction(Sender).Tag;
+  P := FQuickFixPage;
+  if (FQuickFixes = nil) or (I < 0) or (I >= FQuickFixes.Count) or (P = nil) or (FindPage(P.FileName) <> P) or
+    not P.ErrorsCurrent then Exit;
+  if FQuickFixGo then
+  begin
+    NavMark;
+    ShowPageLine(P, FQuickFixError.Line, FQuickFixError.Col);
+  end;
+  R := TRefactoring.Create(RefGetSource);
+  try
+    if PlanQuickFix(R, FCodeInsight, P.FileName, P.GetSource, TQuickFix(FQuickFixes[I]), EnvOptions.ExFinishProperties, Err) then
+      RefEditPage(P, R, P.FileName)
+    else
+      MessageBox(Handle, PChar(Err), 'Quick Fix', MB_OK or MB_ICONINFORMATION);
+  finally
+    R.Free;
+  end;
+end;
+
+{ the changes of a refactoring to file F made in its open page P, the last first (the places before them
+  stay where they are), as one undo step }
+procedure TMainForm.RefEditPage(P: TEditorPage; R: TRefactoring; const F: string);
+var
+  Ed: TSciEdit;
+  K: Integer;
+begin
+  Ed := P.Editor;
+  Ed.BeginUndo;
+  try
+    for K := R.Edits.Count - 1 downto 0 do
+      with TRefEdit(R.Edits[K]) do
+        if SameText(FileName, F) then Ed.ReplaceRange(Start, Len, Text, True);
+  finally
+    Ed.EndUndo;
+  end;
+  FServices.PageChanged(P);
+end;
+
 procedure TMainForm.RefApply(Sender: TObject);
 var
   R: TRefactoring;
@@ -7931,7 +8145,6 @@ var
   I, K: Integer;
   F, Cur, NewDfm, Pas, Title: string;
   P: TEditorPage;
-  Ed: TSciEdit;
   FR: TRefFormRename;
   Problems: string;
   Prj: TSdProject;
@@ -7991,19 +8204,7 @@ begin
           begin
             P := FindPage(F);
             if P <> nil then
-            begin
-              { the changes from the last: the places before them stay where they are }
-              Ed := P.Editor;
-              Ed.BeginUndo;
-              try
-                for K := R.Edits.Count - 1 downto 0 do
-                  with TRefEdit(R.Edits[K]) do
-                    if SameText(FileName, F) then Ed.ReplaceRange(Start, Len, Text, True);
-              finally
-                Ed.EndUndo;
-              end;
-              FServices.PageChanged(P);
-            end
+              RefEditPage(P, R, F)
             else
             begin
               RewriteSourceFile(F, R.NewText(F), SourceEncoding(F), 'Refactoring');
@@ -8449,12 +8650,18 @@ procedure TMainForm.EditorLocalMenuPopup(Sender: TObject);
 var
   I: Integer;
   Lift: Boolean;
+  P: TEditorPage;
+  E: TCIError;
 begin
   Lift := DebuggerOptions.RearrangeMenu and FDebug.Active;
   for I := 0 to EditorLocalMenu.Items.Count - 1 do
     with EditorLocalMenu.Items[I] do
       if Tag = 1 then Visible := Lift
       else if Tag = 2 then Visible := not Lift;
+  { Quick Fix: the fixes of the error at the caret }
+  P := ActivePage;
+  if (P <> nil) and not P.ErrorAtCaret(E) then P := nil;
+  QuickFixSubmenu(pmEdQuickFix, P, E, False);
 end;
 
 procedure TMainForm.WindowExecute(Sender: TObject);
@@ -15358,12 +15565,21 @@ begin
   end;
 end;
 
-{ Edit | Folding | Code Folding: Editor Options' Code folding on or off, kept in the settings and
-  applied to every editor (off: everything folded is shown) }
-procedure TMainForm.ActCodeFolding(Sender: TObject);
+{ an editor option a command turns on or off, kept in the settings and applied to every editor: Edit |
+  Folding | Code Folding - Editor Options' Code folding (off: everything folded is shown) -, View |
+  Sticky Scroll - its Sticky scroll }
+procedure TMainForm.ActEditorSwitch(Sender: TObject);
 begin
-  EditorOptions.ShowFolding := not EditorOptions.ShowFolding;
+  if Sender = aCodeFolding then EditorOptions.ShowFolding := not EditorOptions.ShowFolding
+  else if Sender = aStickyScroll then EditorOptions.StickyScroll := not EditorOptions.StickyScroll
+  else Exit;
   EditorOptionChanged;
+end;
+
+{ a sticky line clicked (TSciWindow.OnStickyJump): Back returns to where the caret was }
+procedure TMainForm.StickyJumped(Sender: TObject);
+begin
+  NavMark;
 end;
 
 { an editor option a command changed: into the settings, then applied as the Options dialog's OK applies
@@ -15971,26 +16187,232 @@ begin
   TodoRefreshLater;
 end;
 
-{ View | Component List: Delphi's Components window over the classes of the palette }
-procedure TMainForm.ShowComponentList;
+{ the palette's components by name (without their T), sorted, once each; the objects their
+  palette items }
+procedure TMainForm.PaletteComponents(L: TStringList);
 var
-  L: TStringList;
   I, J: Integer;
   Item: TPaletteItem;
 begin
+  L.Clear;
+  L.Sorted := True;
+  L.Duplicates := dupIgnore;
+  for I := 0 to DesignHost.PageCount - 1 do
+    for J := 0 to DesignHost.Pages[I].Items.Count - 1 do
+    begin
+      Item := TPaletteItem(DesignHost.Pages[I].Items[J]);
+      { the Frames tool is no component class }
+      if not Item.Hidden and not Item.IsFrames then
+        L.AddObject(ComponentDisplayName(Item.ComponentClass.ClassName), Item);
+    end;
+end;
+
+{ View | Component List: the palette's components, each with its icon; the one chosen goes onto
+  the form being designed }
+procedure TMainForm.ShowComponentList;
+var
+  L: TStringList;
+  I: Integer;
+begin
   L := TStringList.Create;
   try
-    for I := 0 to DesignHost.PageCount - 1 do
-      for J := 0 to DesignHost.Pages[I].Items.Count - 1 do
-      begin
-        Item := TPaletteItem(DesignHost.Pages[I].Items[J]);
-        { the Frames tool is no component class }
-        if not Item.Hidden and not Item.IsFrames then
-          L.AddObject(Item.ComponentClass.ClassName, TObject(Item.ComponentClass));
-      end;
-    PlaceComponent(TCompListDlg.Execute(Self, L));
+    PaletteComponents(L);
+    for I := 0 to L.Count - 1 do L.Objects[I] := TObject(TPaletteItem(L.Objects[I]).ComponentClass);
+    PlaceComponent(ComponentListDialog(Self, 'Components', L, 'Add to form'));
   finally
     L.Free;
+  end;
+end;
+
+{ View | IDE Insight: the main menu's commands, the files (open, the project group's, recent), the
+  Options pages, the palette's components while a form is designed, the desktops; the one chosen
+  is done (RunInsightEntry) and kept first among those chosen before }
+procedure TMainForm.ShowInsight;
+var
+  Entries: TList;
+  Recent: TStringList;
+  E: TInsightEntry;
+  I: Integer;
+begin
+  Entries := TList.Create;
+  Recent := TStringList.Create;
+  try
+    UpdateToolsMenu;
+    InsightCommands(Entries, MainMenu.Items, '');
+    InsightFiles(Entries);
+    InsightOptions(Entries);
+    if ViewCompListCommand.Enabled then InsightComponents(Entries);
+    InsightDesktops(Entries);
+    GetRecent(InsightSection, Recent, InsightRecentMax);
+    E := TInsightForm.Execute(Self, Entries, Icons, Recent);
+    if E <> nil then
+    begin
+      AddRecent(InsightSection, E.Key, InsightRecentMax);
+      RunInsightEntry(E);
+    end;
+  finally
+    for I := 0 to Entries.Count - 1 do TObject(Entries[I]).Free;
+    Entries.Free;
+    Recent.Free;
+  end;
+end;
+
+{ the commands of a menu and its submenus that can run now - not the lists that IDE Insight has as
+  files (Reopen, the open files of the Tabs menu) -, each with the path of menus above it }
+procedure TMainForm.InsightCommands(Entries: TList; Menu: TMenuItem; const Path: string);
+var
+  I: Integer;
+  Item: TMenuItem;
+  Name, Sub: string;
+  E: TInsightEntry;
+begin
+  for I := 0 to Menu.Count - 1 do
+  begin
+    Item := Menu[I];
+    if not Item.Visible or not Item.Enabled or Item.IsLine or (Item = FileClosedFilesItem) or
+      (Item.Parent = WindowsMenu) and (Item.Action is TCustomAction) and
+      (TCustomAction(Item.Action).ActionList = WindowActions) then Continue;
+    Name := StripHotkey(Item.Caption);
+    if Name = '' then Continue;
+    if Path = '' then Sub := Name else Sub := Path + ' ' + WideToIde(WideChar($203A)) + ' ' + Name;
+    if Item.Count > 0 then
+      InsightCommands(Entries, Item, Sub)
+    else
+    begin
+      E := AddInsightEntry(Entries, ikCommand, Name, Path, 'C:' + Sub);
+      if Item.ShortCut <> 0 then E.Shortcut := ShortCutToText(Item.ShortCut);
+      E.ImageIndex := Item.ImageIndex;
+      E.Data := Item;
+    end;
+  end;
+end;
+
+{ the open files, the project group's projects and units, the recent projects and files: once
+  each }
+procedure TMainForm.InsightFiles(Entries: TList);
+var
+  Seen, L: TStringList;
+  I, J: Integer;
+  P: TSdProject;
+
+  procedure Add(const FileName: string);
+  var
+    E: TInsightEntry;
+  begin
+    if (FileName = '') or (Seen.IndexOf(FileName) >= 0) then Exit;
+    Seen.Add(FileName);
+    E := AddInsightEntry(Entries, ikFile, ExtractFileName(FileName), ExtractFileDir(FileName),
+      'F:' + AnsiLowerCase(FileName));
+    E.ImageIndex := IconIndex(FileIcon(FileName));
+    E.Text := FileName;
+  end;
+
+begin
+  Seen := TStringList.Create;
+  L := TStringList.Create;
+  try
+    Seen.Sorted := True;
+    for I := 0 to PageCount - 1 do Add(Pages[I].FileName);
+    if FGroup <> nil then
+      for I := 0 to FGroup.AllCount - 1 do
+      begin
+        Add(FGroup.AllFile(I));
+        P := FGroup.AllProject(I);
+        if P <> nil then
+          for J := 0 to P.UnitCount - 1 do Add(P.Units[J].FileName);
+      end;
+    GetRecent('RecentProjects', L);
+    for I := 0 to L.Count - 1 do Add(L[I]);
+    GetRecent('RecentFiles', L);
+    for I := 0 to L.Count - 1 do Add(L[I]);
+  finally
+    L.Free;
+    Seen.Free;
+  end;
+end;
+
+{ every page of Environment, Editor, Debugger, Formatter and Project Options }
+procedure TMainForm.InsightOptions(Entries: TList);
+var
+  S: TOptionsSection;
+  L: TStringList;
+  I: Integer;
+  E: TInsightEntry;
+begin
+  L := TStringList.Create;
+  try
+    for S := Low(S) to High(S) do
+    begin
+      OptionsPageNames(S, L);
+      for I := 0 to L.Count - 1 do
+      begin
+        if L[I] = '' then Continue;
+        E := AddInsightEntry(Entries, ikOption, L[I], SectionCaptions[S], 'O:' + SectionCaptions[S] + ':' + L[I]);
+        E.ImageIndex := ToolsOptionsCommand.ImageIndex;
+        E.Tag := I;
+        E.Data := TObject(Ord(S));
+      end;
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+{ the palette's components, with their pages }
+procedure TMainForm.InsightComponents(Entries: TList);
+var
+  L: TStringList;
+  I: Integer;
+  Item: TPaletteItem;
+  E: TInsightEntry;
+begin
+  L := TStringList.Create;
+  try
+    PaletteComponents(L);
+    for I := 0 to L.Count - 1 do
+    begin
+      Item := TPaletteItem(L.Objects[I]);
+      E := AddInsightEntry(Entries, ikComponent, L[I], Item.Page, 'P:' + Item.ComponentClass.ClassName);
+      E.ComponentClass := Item.ComponentClass;
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+{ the saved desktops }
+procedure TMainForm.InsightDesktops(Entries: TList);
+var
+  L: TStringList;
+  I: Integer;
+  E: TInsightEntry;
+begin
+  L := TStringList.Create;
+  try
+    DesktopNames(L);
+    for I := 0 to L.Count - 1 do
+    begin
+      E := AddInsightEntry(Entries, ikDesktop, L[I], 'Desktop', 'D:' + L[I]);
+      E.ImageIndex := aDesktops.ImageIndex;
+      E.Text := L[I];
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+{ what an entry of IDE Insight stands for: a command runs, a file opens, the Options dialog opens
+  at the page, the component goes onto the form, the desktop is loaded }
+procedure TMainForm.RunInsightEntry(E: TInsightEntry);
+begin
+  case E.Kind of
+    ikCommand: TMenuItem(E.Data).Click;
+    ikFile: OpenAny(E.Text);
+    ikOption:
+      if TOptionsSection(Integer(E.Data)) = osProject then ShowProjectOptions(E.Tag)
+      else ShowOptions(TOptionsSection(Integer(E.Data)), E.Tag);
+    ikComponent: PlaceComponent(TComponentClass(E.ComponentClass));
+    ikDesktop: LoadNamedDesktop(E.Text);
   end;
 end;
 
@@ -16509,6 +16931,7 @@ begin
     end;
   end
   else if Sender = ViewCompListCommand then ShowComponentList
+  else if Sender = aViewInsight then ShowInsight
   else if Sender = ViewToDoListCommand then ViewDockPanel(FBottomPanels[BT_TODO])
   else if Sender = DebugThreadsCommand then ViewDockPanel(FMachinePanels[0])
   else if Sender = DebugModulesCommand then ViewDockPanel(FMachinePanels[1])

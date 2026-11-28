@@ -556,7 +556,7 @@ object EditorOptionsFrame: TEditorOptionsFrame
           TabStop = False
           Caption = 'Keep file &history'
           TabOrder = 1
-          OnClick = chkKeepHistoryClick
+          OnClick = DisplaySwitchClick
         end
         object cbSortPagesMenu: TCheckBox
           Left = 383
@@ -613,6 +613,44 @@ object EditorOptionsFrame: TEditorOptionsFrame
             '100'
             '200'
             '500')
+        end
+        object lbStickyLines: TLabel
+          Left = 495
+          Top = 62
+          Width = 56
+          Height = 15
+          Caption = 'Ma&x lines:'
+          FocusControl = cbStickyLines
+          Transparent = True
+        end
+        object chkStickyScroll: TCheckBox
+          Left = 383
+          Top = 61
+          Width = 100
+          Height = 19
+          Caption = 'Stick&y scroll'
+          TabOrder = 8
+          OnClick = DisplaySwitchClick
+        end
+        object cbStickyLines: TComboBox
+          Left = 563
+          Top = 59
+          Width = 48
+          Height = 23
+          Style = csDropDownList
+          ItemHeight = 15
+          TabOrder = 9
+          Items.Strings = (
+            '1'
+            '2'
+            '3'
+            '4'
+            '5'
+            '6'
+            '7'
+            '8'
+            '9'
+            '10')
         end
       end
       object gbScrollBars: TGroupBox

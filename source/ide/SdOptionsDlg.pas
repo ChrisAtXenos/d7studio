@@ -79,17 +79,23 @@ type
   the caller frees Dialog (the frame with it). nil: no section of that name. }
 function LayoutSection(const Name: string; out Dialog: TForm): TCustomFrame;
 
+{ the names of a section's pages, in the order of its pages (the Page of Execute / ExecuteProject),
+  read from its frame's form resource: the frame is not made }
+procedure OptionsPageNames(S: TOptionsSection; Names: TStrings);
+
+const
+  SectionCaptions: array[TOptionsSection] of string = ('Environment Options', 'Editor Options',
+    'Debugger Options', 'Formatter Options', 'Project Options');
+
 implementation
 
 {$R *.dfm}
 
 uses
-  Math, CommCtrl, Menus, SdUI, SdEncoding, SdEnvOptionsFrame, SdEditorOptionsFrame, SdDebuggerOptionsFrame,
+  Math, CommCtrl, Menus, StrUtils, SdUI, SdEncoding, SdEnvOptionsFrame, SdEditorOptionsFrame, SdDebuggerOptionsFrame,
   SdFormatterFrame, SdProjOptionsFrame;
 
 const
-  SectionCaptions: array[TOptionsSection] of string = ('Environment Options', 'Editor Options',
-    'Debugger Options', 'Formatter Options', 'Project Options');
   { the names of the test command writedlg }
   SectionKeys: array[TOptionsSection] of string = ('env', 'editor', 'debugger', 'formatter', 'project');
   SectionClasses: array[TOptionsSection] of TWinControlClass = (TEnvOptionsFrame,
@@ -151,6 +157,96 @@ end;
 function PagesOf(F: TCustomFrame): TPageControl;
 begin
   Result := F.FindComponent('PageControl') as TPageControl;
+end;
+
+{ The frame's form resource as text: its PageControl's tab sheets are the objects one level below
+  it, each sheet's Caption a line one level below the sheet (Delphi's form text indents a level by
+  two spaces). TTabSheet does not store PageIndex: the sheets come in the pages' order. }
+procedure OptionsPageNames(S: TOptionsSection; Names: TStrings);
+var
+  Res: TResourceStream;
+  Txt: TStringStream;
+  Lines: TStringList;
+  I, Level: Integer;
+  Line, Caption: string;
+  InSheet: Boolean;
+
+  function Indent(const L: string): Integer;
+  begin
+    Result := 0;
+    while (Result < Length(L)) and (L[Result + 1] = ' ') do Inc(Result);
+  end;
+
+  { the string a Caption line gives: its literal decoded as Delphi's parser decodes it }
+  function CaptionValue(const L: string): string;
+  var
+    V: TStringStream;
+    P: TParser;
+  begin
+    Result := '';
+    V := TStringStream.Create(Trim(Copy(L, Pos('=', L) + 1, MaxInt)));
+    try
+      P := TParser.Create(V);
+      try
+        if P.Token = toString then Result := P.TokenString;
+      finally
+        P.Free;
+      end;
+    finally
+      V.Free;
+    end;
+  end;
+
+  procedure AddSheet;
+  begin
+    if InSheet then Names.Add(StripHotkey(Caption));
+    InSheet := False;
+  end;
+
+begin
+  Names.Clear;
+  Lines := TStringList.Create;
+  try
+    Res := TResourceStream.Create(FindResourceHInstance(FindClassHInstance(SectionClasses[S])),
+      UpperCase(SectionClasses[S].ClassName), RT_RCDATA);
+    try
+      Txt := TStringStream.Create('');
+      try
+        ObjectBinaryToText(Res, Txt);
+        Lines.Text := Txt.DataString;
+      finally
+        Txt.Free;
+      end;
+    finally
+      Res.Free;
+    end;
+    Level := -1;
+    InSheet := False;
+    for I := 0 to Lines.Count - 1 do
+    begin
+      Line := Lines[I];
+      if Level < 0 then
+      begin
+        if SameText(Trim(Line), 'object PageControl: TPageControl') then Level := Indent(Line);
+        Continue;
+      end;
+      if Indent(Line) = Level then Break;                  // the PageControl's end
+      if Indent(Line) = Level + 2 then
+      begin
+        if AnsiStartsText('object ', TrimLeft(Line)) then
+        begin
+          AddSheet;
+          InSheet := AnsiEndsText(': TTabSheet', TrimRight(Line));
+          Caption := '';
+        end;
+      end
+      else if InSheet and (Indent(Line) = Level + 4) and AnsiStartsText('Caption = ', TrimLeft(Line)) then
+        Caption := CaptionValue(Line);
+    end;
+    AddSheet;
+  finally
+    Lines.Free;
+  end;
 end;
 
 { a section's frame in Host, hidden, its pages plain. A frame loads its .dfm in its constructor,

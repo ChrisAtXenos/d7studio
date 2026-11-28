@@ -184,6 +184,16 @@ function ForwardListKey(List: TWinControl; var Key: Word): Boolean;
   it, then (unless PrefixOnly) those that hold it further on, each in All's order }
 procedure FillFiltered(const Text: string; All, Into: TStrings; PrefixOnly: Boolean = False);
 
+const
+  { the height of a list's row with a component's palette icon: its 24 px, 2 px above and below }
+  ComponentRowHeight = 28;
+
+{ a palette icon (B, as the design host keeps it - transparent; nil: none) at its own size on C, X from the left,
+  centred between Top and Bottom }
+procedure DrawPaletteIcon(C: TCanvas; X, Top, Bottom: Integer; B: TBitmap);
+{ ... AClass's }
+procedure DrawComponentIcon(C: TCanvas; X, Top, Bottom: Integer; AClass: TClass);
+
 implementation
 
 {$R *.dfm}
@@ -194,6 +204,16 @@ begin
   if not Result then Exit;
   SendMessage(List.Handle, WM_KEYDOWN, Key, 0);
   Key := 0;
+end;
+
+procedure DrawPaletteIcon(C: TCanvas; X, Top, Bottom: Integer; B: TBitmap);
+begin
+  if B <> nil then C.Draw(X, Top + (Bottom - Top - B.Height) div 2, B);
+end;
+
+procedure DrawComponentIcon(C: TCanvas; X, Top, Bottom: Integer; AClass: TClass);
+begin
+  if AClass <> nil then DrawPaletteIcon(C, X, Top, Bottom, DesignHost.ComponentBitmap(AClass));
 end;
 
 { ---------------------------------------------------------------- TSdNameFilter }
@@ -937,7 +957,7 @@ begin
   end
   else
   begin
-    if Bmp <> nil then C.Draw(4, (H - Bmp.Height) div 2, Bmp);
+    DrawPaletteIcon(C, 4, 0, H, Bmp);
     if Used then C.Font.Style := [fsBold];
     SelectObject(C.Handle, C.Font.Handle);
     HC := UITextHeight;

@@ -22,7 +22,7 @@ interface
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Menus, SdSciDefs, SdSciLexDefs,
   SdEncoding, SdFileNames, SdEditorThemes, SdEditorOptions, SdKeymaps, SdSciScroll, SdSciMinimap,
-  SdHints, SdPasBlocks;
+  SdSciSticky, SdHints, SdPasBlocks;
 
 const
   WM_SCITRIMUNDO = WM_USER + 401;    // Editor Options | Undo limit: the history is trimmed after the edit
@@ -37,6 +37,7 @@ const
   MK_BREAK_INVALID = 11;
   MK_BREAK_DISABLED = 12;
   MK_BREAK = 13;
+  MK_QUICKFIX = 14;          // the light bulb of quick fixes, on the caret's line (TEditorPage.UpdateQuickFixMark)
   MK_EXEC = 15;
   MK_SYMBOL_MASK = $0000FFFF;
   { line background markers (the highest one present wins) }
@@ -340,6 +341,8 @@ type
     procedure MarksChanged;
     procedure MapPreview(Line: Integer; var Lines: TTipLines);
     function StyledRuns(Line, MaxChars: Integer): TTipRuns;
+    function StickyScopes(Line: Integer): TSciStickyLines;
+    function StickyLines(Max: Integer): TSciStickyLines;
     function SciStr(Msg: Cardinal; W: Cardinal): string;
     { ... and what the window gets: its messages for the editor shown }
     procedure IdleWork;
@@ -497,6 +500,8 @@ type
     function LineFromPos(Pos: Integer): Integer;
     function LineEndPos(Line: Integer): Integer;
     function PointFromPos(Pos: Integer): TPoint;
+    { the screen point under the line of Pos, at Pos: where a pop-up for it goes (a hint, a menu) without covering the line }
+    function ScreenPointBelow(Pos: Integer): TPoint;
     function PosFromPoint(X, Y: Integer): Integer;       // -1 when not over text
     function TextHeight: Integer;
     function WordAt(Pos: Integer; out StartPos, EndPos: Integer): string;
@@ -515,6 +520,8 @@ type
       lexer and parser (SdPasLex: its column - 1), right also on lines with tabs and characters of
       several bytes }
     procedure GotoLineByte(Line, ByteCol: Integer; CenterView: Boolean = True);
+    { the document line Line (0-based) shown, the folds that hide it opened, as the view's first line }
+    procedure ShowLineAtTop(Line: Integer);
     procedure BeginUndo;
     procedure EndUndo;
     { an undoable writer of the Open Tools API wrote (an undo step of its own): as in Delphi 7's editor
@@ -803,7 +810,12 @@ type
     FWheelZoom: Integer;        // parts of wheel notches with the zoom key (UIWheelSteps)
     FSelButton: TControl;       // Editor Options | Selection button (TSciSelButton; nil until needed)
     FSelectionMenu: TPopupMenu; // ... the menu it opens (nil: no button)
+    FSticky: TSciSticky;        // Editor Options | Sticky scroll (SdSciSticky): the file area's window; nil: none
+    FStickyBusy: Boolean;       // ... the view scrolled for it (UpdateSticky): its notification not taken again
+    FOnStickyJump: TNotifyEvent;
     function GetEdit: TSciEdit;
+    function StickyRuns(Line, MaxChars: Integer): TTipRuns;
+    procedure StickyClick(Line: Integer);
     function WheelZoom(var Message: TWMMouseWheel): Boolean;
     procedure SetEdit(Value: TSciEdit);
     procedure SetTopBar(Value: TWinControl);
@@ -860,11 +872,21 @@ type
       DPI, and its room on the worker too, which measures what that window would; made at its first
       need }
     procedure SyncMap;
+    { Editor Options | Display | Sticky scroll: the strip on the file area's window (SciFileWindow),
+      made at its first need, gone when the option is off }
+    procedure SyncSticky;
+    { ... the lines it shows after the editor's notification Updated (SC_UPDATE_*; 0: the view
+      again, SC_UPDATE_CONTENT: what its lines show may have changed); a caret moved under it is
+      scrolled out from under it }
+    procedure UpdateSticky(Updated: Integer);
     { Editor Options | Selection button: shown by the end of the selection while there is one (one
       selection, the mouse button up) and SelectionMenu is set, in view; a press opens the menu }
     procedure UpdateSelButton;
     property SelectionMenu: TPopupMenu read FSelectionMenu write FSelectionMenu;
     property Map: TSciMinimap read FMap;
+    property Sticky: TSciSticky read FSticky;
+    { a click on a sticky line is about to go there (the browse history marks the jump) }
+    property OnStickyJump: TNotifyEvent read FOnStickyJump write FOnStickyJump;
     { the editor shown; a window with an editor of its own gives that one also before its window
       is made. Set: that editor shown (its document leaves the window it was in) }
     property Edit: TSciEdit read GetEdit write SetEdit;
@@ -1901,6 +1923,140 @@ begin
   if Result = nil then AddTipRun(Result, ' ', ElementFore(EditorOptions.Colors, eePlainText), [], True);
 end;
 
+const
+  StickyFoldKinds = [fkSection, fkType, fkRoutine, fkStatement, fkRegion];
+  StickyMaxDepth = 200;      // the scopes followed outwards at most (a guard)
+
+{ the first lines of the scopes around the document line Line that begin above it and go on after it,
+  the outer one first, a line once. A Pascal text's from its block structure: the sections, types,
+  routines, statement blocks and regions - a routine's body not as a scope of its own (it ends with
+  the routine), a block whose first line is a bare begin by the line before it that opens it (if ...
+  then, for ... do, else). Another language's from its lexer's folding. }
+function TSciEdit.StickyScopes(Line: Integer): TSciStickyLines;
+type
+  TScope = record
+    Head, Last: Integer;
+    Kind: TPasFoldKind;
+  end;
+var
+  Scopes: array of TScope;
+  N, I, K, P, Head, Count: Integer;
+  T: TScope;
+  F: TPasFold;
+  S: string;
+
+  procedure Add(AHead, ALast: Integer; AKind: TPasFoldKind);
+  begin
+    if N = Length(Scopes) then SetLength(Scopes, 2 * N + 8);
+    Scopes[N].Head := AHead;
+    Scopes[N].Last := ALast;
+    Scopes[N].Kind := AKind;
+    Inc(N);
+  end;
+
+begin
+  Result := nil;
+  if not Ready or (Line <= 0) then Exit;
+  N := 0;
+  if FLanguage = slPascal then
+  begin
+    if FBlocks = nil then Exit;
+    for I := 0 to FBlocks.FoldCount - 1 do
+    begin
+      F := FBlocks.Folds[I];
+      if not (F.Kind in StickyFoldKinds) or (F.Line >= Line) or (F.LastLine <= Line) then Continue;
+      Head := F.Line;
+      { a bare begin: the line that opens it, when that one does not end a statement }
+      if (F.Kind = fkStatement) and SameText(Trim(GetLineText(Head)), 'begin') then
+      begin
+        P := Head - 1;
+        while (P >= 0) and (Trim(GetLineText(P)) = '') do Dec(P);
+        if P >= 0 then
+        begin
+          S := Trim(GetLineText(P));
+          if (S <> '') and (S[Length(S)] <> ';') then Head := P;
+        end;
+      end;
+      Add(Head, F.LastLine, F.Kind);
+    end;
+    { outer first: by the first line, then the longer one }
+    for I := 1 to N - 1 do
+    begin
+      T := Scopes[I];
+      K := I - 1;
+      while (K >= 0) and ((Scopes[K].Head > T.Head) or ((Scopes[K].Head = T.Head) and (Scopes[K].Last < T.Last))) do
+      begin
+        Scopes[K + 1] := Scopes[K];
+        Dec(K);
+      end;
+      Scopes[K + 1] := T;
+    end;
+  end
+  else
+  begin
+    { the lexer's folds: the headers around the line, inside out }
+    Count := 0;
+    P := Sci(SCI_GETFOLDPARENT, Line);
+    while (P >= 0) and (Count < StickyMaxDepth) do
+    begin
+      K := Sci(SCI_GETLASTCHILD, P, -1);
+      if K > Line then Add(P, K, fkStatement);
+      P := Sci(SCI_GETFOLDPARENT, P);
+      Inc(Count);
+    end;
+    for I := 0 to N div 2 - 1 do
+    begin
+      T := Scopes[I];
+      Scopes[I] := Scopes[N - 1 - I];
+      Scopes[N - 1 - I] := T;
+    end;
+  end;
+  { a line once; a routine's body (a statement block that ends where the routine does) is no scope }
+  SetLength(Result, N);
+  K := 0;
+  for I := 0 to N - 1 do
+  begin
+    if (K > 0) and (Result[K - 1] = Scopes[I].Head) then Continue;
+    if (I > 0) and (Scopes[I].Kind = fkStatement) and (Scopes[I - 1].Kind = fkRoutine) and
+      (Scopes[I].Last = Scopes[I - 1].Last) then
+      Continue;
+    Result[K] := Scopes[I].Head;
+    Inc(K);
+  end;
+  SetLength(Result, K);
+end;
+
+{ the sticky lines over the view: the scopes of the first line the strip leaves in view, as many as
+  cover the lines above it - with Max at most, the inner ones then }
+function TSciEdit.StickyLines(Max: Integer): TSciStickyLines;
+var
+  First, Count, N, L: Integer;
+  C: TSciStickyLines;
+begin
+  Result := nil;
+  if not Ready or (Max <= 0) then Exit;
+  First := Sci(SCI_GETFIRSTVISIBLELINE);
+  Count := LineCount;
+  N := 0;
+  while True do
+  begin
+    L := Sci(SCI_DOCLINEFROMVISIBLE, First + N);
+    if (L < 0) or (L >= Count) then Exit;
+    C := StickyScopes(L);
+    if Length(C) <= N then
+    begin
+      Result := C;
+      Exit;
+    end;
+    if N = Max then
+    begin
+      Result := System.Copy(C, Length(C) - Max, Max);
+      Exit;
+    end;
+    Inc(N);
+  end;
+end;
+
 { a string Scintilla gives (its length first, then its bytes) }
 function TSciEdit.SciStr(Msg: Cardinal; W: Cardinal): string;
 var
@@ -2497,6 +2653,8 @@ begin
           Bars.Paint;
         { the minimap: the scrolling, the caret's line, the selections }
         if Map <> nil then Map.Update;
+        { the sticky lines: the scopes of the lines now in view }
+        FWindow.UpdateSticky(N^.updated);
         FWindow.UpdateSelButton;
       end;
     SCN_PAINTED:
@@ -4120,8 +4278,12 @@ procedure TSciEdit.IdleWork;
 begin
   if (FDirectPtr = nil) or FSample then Exit;
   if FBlocksStale and (FLanguage = slPascal) and
-    (EditorOptions.HighlightBlocks or EditorOptions.RainbowBrackets or EditorOptions.IndentGuides or CanFold) then
+    (EditorOptions.HighlightBlocks or EditorOptions.RainbowBrackets or EditorOptions.IndentGuides or CanFold or
+    EditorOptions.StickyScroll) then
+  begin
     RebuildBlocks;
+    if FWindow <> nil then FWindow.UpdateSticky(SC_UPDATE_CONTENT);
+  end;
   UpdateMatching;
   if FFindStale then PaintMatches;
   if FMarksDirty and EditorOptions.ScrollBarMarkers and (Bars <> nil) then Bars.Paint;
@@ -5901,6 +6063,12 @@ begin
   Result.Y := Sci(SCI_POINTYFROMPOSITION, 0, Pos);
 end;
 
+function TSciEdit.ScreenPointBelow(Pos: Integer): TPoint;
+begin
+  Result := PointFromPos(Pos);
+  Result := ClientToScreen(Point(Result.X, Result.Y + TextHeight + 2));
+end;
+
 function TSciEdit.PosFromPoint(X, Y: Integer): Integer;
 begin
   Result := Sci(SCI_POSITIONFROMPOINTCLOSE, X, Y);
@@ -6051,6 +6219,12 @@ begin
   end;
   Sci(SCI_GOTOPOS, P);
   Sci(SCI_CHOOSECARETX);
+end;
+
+procedure TSciEdit.ShowLineAtTop(Line: Integer);
+begin
+  Sci(SCI_ENSUREVISIBLE, Line);
+  Sci(SCI_SETFIRSTVISIBLELINE, Sci(SCI_VISIBLEFROMDOCLINE, Line));
 end;
 
 procedure TSciEdit.GotoLineColVirtual(Line, Col: Integer);
@@ -7004,6 +7178,7 @@ begin
   DefineImageMarker(MK_BREAK_DISABLED, IconRGBA(iiBreakDisabled));
   DefineImageMarker(MK_BREAK, IconRGBA(iiBreakpoint));
   DefineImageMarker(MK_EXEC, IconRGBA(iiExecArrow));
+  DefineImageMarker(MK_QUICKFIX, IconRGBA(iiQuickFix));
   { the line colours of the Color page }
   LineMarker(MK_BREAK_INVALID_LINE, ThemeBack(eeInvalidBreak));
   LineMarker(MK_BREAK_DISABLED_LINE, ThemeBack(eeDisabledBreak));
@@ -7379,6 +7554,7 @@ begin
   end;
   FWindow.SyncMap;
   if Map <> nil then Map.SetColors(MapColors(C, Bg, SC));
+  FWindow.SyncSticky;
   { Highlighting | Current line: a band translucent under the text - the debugger's and the
     error lines keep their colours under it (an opaque one would take their place). Default: the
     text's colour, 14 / 255 opaque; a colour of the theme is that colour on the plain text's
@@ -7689,6 +7865,7 @@ begin
     Value.Attached;
   end;
   if FMap <> nil then FMap.Reset;
+  UpdateSticky(SC_UPDATE_CONTENT);
   if HadFocus then
   begin
     if EditAlive(Old) and Assigned(Old.FOnFocusChange) then Old.FOnFocusChange(Old);
@@ -7710,6 +7887,7 @@ begin
   FEdit := nil;
   if Assigned(FDirectFn) then Sci(SCI_SETDOCPOINTER, 0, 0);
   if FMap <> nil then FMap.Reset;
+  UpdateSticky(SC_UPDATE_CONTENT);
   if HadFocus and KeepView and Assigned(E.FOnFocusChange) then E.FOnFocusChange(E);
 end;
 
@@ -7722,6 +7900,7 @@ begin
   if AComponent = FOwnEdit then FOwnEdit := nil;
   if AComponent = FSlot then FSlot := nil;
   if AComponent = FTopBar then FTopBar := nil;
+  if AComponent = FSticky then FSticky := nil;
 end;
 
 procedure TSciWindow.SetTopBar(Value: TWinControl);
@@ -7748,6 +7927,7 @@ begin
   Place;
   if Visible then BringToFront;
   if (FTopBar <> nil) and FTopBar.Visible then FTopBar.BringToFront;
+  if (FSticky <> nil) and FSticky.Visible then FSticky.BringToFront;
 end;
 
 procedure TSciWindow.Place;
@@ -7804,11 +7984,17 @@ begin
   end;
   if Show and not Visible then BringToFront;
   Visible := Show;
+  { the sticky lines over its top, where it is now (hidden with it) }
+  UpdateSticky(SC_UPDATE_CONTENT);
 end;
 
 procedure TSciWindow.ApplyZoom;
 begin
-  if HandleAllocated and (Sci(SCI_GETZOOM) <> EditorOptions.Zoom) then Sci(SCI_SETZOOM, Cardinal(EditorOptions.Zoom));
+  if HandleAllocated and (Sci(SCI_GETZOOM) <> EditorOptions.Zoom) then
+  begin
+    Sci(SCI_SETZOOM, Cardinal(EditorOptions.Zoom));
+    UpdateSticky(SC_UPDATE_CONTENT);
+  end;
 end;
 
 procedure TSciWindow.SyncMap;
@@ -7840,6 +8026,70 @@ begin
   FMap.Room := Room;
   { the worker takes the same room }
   if (Self = SciFileWindow) and (SciWorker <> nil) then SciWorker.SyncMap;
+end;
+
+procedure TSciWindow.SyncSticky;
+begin
+  if (Self = SciFileWindow) and EditorOptions.StickyScroll then
+  begin
+    if FSticky = nil then
+    begin
+      FSticky := TSciSticky.Create(Self);
+      FSticky.Editor := Self;
+      FSticky.SciCall := Sci;
+      FSticky.OnRuns := StickyRuns;
+      FSticky.OnLineClick := StickyClick;
+    end;
+    UpdateSticky(SC_UPDATE_CONTENT);
+  end
+  else
+    FreeAndNil(FSticky);
+end;
+
+procedure TSciWindow.UpdateSticky(Updated: Integer);
+var
+  L: TSciStickyLines;
+  N, First, CaretVis, Max: Integer;
+begin
+  if (FSticky = nil) or FStickyBusy then Exit;
+  Max := EnsureRange(EditorOptions.StickyLines, StickyLinesMin, StickyLinesMax);
+  if (FEdit = nil) or FEdit.FSample or not Visible or not HandleAllocated then L := nil
+  else L := FEdit.StickyLines(Max);
+  { a caret moved under the strip - the keys, a search - goes out from under it: the view scrolls
+    back as many lines as the strip covers }
+  N := Length(L);
+  if (N > 0) and (Updated and SC_UPDATE_SELECTION <> 0) then
+  begin
+    First := Sci(SCI_GETFIRSTVISIBLELINE);
+    CaretVis := Sci(SCI_VISIBLEFROMDOCLINE, FEdit.CaretLine);
+    if (CaretVis >= First) and (CaretVis < First + N) then
+    begin
+      FStickyBusy := True;
+      try
+        Sci(SCI_SETFIRSTVISIBLELINE, Math.Max(0, CaretVis - N));
+      finally
+        FStickyBusy := False;
+      end;
+      L := FEdit.StickyLines(Max);
+    end;
+  end;
+  FSticky.Show(L, Updated and (SC_UPDATE_CONTENT or SC_UPDATE_H_SCROLL) <> 0);
+end;
+
+function TSciWindow.StickyRuns(Line, MaxChars: Integer): TTipRuns;
+begin
+  if FEdit <> nil then Result := FEdit.StyledRuns(Line, MaxChars) else Result := nil;
+end;
+
+{ a sticky line clicked: it becomes the view's first line, the caret at its text; the scopes around it
+  then move it below the strip (UpdateSticky) }
+procedure TSciWindow.StickyClick(Line: Integer);
+begin
+  if FEdit = nil then Exit;
+  if Assigned(FOnStickyJump) then FOnStickyJump(Self);
+  FEdit.ShowLineAtTop(Line);
+  FEdit.GotoLinePos(Line, Sci(SCI_GETLINEINDENTPOSITION, Line), False);
+  if CanFocus then SetFocus;
 end;
 
 { --- the window's messages: for the editor it shows --- }

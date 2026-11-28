@@ -101,6 +101,9 @@ type
     chkMultiLineTabs: TCheckBox;
     chkSelectionButton: TCheckBox;
     cbHistoryLimit: TComboBox;
+    lbStickyLines: TLabel;
+    chkStickyScroll: TCheckBox;
+    cbStickyLines: TComboBox;
     gbScrollBars: TGroupBox;
     chkScrollMarkers: TCheckBox;
     lbMinimap: TLabel;
@@ -209,7 +212,7 @@ type
     procedure CompletionSampleDrawItem(Control: TWinControl; Index: Integer; Rect: TRect;
       State: TOwnerDrawState);
     procedure CompletionSampleClick(Sender: TObject);
-    procedure chkKeepHistoryClick(Sender: TObject);
+    procedure DisplaySwitchClick(Sender: TObject);
     procedure chkFoldingClick(Sender: TObject);
     procedure cbMinimapChange(Sender: TObject);
   private
@@ -522,7 +525,6 @@ begin
     eoBriefCursors.Checked := FOpts.BriefCursors;
     chkKeepHistory.Checked := FOpts.KeepHistory;
     cbHistoryLimit.Text := IntToStr(FOpts.HistoryLimit);
-    chkKeepHistoryClick(nil);
     cbSortPagesMenu.Checked := FOpts.SortPagesMenu;
     eoLineOnMargin.Checked := FOpts.ShowRightMargin;
     eoRightMargin.Text := IntToStr(FOpts.RightMargin);
@@ -530,6 +532,9 @@ begin
     eoGutterWidth.Text := IntToStr(FOpts.GutterWidth);
     chkWordWrap.Checked := FOpts.WordWrap;
     chkNavigationBar.Checked := FOpts.NavigationBar;
+    chkStickyScroll.Checked := FOpts.StickyScroll;
+    cbStickyLines.ItemIndex := EnsureRange(FOpts.StickyLines, StickyLinesMin, StickyLinesMax) - StickyLinesMin;
+    DisplaySwitchClick(nil);
     chkMultiLineTabs.Checked := FOpts.MultiLineTabs;
     chkSelectionButton.Checked := FOpts.SelectionButton;
     if not FOpts.ShowLineNumbers then cbLineNumbers.ItemIndex := LineNumbersHidden
@@ -613,6 +618,8 @@ begin
   FOpts.GutterWidth := StrToIntDef(eoGutterWidth.Text, FOpts.GutterWidth);
   FOpts.WordWrap := chkWordWrap.Checked;
   FOpts.NavigationBar := chkNavigationBar.Checked;
+  FOpts.StickyScroll := chkStickyScroll.Checked;
+  if cbStickyLines.ItemIndex >= 0 then FOpts.StickyLines := cbStickyLines.ItemIndex + StickyLinesMin;
   FOpts.MultiLineTabs := chkMultiLineTabs.Checked;
   FOpts.SelectionButton := chkSelectionButton.Checked;
   FOpts.ShowLineNumbers := cbLineNumbers.ItemIndex <> LineNumbersHidden;
@@ -1389,11 +1396,14 @@ begin
       lbCompletionSample.Font.Handle, FSampleBold.Handle, KindColWidth);
 end;
 
-{ Display: the versions kept per file count only while the files' history is kept }
-procedure TEditorOptionsFrame.chkKeepHistoryClick(Sender: TObject);
+{ Display: a number counts only while its check box is on - the versions kept per file while the files'
+  history is kept, the sticky lines while sticky scroll is on }
+procedure TEditorOptionsFrame.DisplaySwitchClick(Sender: TObject);
 begin
   lbHistoryLimit.Enabled := chkKeepHistory.Checked;
   cbHistoryLimit.Enabled := chkKeepHistory.Checked;
+  lbStickyLines.Enabled := chkStickyScroll.Checked;
+  cbStickyLines.Enabled := chkStickyScroll.Checked;
 end;
 
 { the layout and the size count only while there is a minimap }

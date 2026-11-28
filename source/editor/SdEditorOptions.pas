@@ -75,7 +75,9 @@ type
     MinimapEntire: Boolean;         // ... the whole text in it (TSciMinimap.Entire), not a strip scrolling with the view
     MinimapLarge: Boolean;          // ... its characters twice as big, the strip twice as wide (TSciMinimap.Large)
     NavigationBar: Boolean;         // the Class and Methods/functions boxes over a Pascal file's code
-    MultiLineTabs: Boolean;         // the file tabs in as many rows as they need (off: one row and its list button)
+    StickyScroll: Boolean;          // the first lines of the scopes scrolled out at the top drawn over it (SdSciSticky)
+    StickyLines: Integer;           // ... as many at most, StickyLinesMin .. StickyLinesMax
+    MultiLineTabs: Boolean;        // the file tabs in as many rows as they need (off: one row and its list button)
     SelectionButton: Boolean;       // a button by the selection that opens the menu of its commands (TSciEdit.SelectionButton)
     { D7 Studio's Highlighting page }
     HighlightIdentifiers, HighlightBlocks, RainbowBrackets, HighlightFindMatches,
@@ -98,6 +100,10 @@ const
   MinimapPreview = 2;
   { TEditorOptions.MinimapEntire False / True, as the minimap's menu and the Display page name them }
   MinimapModeCaptions: array[Boolean] of string = ('&Scroll with the View', 'Show &Entire Code');
+  { TEditorOptions.StickyLines: the sticky lines at most }
+  StickyLinesMin = 1;
+  StickyLinesMax = 10;
+  StickyLinesDefault = 5;
 
 var
   EditorOptions: TEditorOptions;
@@ -279,6 +285,8 @@ begin
   O.MinimapEntire := False;
   O.MinimapLarge := False;
   O.NavigationBar := True;
+  O.StickyScroll := True;
+  O.StickyLines := StickyLinesDefault;
   O.MultiLineTabs := False;
   O.SelectionButton := True;
   O.HighlightIdentifiers := True;
@@ -443,6 +451,8 @@ begin
     OptFlag('MinimapEntire', O.MinimapEntire, -1),
     OptFlag('MinimapLarge', O.MinimapLarge, -1),
     OptFlag('NavigationBar', O.NavigationBar, -1),
+    OptFlag('StickyScroll', O.StickyScroll, -1),
+    OptInt('StickyLines', O.StickyLines, -1),
     OptFlag('MultiLineTabs', O.MultiLineTabs, -1),
     OptFlag('SelectionButton', O.SelectionButton, -1),
     OptFlag('KeepFileHistory', O.KeepHistory, -1),

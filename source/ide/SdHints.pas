@@ -41,6 +41,9 @@ type
   end;
   TTipLines = array of TTipLine;
 
+  { the font a run is drawn in: the code's (the code editor's) or the UI font, in Style }
+  TTipFontOf = function(Code: Boolean; Style: TFontStyles): TFont of object;
+
   { The frame of every hint: a topmost pop-up of the program's window that never takes the
     activation; the flat border over its 1 px frame, the ground and the content painted through
     one buffer (no erase). Shown at once, never by the VCL (it stays not Visible). }
@@ -175,6 +178,10 @@ procedure AddTipRun(var Runs: TTipRuns; const S: string; Color: TColor; Style: T
   every run, Boxed puts them on the accent box (the parameter at the caret: bold, boxed) }
 procedure AddCodeRuns(var Runs: TTipRuns; const S: string; Decl: Boolean; Extra: TFontStyles = [];
   Boxed: Boolean = False);
+{ Runs on one line from X in R (its top and bottom, the text centred there), cut with '...' where
+  they pass R.Right; each run in FontOf's font (nil: the tips' - the editor's font without its zoom,
+  or the UI font) }
+procedure DrawRunsCut(DC: HDC; const Runs: TTipRuns; X: Integer; const R: TRect; FontOf: TTipFontOf = nil);
 { Runs as a line at the end of Lines (Rule: a flat line above it) }
 procedure AddTipLine(var Lines: TTipLines; const Runs: TTipRuns; Rule: Boolean = False);
 { a declaration's hint of code insight (TCodeInsight.GetHint: the declaration, a line break, its
@@ -643,9 +650,7 @@ begin
   end;
 end;
 
-{ Runs on one line from X in R (its top and bottom, the text centred there), cut with '...'
-  where they pass R.Right }
-procedure DrawRunsCut(DC: HDC; const Runs: TTipRuns; X: Integer; const R: TRect);
+procedure DrawRunsCut(DC: HDC; const Runs: TTipRuns; X: Integer; const R: TRect; FontOf: TTipFontOf);
 var
   I, W: Integer;
   Old: HGDIOBJ;
@@ -656,7 +661,8 @@ begin
     for I := 0 to High(Runs) do
     begin
       if X >= R.Right then Break;
-      SelectObject(DC, TipFont(Runs[I].Code, Runs[I].Style).Handle);
+      if Assigned(FontOf) then SelectObject(DC, FontOf(Runs[I].Code, Runs[I].Style).Handle)
+      else SelectObject(DC, TipFont(Runs[I].Code, Runs[I].Style).Handle);
       W := UITextWidth(DC, Runs[I].Text);
       T := Rect(X, R.Top, Min(X + W, R.Right), R.Bottom);
       if X + W > R.Right then

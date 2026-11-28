@@ -37,7 +37,7 @@ package AiHarness;
 {$WRITEABLECONST OFF}
 {$MINENUMSIZE 1}
 {$IMAGEBASE $400000}
-{$DESCRIPTION 'AI Harness (Claude, OpenAI) for the Delphi 7 IDE'}
+{$DESCRIPTION 'AI Harness'}
 {$DESIGNONLY}
 {$IMPLICITBUILD OFF}
 

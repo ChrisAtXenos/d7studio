@@ -117,7 +117,8 @@ type
       folder's node, New Folder, the Show drop-down, Follow the Editor; the kinds of file it shows that
       have no icon above (a program, an archive, a web page, Markdown) }
     iiFileExplorer, iiRefresh, iiLocateFile, iiPinFolder, iiUnpinFolder, iiPinnedFolder, iiNewFolder,
-    iiFilter, iiFollowEditor, iiExeFile, iiArchiveFile, iiHtmlFile, iiMarkdownFile);
+    iiFilter, iiFollowEditor, iiExeFile, iiArchiveFile, iiHtmlFile, iiMarkdownFile,
+    iiQuickFix);
 
 const
   { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items.

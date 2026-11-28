@@ -41,8 +41,9 @@ checks its SHA-256 and starts it. Uninstalling D7 Studio gives Delphi 7 its own 
 
 - **The IDE**: one main window with docked, tabbed views; Delphi 7's form designer with
   Borland's design-time packages; the Object Inspector and Code Explorer in Delphi 7's layout; a
-  File Explorer of the project's folders; a Markdown preview; a
-  Scintilla code editor with code insight, names coloured by kind, Error Insight, a minimap,
+  File Explorer of the project's folders; IDE Insight (Ctrl+.), which finds any command, file,
+  option page, component or desktop by name; a Markdown preview; a
+  Scintilla code editor with code insight, names coloured by kind, Error Insight with quick fixes, a minimap, sticky scroll,
   refactorings (Rename, Extract Method, Change Parameters ...), code metrics and a source formatter; the debugger; light and dark themes. It loads Delphi 7's experts and design packages.
 - **Two experts of its own**: an AI assistant and Git, as docked views of the IDE.
 - **The modernized RTL/VCL**: programs built with it can run with UTF-8 as their code page, scale

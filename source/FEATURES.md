@@ -76,6 +76,12 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   double click puts the chosen component on the form; drag it to drop it where you want it.
   _Tools ▸ Environment Options ▸ Components_ chooses Delphi 7's tiles or icons beside the names,
   the order (by name, last used, most used or palette order) and a shortcut key for the view.
+- **IDE Insight** (_View ▸ IDE Insight_, Ctrl+.): type part of a name and one list finds it among the menu
+  commands (with their menu and shortcut; experts' commands too), the open, project and recent files, the pages of
+  every Options dialog, the palette's components while you design a form, and your desktops. Enter or a click runs
+  the command, opens the file, opens Options at that page, puts the component on the form or loads the desktop;
+  Esc or a click elsewhere closes it. What you chose before comes first, and an empty box lists it. While the
+  status bar has nothing else to say, it reminds you of the key.
 - **Filter the lists you choose from.** _View ▸ Units_ (Ctrl+F12), _View ▸ Forms_ (Shift+F12), _Remove From
   Project_ and the other dialogs that list names have a filter box above the list: type part of a name (or a mask
   with `*` and `?`) and only the names that hold it remain, those that start with it first. The arrow keys move in
@@ -170,6 +176,11 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   beside _Minimap_), and be drawn twice as large for big screens (_Large minimap_). A drop-down button
   at the right end of the code editor's bar has all four switches: show or hide it, its preview, the
   entire file and the large size.
+- **Sticky scroll**: while you scroll through a routine, the first lines of the section, class, routine
+  and blocks (`begin`, `try`, `case`, `for ... do` ...) around the code in view stay at the top of the
+  editor, in its colours, with their line numbers; a click on one goes there. Other languages keep their
+  folds' first lines (XML elements, C blocks). _Editor Options ▸ Display ▸ Sticky scroll_ (on) with _Max
+  lines_ (5), and _View ▸ Sticky Scroll_.
 - **Typing aids** (_Editor Options ▸ Typing_): brackets and quotes close themselves; Enter after
   `begin`, `try`, `repeat` or `case` adds the missing `end`, `finally` ... `end` or `until`; the
   next line is indented after `then`, `do`, `else` and section words, and `end` or `until` goes
@@ -228,6 +239,13 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   They are marked on the scroll bar, counted in the status bar and listed in the _Error List_
   (_View ▸ Error List_), where a double click goes to one. Error Insight reports only what it is
   sure of: the compiler stays the judge.
+- **Quick fixes** (_Edit ▸ Quick Fix_, Alt+Enter, the light bulb in the gutter of an error's line, or the
+  _Quick Fix_ submenu of the code editor's and the Error List's right-click menus): what can be done about the error, made at once and undone in one
+  step. An undeclared name: the declared name spelled almost the same, the unit that declares it into
+  the uses clause, a local variable or a field of the class. A method or routine without a body: its
+  body; a method implemented but not declared: its declaration. A heading that differs from its
+  declaration: the declaration's. A missing `;`, `then`, `do`, `of`, `)`, `end` inserted, `=` and `:=`
+  exchanged, a `;` before `else` removed.
 - **Completion while you type.** With _Code completion_ on, the list also opens two characters
   into a name, after the _Delay_, and it changes nothing you type unless you press Enter or Tab.
   Delphi 7 opens it by itself only after a dot.
@@ -330,7 +348,7 @@ Delphi 7 has none of them.
 - **Zoom the form** from 5 % to 400 % in steps of 5 %, or to fit the whole form in view, and work
   on it as at 100 %: select, move, size and drop components. The form's sizes and positions stay as
   they are. Each form has its own zoom.
-- **The designer's commands above the form**: _Scale..._, _Tab Order..._, _Creation Order..._, _Flip
+- **The designer's commands above the form**: _Undo_ and _Redo_ (on the code editor's bar too), _Scale..._, _Tab Order..._, _Creation Order..._, _Flip
   Children_, _Hide Non-Visual Components_ (the non-visual components' tiles off every form), _Lock Controls_, _Bring to Front_, _Send to Back_, _Align..._, _Size..._, _Align to Grid_ and
   the ten alignments - edges, centers, center in window, space equally - on the bar at the top of the
   design view, each enabled when it applies to the selection. Delphi 7 has the

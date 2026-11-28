@@ -140,6 +140,11 @@ function InputDialog(AOwner: TComponent; const ACaption, Prompt: string; var Val
 { ... with Unicode text (a WideString property) }
 function InputDialogWide(AOwner: TComponent; const ACaption, Prompt: string; var Value: WideString): Boolean;
 function ListDialog(AOwner: TComponent; const ACaption: string; Items: TStrings; var Index: Integer): Boolean;
+{ component classes to choose one from (the list dialog, each row with its class's palette icon): Classes' lines
+  are the rows, their objects the classes; the class chosen by the button OKCaption, nil when none. OKCaption '':
+  the list is only shown, with the one button Close (nil) }
+function ComponentListDialog(AOwner: TComponent; const ACaption: string; Classes: TStrings;
+  const OKCaption: string): TComponentClass;
 { Page: the page shown first (TProjOptionsFrame.LoadOptions: 0 Forms ... ProjOptionsPackagesPage).
   DprSource is the project source; the Forms page rewrites its Application.CreateForm lines. }
 function ProjectOptionsDialog(AOwner: TComponent; Project: TSdProject; Page: Integer;
@@ -334,7 +339,7 @@ uses
   SdFindDlg, SdReplaceDlg, SdFindInFilesDlg, SdListDlg,
   SdInstallCompDlg, SdAboutDlg, SdCompileDlg, SdVarEntryDlg, SdListEditDlg, SdUI,
   SdAlignDlg, SdSizeDlg, SdScaleDlg, SdMacroPlayDlg, SdTabOrderDlg, SdWindowListDlg, SdDesktopDlg, SdDesktopDeleteDlg, SdDesktopsDlg,
-  SdTransferDlg, SdTransEditDlg, SdFindErrorDlg, SdBrowseSymbolDlg, SdNewCompDlg, SdCompListDlg, SdNewItemsDlg, SdNewThreadDlg, SdPrintDlg,
+  SdTransferDlg, SdTransEditDlg, SdFindErrorDlg, SdBrowseSymbolDlg, SdNewCompDlg, SdNewItemsDlg, SdNewThreadDlg, SdPrintDlg,
   SdSettings, SdEnvOptions, SdEditorOptions, SdCodeTemplatesDlg,
   SdAddCodeTemplateDlg, SdExceptRangeDlg, SdCustomizeDlg, SdAddModuleDlg, SdAttachDlg,
   SdRepositoryDlg, SdCompTemplateDlg, SdTodoFilterDlg, SdTableOptionsDlg,
@@ -487,7 +492,7 @@ type
 
 const
   { the sections of the Options dialog are frames: SdOptionsDlg.LayoutSection }
-  DialogForms: array[0..35] of TDialogForm = (
+  DialogForms: array[0..34] of TDialogForm = (
     (Name: 'runparams'; FormClass: TRunParamsDlg), (Name: 'listedit'; FormClass: TListEditDlg),
     (Name: 'varentry'; FormClass: TVarEntryDlg), (Name: 'align'; FormClass: TAlignDlg),
     (Name: 'size'; FormClass: TSizeDlg), (Name: 'scale'; FormClass: TScaleDlg),
@@ -496,7 +501,7 @@ const
     (Name: 'transfer'; FormClass: TTransferDlg), (Name: 'transedit'; FormClass: TToolPropertiesDlg),
     (Name: 'finderror'; FormClass: TFindErrorDlg), (Name: 'browsesymbol'; FormClass: TBrowseSymbolDlg),
     (Name: 'compinfo'; FormClass: TCompInfoDlg), (Name: 'newcomp'; FormClass: TNewCompDlg),
-    (Name: 'complist'; FormClass: TCompListDlg), (Name: 'sourcebp'; FormClass: TSourceBPDlg),
+    (Name: 'sourcebp'; FormClass: TSourceBPDlg),
     (Name: 'newitems'; FormClass: TNewItemsDlg), (Name: 'newthread'; FormClass: TNewThreadDlg),
     (Name: 'print'; FormClass: TPrintDlg), (Name: 'codetemplates'; FormClass: TCodeTemplatesDlg), (Name: 'addcodetemplate'; FormClass: TAddCodeTemplateDlg),
     (Name: 'exceptrange'; FormClass: TExceptRangeDlg), (Name: 'customize'; FormClass: TCustomizeDlg),
@@ -1035,6 +1040,16 @@ end;
 function ListDialog(AOwner: TComponent; const ACaption: string; Items: TStrings; var Index: Integer): Boolean;
 begin
   Result := TListDlg.Execute(AOwner, ACaption, Items, Index);
+end;
+
+function ComponentListDialog(AOwner: TComponent; const ACaption: string; Classes: TStrings;
+  const OKCaption: string): TComponentClass;
+var
+  Index: Integer;
+begin
+  Index := 0;
+  if TListDlg.Execute(AOwner, ACaption, Classes, Index, True, OKCaption, 'Close') then Result := TComponentClass(Classes.Objects[Index])
+  else Result := nil;
 end;
 
 function ProjectOptionsDialog(AOwner: TComponent; Project: TSdProject; Page: Integer;

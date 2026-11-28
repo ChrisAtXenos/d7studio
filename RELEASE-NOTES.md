@@ -11,6 +11,36 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.0.8.0] - 2026-11-28
+
+### Added
+
+- **IDE**: *View ▸ IDE Insight* (Ctrl+.) finds what you type among the menu commands, the open, project and recent
+  files, the pages of the Options dialogs, the palette's components and your desktops, and runs, opens, places or
+  loads the one you choose; what you chose before comes first. The status bar shows its key while it has no other
+  message.
+- **Code editor**: quick fixes for Error Insight's errors - *Edit ▸ Quick Fix* (Alt+Enter), a light bulb in the gutter
+  of the error's line and the right-click menus of the code editor and the Error List offer what can be done, made at once: a misspelled name corrected,
+  the unit that declares a name added to the uses clause, a variable or field declared, a missing body written, a
+  heading made as its declaration, a missing `;`, `then`, `do`, `of`, `)` or `end` inserted, `=` and `:=` exchanged,
+  a `;` before `else` removed.
+- **IDE**: *Undo* and *Redo* buttons on the bar at the top of the code editor and the form designer, after the zoom
+  buttons.
+- **Code editor**: sticky scroll - the first lines of the section, class, routine and blocks around the code in view
+  stay at the top of the editor while you scroll through them, in the editor's colours; a click on one goes to it. In
+  other languages their folds' first lines stay. *Editor Options ▸ Display ▸ Sticky scroll* (on) with *Max lines* (5),
+  and *View ▸ Sticky Scroll*.
+
+### Changed
+
+- **IDE**: *View ▸ Component List* opens the same list dialog as the IDE's other lists: its filter box finds a name
+  anywhere in it (or by a mask with `*` and `?`), and each component shows its palette icon at full size; its buttons are *Add to form* and *Close*.
+
+### Fixed
+
+- **IDE**: *Project ▸ Options ▸ Packages ▸ Components* lists the package's components with their palette icons, and has
+  one button, *Close*, as the list is only shown.
+
 ## [1.0.7.0] - 2026-11-28
 
 ### Added
@@ -515,7 +545,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.7.0...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.8.0...HEAD
+[1.0.8.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.7.0...v1.0.8.0
 [1.0.7.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.4...v1.0.7.0
 [1.0.6.4]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.3...v1.0.6.4
 [1.0.6.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.2...v1.0.6.3

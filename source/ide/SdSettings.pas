@@ -99,8 +99,10 @@ procedure ShareExpertSettings;
 { the main window's place when it is not maximized ([Layout] Left, Top, Width, Height): where
   it opens, and the monitor of the start-up screen }
 function MainWindowRect: TRect;
-procedure AddRecent(const Section, FileName: string);
-procedure GetRecent(const Section: string; List: TStrings);
+{ a list of recent entries (File | Reopen's files and projects, IDE Insight's picks): [Section] File0.. newest
+  first, at most MaxCount; AddRecent puts FileName first, once (case does not count) }
+procedure AddRecent(const Section, FileName: string; MaxCount: Integer = 10);
+procedure GetRecent(const Section: string; List: TStrings; MaxCount: Integer = 10);
 { Delphi's history lists of the option combo boxes: section "HistoryLists\<Name>" with Count and
   Item0.. (newest first) - in the project's .dof or in D7 Studio's settings }
 procedure LoadHistory(Ini: TCustomIniFile; const Name: string; Items: TStrings);
@@ -634,21 +636,21 @@ begin
   end;
 end;
 
-procedure GetRecent(const Section: string; List: TStrings);
+procedure GetRecent(const Section: string; List: TStrings; MaxCount: Integer = 10);
 var
   I: Integer;
   S: string;
 begin
   List.Clear;
   if Settings = nil then Exit;
-  for I := 0 to 9 do
+  for I := 0 to MaxCount - 1 do
   begin
     S := Settings.ReadString(Section, 'File' + IntToStr(I), '');
     if S <> '' then List.Add(S);
   end;
 end;
 
-procedure AddRecent(const Section, FileName: string);
+procedure AddRecent(const Section, FileName: string; MaxCount: Integer = 10);
 var
   L: TStringList;
   I: Integer;
@@ -656,8 +658,8 @@ begin
   if Settings = nil then Exit;
   L := TStringList.Create;
   try
-    GetRecent(Section, L);
-    PushHistory(L, FileName, 10);
+    GetRecent(Section, L, MaxCount);
+    PushHistory(L, FileName, MaxCount);
     Settings.EraseSection(Section);
     for I := 0 to L.Count - 1 do
       Settings.WriteString(Section, 'File' + IntToStr(I), L[I]);

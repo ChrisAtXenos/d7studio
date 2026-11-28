@@ -9,15 +9,15 @@
 
 unit SdListDlg;
 
-{ D7 Studio - a list to choose from: View Unit, View Form, Remove From Project, the components
-  of a package. The filter box above the list keeps the rows that hold its text (or match its
-  mask with * and ?), those that start with it first; the arrow keys move in the list while it
-  has the focus. OK (or a double click on a row) takes the row chosen. }
+{ D7 Studio - a list to choose from: View Unit, View Form, Remove From Project, component classes
+  with their palette icons (View | Component List, the components of a package). The filter box above the list keeps the rows that hold
+  its text (or match its mask with * and ?), those that start with it first; the arrow keys move in
+  the list while it has the focus. OK (or a double click on a row) takes the row chosen. }
 
 interface
 
 uses
-  Classes, Controls, Forms, StdCtrls, ExtCtrls, ActnList;
+  Windows, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ActnList;
 
 type
   TListDlg = class(TForm)
@@ -37,11 +37,18 @@ type
     procedure aOKUpdate(Sender: TObject);
   private
     FAll: TStringList;          // every row; objects: the row's index in the caller's list
+    FClasses: TList;            // the rows' component classes by that index; nil: no icons
+    FChoose: Boolean;           // a row is chosen (OK); False: the list is only shown
     procedure Refill(Chosen: Integer);
+    procedure DrawClassRow(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
   public
     destructor Destroy; override;
+    { Icons: Items' objects are component classes, each row shows its class's palette icon; OKCaption and
+      CancelCaption: the buttons' captions - OKCaption '': the list is only shown, with the one button
+      CancelCaption, and False }
     class function Execute(AOwner: TComponent; const ACaption: string; Items: TStrings;
-      var Index: Integer): Boolean;
+      var Index: Integer; Icons: Boolean = False; const OKCaption: string = 'OK';
+      const CancelCaption: string = 'Cancel'): Boolean;
   end;
 
 var
@@ -65,7 +72,23 @@ end;
 destructor TListDlg.Destroy;
 begin
   FAll.Free;
+  FClasses.Free;
   inherited;
+end;
+
+{ a row of component classes: the class's palette icon at its own size, then the row's text; the
+  brush and font are the ones the list box chose for the row's state }
+procedure TListDlg.DrawClassRow(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
+var
+  C: TCanvas;
+  S: string;
+begin
+  C := lbItems.Canvas;
+  C.FillRect(Rect);
+  DrawComponentIcon(C, Rect.Left + 4, Rect.Top, Rect.Bottom, TClass(FClasses[Integer(lbItems.Items.Objects[Index])]));
+  S := lbItems.Items[Index];
+  C.TextOut(Rect.Left + 34, UIListTextTop(C.Handle, Rect), S);
+  UIListRowWidth(lbItems, Rect.Left + 34 + C.TextWidth(S));
 end;
 
 { the rows the filter keeps, those that start with its text before those that hold it further
@@ -93,7 +116,7 @@ end;
 
 procedure TListDlg.lbItemsDblClick(Sender: TObject);
 begin
-  aOK.Execute;
+  if FChoose then aOK.Execute;
 end;
 
 procedure TListDlg.aOKExecute(Sender: TObject);
@@ -107,7 +130,8 @@ begin
 end;
 
 class function TListDlg.Execute(AOwner: TComponent; const ACaption: string; Items: TStrings;
-  var Index: Integer): Boolean;
+  var Index: Integer; Icons: Boolean = False; const OKCaption: string = 'OK';
+  const CancelCaption: string = 'Cancel'): Boolean;
 var
   D: TListDlg;
   I: Integer;
@@ -115,7 +139,23 @@ begin
   D := TListDlg.Create(AOwner);
   try
     D.Caption := ACaption;
+    D.FChoose := OKCaption <> '';
+    D.aOK.Caption := OKCaption;
+    D.btnCancel.Caption := CancelCaption;
+    if not D.FChoose then
+    begin
+      { the button that closes takes OK's keys too: Enter and Esc }
+      D.btnOK.Visible := False;
+      D.btnCancel.Default := True;
+    end;
     for I := 0 to Items.Count - 1 do D.FAll.AddObject(Items[I], TObject(I));
+    if Icons then
+    begin
+      D.FClasses := TList.Create;
+      for I := 0 to Items.Count - 1 do D.FClasses.Add(Items.Objects[I]);
+      D.lbItems.ItemHeight := ComponentRowHeight;
+      D.lbItems.OnDrawItem := D.DrawClassRow;
+    end;
     if (Index < 0) or (Index >= Items.Count) then I := 0 else I := Index;
     D.Refill(I);
     Result := (D.ShowModal = mrOk) and (D.lbItems.ItemIndex >= 0);

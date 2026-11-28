@@ -67,6 +67,7 @@ type
     function DesignerBar: TWinControl; virtual;
     function CodeBar: TWinControl; virtual;        // a bar of the code view's commands (none: nil)
     function MinimapBar: TWinControl; virtual;     // ... of its minimap's, at the bar's right end (none: nil)
+    function UndoBar: TWinControl; virtual;        // Undo / Redo of the code and design views (none: nil)
     { a page's History tab is made: its menus (the main form's) }
     procedure HistoryViewMade(View: TSdHistoryView); virtual;
     { what Page's bar holds changed (Editor Options | Navigation bar, another kind of file): the
@@ -100,6 +101,9 @@ type
     procedure OpenLink(Page: TEditorPage; const FileName: string; const Anchor: WideString); virtual;
     { a page's Preview tab is made: its menu (the main form's) }
     procedure PreviewViewMade(View: TSdRichView); virtual;
+    { the quick fixes of the error at Page's caret, as a menu at ScreenPt (the light bulb clicked); the default
+      does nothing }
+    procedure QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint); virtual;
   end;
 
   TPageBridge = class(TSdSourceBridge)
@@ -241,6 +245,7 @@ type
     FNamesVersion: Integer;            // ... the text they were coloured for (-1: none coloured)
     FNamesFrom, FNamesTo: Integer;     // ... the part of that text coloured
     FErrors: TCIErrors;                // Error Insight: the errors of the last check (ErrorTimerTick)
+    FQuickFixLine: Integer;            // the line of the quick fixes' light bulb (-1: none)
     FErrorCount: Integer;
     FErrorsVersion: Integer;           // ... the text they were found in (-1: none)
     FErrorsGen: Integer;               // ... the texts of every page then (ErrorInsightGen)
@@ -529,6 +534,14 @@ type
       a number no other list of any page has had (0: none yet) }
     property Errors: TCIErrors read FErrors;
     property ErrorCount: Integer read FErrorCount;
+    { Error Insight's error at the caret - the one the caret is in or at the end of, else the first of the
+      caret's line -, only while the errors are the text's (no change since they were found) }
+    function ErrorAtCaret(out E: TCIError): Boolean;
+    { the errors (Errors) are of the text as it is: their places are its places }
+    function ErrorsCurrent: Boolean;
+    { the quick fixes' light bulb (MK_QUICKFIX) on the caret's line while it has an error that may have
+      fixes (SdQuickFix.HasQuickFixes) }
+    procedure UpdateQuickFixMark;
     property ErrorsStamp: Integer read FErrorsStamp;
     property Untitled: Boolean read FUntitled;
     property Editor: TSciEdit read FEditor;
@@ -588,7 +601,7 @@ implementation
 
 uses
   Proxies, Graphics, ShellAPI, SdUI, SdProject, SdSettings, SdPasParser, SdEditorThemes, SdEditorOptions,
-  SdCodeTemplates, SdFormatter, SdFormatterOptions, SdPageFileSystem, SdRichDoc, SdMarkdown;
+  SdCodeTemplates, SdFormatter, SdFormatterOptions, SdPageFileSystem, SdRichDoc, SdMarkdown, SdQuickFix;
 
 const
   MaxIdentText = 1024 * 1024;      // a larger text: the word's places by text, not by code insight
@@ -831,6 +844,11 @@ begin
   Result := nil;
 end;
 
+function TIDEServices.UndoBar: TWinControl;
+begin
+  Result := nil;
+end;
+
 procedure TIDEServices.HistoryViewMade(View: TSdHistoryView);
 begin
 end;
@@ -896,6 +914,10 @@ begin
 end;
 
 procedure TIDEServices.PreviewViewMade(View: TSdRichView);
+begin
+end;
+
+procedure TIDEServices.QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint);
 begin
 end;
 
@@ -1185,6 +1207,7 @@ begin
   FIdentAt := -1;
   FNamesVersion := -1;
   FErrorsVersion := -1;
+  FQuickFixLine := -1;
   for K := Low(TPageViewKind) to High(TPageViewKind) do FViews[K] := PageViewClasses[K].Create(Self);
   FViewTabs := TSdTabStrip.Create(Self);
   FViewTabs.Parent := Self;
@@ -2469,8 +2492,7 @@ begin
   if TopLine < 1 then TopLine := 1;
   if Line < 1 then Line := 1;
   if Col < 1 then Col := 1;
-  FEditor.Sci(SCI_ENSUREVISIBLE, TopLine - 1);
-  FEditor.Sci(SCI_SETFIRSTVISIBLELINE, FEditor.Sci(SCI_VISIBLEFROMDOCLINE, TopLine - 1));
+  FEditor.ShowLineAtTop(TopLine - 1);
   FEditor.GotoLineByte(Line - 1, Col - 1, False);
   FEditor.Sci(SCI_SCROLLCARET);
 end;
@@ -3111,8 +3133,7 @@ begin
   FHintCaret := FEditor.CaretPos;
   if IDE.CodeInsight.GetParamHints(FFileName, GetSource, FEditor.CaretPos, Hints, Active) and (Length(Hints) > 0) then
   begin
-    P := FEditor.PointFromPos(FEditor.CaretPos);
-    P := FEditor.ClientToScreen(Point(P.X, P.Y + FEditor.TextHeight + 2));
+    P := FEditor.ScreenPointBelow(FEditor.CaretPos);
     ParamHint.ShowHints(P, Hints, Active, FEditor.TextHeight + 4);
   end
   else
@@ -3207,6 +3228,7 @@ begin
     CompletionTextChanged;
     if IDE <> nil then IDE.CIChanged(Self);
     IdentCaretMoved;
+    UpdateQuickFixMark;
     { the parameter hint: a changed text at once (it stays under the caret while typing), a
       caret that only moved after a pause (a key held down moves it many times) }
     if (ParamHint <> nil) and ParamHint.Showing then
@@ -3351,6 +3373,7 @@ begin
     FErrorsVersion := -1;
   end;
   TakeErrors(Source);
+  UpdateQuickFixMark;
   Inc(ErrorsStampGen);
   FErrorsStamp := ErrorsStampGen;
   if IDE <> nil then IDE.ErrorsChanged(Self);
@@ -3720,10 +3743,54 @@ begin
   if IDE <> nil then IDE.ShowStatus('');
 end;
 
+{ a click in the gutter toggles a breakpoint; on the quick fixes' light bulb it opens their menu, under the line }
 procedure TEditorPage.EditorMarginClick(Sender: TObject; Margin, Line: Integer; Shift: TShiftState);
 begin
-  if (Margin in [MARGIN_NUMBERS, MARGIN_SYMBOLS]) and (IDE <> nil) then
+  if IDE = nil then Exit;
+  if (Margin = MARGIN_SYMBOLS) and (FEditor.MarkerGet(Line) and (1 shl MK_QUICKFIX) <> 0) then
+    IDE.QuickFixMenu(Self, FEditor.ScreenPointBelow(FEditor.PosFromLine(Line)))
+  else if Margin in [MARGIN_NUMBERS, MARGIN_SYMBOLS] then
     IDE.ToggleBreakpoint(Self, Line + 1);
+end;
+
+function TEditorPage.ErrorAtCaret(out E: TCIError): Boolean;
+var
+  I, Caret, Line, Found: Integer;
+begin
+  Result := False;
+  if (FErrorCount = 0) or not ErrorsCurrent then Exit;
+  Caret := FEditor.CaretPos;
+  Line := FEditor.CaretLine + 1;
+  Found := -1;
+  for I := 0 to FErrorCount - 1 do
+    if (Caret >= FErrors[I].Start) and (Caret <= FErrors[I].Start + FErrors[I].Len) then
+    begin
+      Found := I;
+      Break;
+    end
+    else if (Found < 0) and (FErrors[I].Line = Line) then
+      Found := I;
+  Result := Found >= 0;
+  if Result then E := FErrors[Found];
+end;
+
+function TEditorPage.ErrorsCurrent: Boolean;
+begin
+  Result := FErrorsVersion = FTextVersion;
+end;
+
+procedure TEditorPage.UpdateQuickFixMark;
+var
+  E: TCIError;
+  Line: Integer;
+begin
+  Line := -1;
+  if ErrorAtCaret(E) and HasQuickFixes(E) then Line := FEditor.CaretLine;
+  if Line = FQuickFixLine then Exit;
+  { the markers move with the text: every bulb goes, wherever an edit took it }
+  FEditor.MarkerDeleteAll(MK_QUICKFIX);
+  if Line >= 0 then FEditor.MarkerAdd(Line, MK_QUICKFIX);
+  FQuickFixLine := Line;
 end;
 
 procedure TEditorPage.EditorDwellStart(Sender: TObject; Position, X, Y: Integer);
@@ -3923,7 +3990,7 @@ var
   Nav: TWinControl;
 begin
   if FPage.NavigationWanted then Nav := IDE.NavigationBar else Nav := nil;
-  FPage.FPageBar.Arrange([IDE.ZoomBar, IDE.CodeBar, Nav, IDE.MinimapBar], Nav);
+  FPage.FPageBar.Arrange([IDE.ZoomBar, IDE.UndoBar, IDE.CodeBar, Nav, IDE.MinimapBar], Nav);
 end;
 
 { the form designer of a unit with a form; the form shown as text on another page is shown there }
@@ -3973,7 +4040,7 @@ end;
 
 procedure TDesignPageView.ArrangeBar;
 begin
-  FPage.FPageBar.Arrange([IDE.ZoomBar, IDE.DesignerBar], nil);
+  FPage.FPageBar.Arrange([IDE.ZoomBar, IDE.UndoBar, IDE.DesignerBar], nil);
 end;
 
 { the Diagram tab: the unit's classes, made again from its text whenever it is shown }

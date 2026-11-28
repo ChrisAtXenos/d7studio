@@ -224,6 +224,9 @@ type
     property OnMenuPopup: TNotifyEvent read FOnMenuPopup write FOnMenuPopup;
   end;
 
+{ the icon of a file by its kind }
+function FileIcon(const FileName: string): TSdIcon;
+
 implementation
 
 uses
@@ -286,7 +289,6 @@ begin
   Result := CompareItems(TFxItem(List.Objects[Index1]), TFxItem(List.Objects[Index2]));
 end;
 
-{ the icon of a file by its kind }
 function FileIcon(const FileName: string): TSdIcon;
 var
   E: string;
