@@ -17,21 +17,18 @@ object RefactoringsView: TRefactoringsView
   TextHeight = 15
   object Splitter: TSplitter
     Left = 320
-    Top = 40
-    Height = 140
+    Top = 24
+    Height = 156
   end
   object Bar: TToolBar
     Left = 0
     Top = 0
     Width = 640
-    Height = 40
-    ButtonHeight = 38
-    ButtonWidth = 50
+    Height = 24
     Caption = 'Refactorings'
     EdgeBorders = []
     Flat = True
     ParentShowHint = False
-    ShowCaptions = True
     ShowHint = True
     TabOrder = 0
     Wrapable = False
@@ -42,16 +39,16 @@ object RefactoringsView: TRefactoringsView
       Action = aApply
     end
     object tbDiscard: TToolButton
-      Left = 50
+      Left = 23
       Top = 0
       Action = aDiscard
     end
   end
   object Tree: TTreeView
     Left = 0
-    Top = 40
+    Top = 24
     Width = 320
-    Height = 140
+    Height = 156
     Align = alLeft
     HideSelection = False
     Indent = 19
@@ -64,9 +61,9 @@ object RefactoringsView: TRefactoringsView
   end
   object DiffHost: TPanel
     Left = 323
-    Top = 40
+    Top = 24
     Width = 317
-    Height = 140
+    Height = 156
     Align = alClient
     BevelOuter = bvNone
     ParentColor = True

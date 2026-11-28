@@ -69,6 +69,7 @@ type
     tbRefresh: TToolButton;
     tbLocate: TToolButton;
     tbPin: TToolButton;
+    tbSep1: TToolButton;
     tbShow: TToolButton;
     FilterEdit: TEdit;
     Tree: TTreeView;
@@ -735,13 +736,14 @@ end;
 procedure TFileExplorerView.SetNodeIcon(N: TTreeNode);
 var
   It: TFxItem;
+  Icon: TSdIcon;
 begin
   It := ItemOf(N);
-  if It.Root = rkProject then N.ImageIndex := IconIndex(iiOpenProject)
-  else if It.Root = rkPinned then N.ImageIndex := IconIndex(iiPinnedFolder)
-  else if It.Folder then N.ImageIndex := IconIndex(iiFolder)
-  else N.ImageIndex := IconIndex(FileIcon(It.Name));
-  N.SelectedIndex := N.ImageIndex;
+  if It.Root = rkProject then Icon := iiOpenProject
+  else if It.Root = rkPinned then Icon := iiPinnedFolder
+  else if It.Folder then Icon := iiFolder
+  else Icon := FileIcon(It.Name);
+  SetTreeIcon(N, Icon);
 end;
 
 procedure TFileExplorerView.Resync;

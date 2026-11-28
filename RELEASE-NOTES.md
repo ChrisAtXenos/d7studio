@@ -11,6 +11,21 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.0.6.2] - 2026-11-28
+
+### Changed
+
+- **IDE**: the tool bars of the views - Project Manager, File Explorer, package editor, Resources, Refactorings,
+  Macro Library, Metrics - have small buttons with their icons only; a button's command is in its hint. The
+  Project Manager's *Activate* and the File Explorer's *Show* have a separator before them.
+- **IDE**: the places in the Browser's *References* and the changes in the Refactorings view carry the *Go to Line*
+  icon, where an empty space was.
+
+### Fixed
+
+- **IDE**: *View ▸ Browser* opens at once: on a large project it kept the IDE busy for about a minute while it
+  filled its Classes view.
+
 ## [1.0.6.1] - 2026-11-28
 
 ### Added
@@ -443,7 +458,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.1...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.2...HEAD
+[1.0.6.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.1...v1.0.6.2
 [1.0.6.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.0...v1.0.6.1
 [1.0.6.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.5.1...v1.0.6.0
 [1.0.5.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.5.0...v1.0.5.1

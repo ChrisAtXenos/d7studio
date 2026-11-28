@@ -138,14 +138,12 @@ begin
       if not (Obj is TCollection) then Continue;
       Col := TCollection(Obj);
       N := Tree.Items.AddChild(Parent, Props^[I]^.Name);
-      N.ImageIndex := IconIndex(iiCollection);
-      N.SelectedIndex := N.ImageIndex;
+      SetTreeIcon(N, iiCollection);
       N.Data := Col;
       for J := 0 to Col.Count - 1 do
       begin
         M := Tree.Items.AddChild(N, Format('%d - %s', [J, Col.Items[J].DisplayName]));
-        M.ImageIndex := IconIndex(iiItem);
-        M.SelectedIndex := M.ImageIndex;
+        SetTreeIcon(M, iiItem);
         M.Data := Col.Items[J];
       end;
     end;
@@ -160,14 +158,15 @@ var
   N: TTreeNode;
   Root: TComponent;
   MI: TMenuItem;
+  Icon: TSdIcon;
 begin
   Root := FDesigner.Root;
   N := Tree.Items.AddChild(Parent, C.Name);
-  if C = Root then N.ImageIndex := IconIndex(iiForm)
-  else if C is TControl then N.ImageIndex := IconIndex(iiControl)
-  else if C is TMenuItem then N.ImageIndex := IconIndex(iiItem)
-  else N.ImageIndex := IconIndex(iiNonVisual);
-  N.SelectedIndex := N.ImageIndex;
+  if C = Root then Icon := iiForm
+  else if C is TControl then Icon := iiControl
+  else if C is TMenuItem then Icon := iiItem
+  else Icon := iiNonVisual;
+  SetTreeIcon(N, Icon);
   N.Data := C;
   if C is TMenuItem then
   begin

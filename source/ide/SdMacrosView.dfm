@@ -19,15 +19,12 @@ object MacrosView: TMacrosView
     Left = 0
     Top = 0
     Width = 640
-    Height = 40
+    Height = 24
     Align = alNone
-    ButtonHeight = 38
-    ButtonWidth = 64
     Caption = 'Macro Library'
     EdgeBorders = []
     Flat = True
     ParentShowHint = False
-    ShowCaptions = True
     ShowHint = True
     TabOrder = 0
     Wrapable = False
@@ -38,63 +35,63 @@ object MacrosView: TMacrosView
       Action = aMacRecord
     end
     object tbPlay: TToolButton
-      Left = 64
+      Left = 23
       Top = 0
       Action = aMacPlay
     end
     object tbRepeat: TToolButton
-      Left = 128
+      Left = 46
       Top = 0
       Action = aMacRepeat
     end
     object tbSep1: TToolButton
-      Left = 192
+      Left = 69
       Top = 0
       Width = 8
       Style = tbsSeparator
     end
     object tbRename: TToolButton
-      Left = 200
+      Left = 77
       Top = 0
       Action = aMacRename
     end
     object tbDelete: TToolButton
-      Left = 264
+      Left = 100
       Top = 0
       Action = aMacDelete
     end
     object tbUp: TToolButton
-      Left = 328
+      Left = 123
       Top = 0
       Action = aMacUp
     end
     object tbDown: TToolButton
-      Left = 392
+      Left = 146
       Top = 0
       Action = aMacDown
     end
     object tbSep2: TToolButton
-      Left = 456
+      Left = 169
       Top = 0
       Width = 8
       Style = tbsSeparator
     end
     object tbImport: TToolButton
-      Left = 464
+      Left = 177
       Top = 0
       Action = aMacImport
     end
     object tbExport: TToolButton
-      Left = 528
+      Left = 200
       Top = 0
       Action = aMacExport
     end
   end
   object MacroList: TListView
     Left = 0
-    Top = 40
+    Top = 24
     Width = 640
-    Height = 120
+    Height = 136
     Align = alClient
     Columns = <
       item

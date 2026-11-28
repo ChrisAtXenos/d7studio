@@ -272,7 +272,6 @@ var
   I: Integer;
   K: TTypeKind;
   Doc: WideString;
-  Ic: Integer;
 begin
   TL := LoadTypeLibrary(FileName);
   Clear;
@@ -284,17 +283,14 @@ begin
   LibTree.Items.BeginUpdate;
   try
     Root := LibTree.Items.AddChildObject(nil, TypeLibName(TL), nil);
-    Root.ImageIndex := IconIndex(iiUnit);
-    Root.SelectedIndex := Root.ImageIndex;
+    SetTreeIcon(Root, iiUnit);
     for I := 0 to TL.GetTypeInfoCount - 1 do
     begin
       Doc := '';
       TL.GetDocumentation(I, @Doc, nil, nil, nil);
       if Failed(TL.GetTypeInfoType(I, K)) then K := TKIND_ALIAS;
       N := LibTree.Items.AddChildObject(Root, WideToIde(Doc), Pointer((I + 1) shl 16));
-      Ic := IconIndex(KindIcon(K));
-      N.ImageIndex := Ic;
-      N.SelectedIndex := Ic;
+      SetTreeIcon(N, KindIcon(K));
       if K in [TKIND_INTERFACE, TKIND_DISPATCH, TKIND_COCLASS, TKIND_ENUM, TKIND_RECORD, TKIND_UNION, TKIND_MODULE] then
         LibTree.Items.AddChildObject(N, '', Pointer(-1));
     end;
@@ -339,8 +335,7 @@ begin
         if F and IMPLTYPEFLAG_FDEFAULT <> 0 then Text := Text + ' [default]';
         if F and IMPLTYPEFLAG_FSOURCE <> 0 then Text := Text + ' [source]';
         C := LibTree.Items.AddChildObject(N, Text, Pointer(((Idx + 1) shl 16) or (I + 1)));
-        C.ImageIndex := IconIndex(iiInterface);
-        C.SelectedIndex := C.ImageIndex;
+        SetTreeIcon(C, iiInterface);
       end;
     for I := 0 to A.cFuncs - 1 do
     begin
@@ -359,8 +354,7 @@ begin
           Seen.Add(Name);
         end;
         C := LibTree.Items.AddChildObject(N, Name, Pointer(((Idx + 1) shl 16) or (I + 1)));
-        C.ImageIndex := IconIndex(Ic);
-        C.SelectedIndex := C.ImageIndex;
+        SetTreeIcon(C, Ic);
       finally
         TI.ReleaseFuncDesc(FD);
       end;
@@ -374,8 +368,7 @@ begin
         else if A.typekind = TKIND_DISPATCH then Ic := iiProperty
         else Ic := iiField;
         C := LibTree.Items.AddChildObject(N, Name, Pointer(((Idx + 1) shl 16) or (A.cFuncs + I + 1)));
-        C.ImageIndex := IconIndex(Ic);
-        C.SelectedIndex := C.ImageIndex;
+        SetTreeIcon(C, Ic);
       finally
         TI.ReleaseVarDesc(VD);
       end;

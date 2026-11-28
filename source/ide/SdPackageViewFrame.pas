@@ -120,6 +120,8 @@ begin
 end;
 
 procedure TSdPackageView.Fill(P: TSdProject);
+const
+  UnitIcons: array[Boolean] of TSdIcon = (iiPmSource, iiPmUnitForm);   // by HasForm
 var
   I: Integer;
   N: TTreeNode;
@@ -129,8 +131,7 @@ var
   function Folder(const Text: string): TTreeNode;
   begin
     Result := Tree.Items.AddChild(nil, Text);
-    Result.ImageIndex := IconIndex(iiPmFolder);
-    Result.SelectedIndex := Result.ImageIndex;
+    SetTreeIcon(Result, iiPmFolder);
   end;
 
 begin
@@ -149,16 +150,14 @@ begin
     for I := 0 to P.UnitCount - 1 do
     begin
       N := Tree.Items.AddChild(FContains, ExtractFileName(P.Units[I].FileName));
-      if P.Units[I].HasForm then N.ImageIndex := IconIndex(iiPmUnitForm) else N.ImageIndex := IconIndex(iiPmSource);
-      N.SelectedIndex := N.ImageIndex;
+      SetTreeIcon(N, UnitIcons[P.Units[I].HasForm]);
       N.Data := P.Units[I];
     end;
     FRequires := Folder('Requires');
     for I := 0 to P.Requires.Count - 1 do
     begin
       N := Tree.Items.AddChild(FRequires, P.Requires[I] + '.dcp');
-      N.ImageIndex := IconIndex(iiPmSource);
-      N.SelectedIndex := N.ImageIndex;
+      SetTreeIcon(N, iiPmSource);
       FReqPaths.Add(P.FindDcp(P.Requires[I]));
     end;
     FContains.Expand(False);

@@ -2,7 +2,7 @@ inherited SdResourceView: TSdResourceView
   Width = 260
   Height = 156
   inherited Header: THeaderControl
-    Top = 41
+    Top = 25
     Width = 258
     Sections = <
       item
@@ -19,24 +19,21 @@ inherited SdResourceView: TSdResourceView
       end>
   end
   inherited Tree: TTreeView
-    Top = 58
+    Top = 42
     Width = 258
-    Height = 97
+    Height = 113
     HideSelection = False
   end
   object Bar: TToolBar
     Left = 0
     Top = 0
     Width = 260
-    Height = 40
+    Height = 24
     Align = alNone
-    ButtonHeight = 38
-    ButtonWidth = 50
     Caption = 'Resources'
     EdgeBorders = []
     Flat = True
     ParentShowHint = False
-    ShowCaptions = True
     ShowHint = True
     TabOrder = 2
     Wrapable = False
@@ -46,21 +43,21 @@ inherited SdResourceView: TSdResourceView
       Top = 0
     end
     object tbResEdit: TToolButton
-      Left = 50
+      Left = 23
       Top = 0
     end
     object tbResDelete: TToolButton
-      Left = 100
+      Left = 46
       Top = 0
     end
     object tbResSep1: TToolButton
-      Left = 150
+      Left = 69
       Top = 0
       Width = 8
       Style = tbsSeparator
     end
     object tbResExport: TToolButton
-      Left = 158
+      Left = 77
       Top = 0
     end
   end

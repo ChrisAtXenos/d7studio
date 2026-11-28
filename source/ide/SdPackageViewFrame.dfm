@@ -2,7 +2,7 @@ inherited SdPackageView: TSdPackageView
   Width = 260
   Height = 156
   inherited Header: THeaderControl
-    Top = 41
+    Top = 25
     Width = 258
     Sections = <
       item
@@ -19,24 +19,21 @@ inherited SdPackageView: TSdPackageView
       end>
   end
   inherited Tree: TTreeView
-    Top = 58
+    Top = 42
     Width = 258
-    Height = 97
+    Height = 113
     HideSelection = False
   end
   object Bar: TToolBar
     Left = 0
     Top = 0
     Width = 260
-    Height = 40
+    Height = 24
     Align = alNone
-    ButtonHeight = 38
-    ButtonWidth = 50
     Caption = 'Package'
     EdgeBorders = []
     Flat = True
     ParentShowHint = False
-    ShowCaptions = True
     ShowHint = True
     TabOrder = 2
     Wrapable = False
@@ -46,31 +43,31 @@ inherited SdPackageView: TSdPackageView
       Top = 0
     end
     object tbPkgSep1: TToolButton
-      Left = 50
+      Left = 23
       Top = 0
       Width = 8
       Style = tbsSeparator
     end
     object tbPkgAdd: TToolButton
-      Left = 58
+      Left = 31
       Top = 0
     end
     object tbPkgRemove: TToolButton
-      Left = 108
+      Left = 54
       Top = 0
     end
     object tbPkgSep2: TToolButton
-      Left = 158
+      Left = 77
       Top = 0
       Width = 8
       Style = tbsSeparator
     end
     object tbPkgInstall: TToolButton
-      Left = 166
+      Left = 85
       Top = 0
     end
     object tbPkgOptions: TToolButton
-      Left = 216
+      Left = 108
       Top = 0
     end
   end

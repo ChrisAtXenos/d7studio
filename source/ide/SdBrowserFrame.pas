@@ -298,15 +298,14 @@ end;
 { --- the trees --- }
 
 { a node with its images set before it is in the tree: set afterwards, each one is a TVM_SETITEM
-  that has the tree view measure the item }
-function NewNode(Tree: TTreeView; Parent: TTreeNode; const Text: string; Icon: TSdIcon; Data: Pointer;
-  First: Boolean): TTreeNode;
+  that has the tree view measure the item. Relative and Mode as TTreeNodes.AddNode takes them: the
+  parent for naAddChild / naAddChildFirst, the node it goes before for naInsert }
+function NewNode(Tree: TTreeView; Relative: TTreeNode; const Text: string; Icon: TSdIcon; Data: Pointer;
+  Mode: TNodeAttachMode): TTreeNode;
 begin
   Result := TTreeNode.Create(Tree.Items);
-  Result.ImageIndex := IconIndex(Icon);
-  Result.SelectedIndex := Result.ImageIndex;
-  if First then Tree.Items.AddNode(Result, Parent, Text, Data, naAddChildFirst)
-  else Tree.Items.AddNode(Result, Parent, Text, Data, naAddChild);
+  SetTreeIcon(Result, Icon);
+  Tree.Items.AddNode(Result, Relative, Text, Data, Mode);
 end;
 
 function TSdBrowser.AddNode(Tree: TTreeView; Parent: TTreeNode; Sym: TCIBrowseSym; const Text: string): TTreeNode;
@@ -317,17 +316,23 @@ end;
 function TSdBrowser.AddPlain(Tree: TTreeView; Parent: TTreeNode; const Text: string; Icon: TSdIcon;
   Data: Pointer): TTreeNode;
 begin
-  Result := NewNode(Tree, Parent, Text, Icon, Data, False);
+  Result := NewNode(Tree, Parent, Text, Icon, Data, naAddChild);
 end;
 
 { the nodes of Syms under Parent in their order (their captions or names; Nodes: the nodes in
   that order). They are added from the last one, each as the first child: a tree view looks for
-  the last child at every TVI_LAST, which makes a long list quadratic. }
+  the last child at every TVI_LAST, which makes a long list quadratic.
+  A tree view keeps the first node an empty tree is given as its top row, and a top row far down
+  takes it a long time to scroll back from (ShowTop: a minute for some 560 rows). So at the top
+  level of an empty tree the first one goes in first, and the others after it from the last one -
+  each just after the first, which costs the tree view no search either. }
 procedure TSdBrowser.AddSyms(Tree: TTreeView; Parent: TTreeNode; Syms: TList; Captions: Boolean; Nodes: TList);
 var
-  I: Integer;
+  I, K: Integer;
   S: TCIBrowseSym;
-  N: TTreeNode;
+  Head, N, Relative: TTreeNode;
+  HeadFirst: Boolean;
+  Mode: TNodeAttachMode;
   T: string;
 begin
   if Nodes <> nil then
@@ -335,11 +340,24 @@ begin
     Nodes.Clear;
     Nodes.Count := Syms.Count;
   end;
-  for I := Syms.Count - 1 downto 0 do
+  HeadFirst := (Parent = nil) and (Syms.Count > 1) and (Tree.Items.GetFirstNode = nil);
+  Head := nil;
+  for K := 0 to Syms.Count - 1 do
   begin
+    Relative := Parent;
+    Mode := naAddChildFirst;
+    if not HeadFirst then I := Syms.Count - 1 - K
+    else
+    begin
+      if K = 0 then I := 0 else I := Syms.Count - K;
+      { the first one, and the last one after it, at the end; the others before the first's next }
+      if Head <> nil then Relative := Head.getNextSibling;
+      if Relative = nil then Mode := naAddChild else Mode := naInsert;
+    end;
     S := TCIBrowseSym(Syms[I]);
     if Captions then T := S.Caption else T := S.Name;
-    N := NewNode(Tree, Parent, T, KindIcon(S.Kind), S, True);
+    N := NewNode(Tree, Relative, T, KindIcon(S.Kind), S, Mode);
+    if Head = nil then Head := N;
     if Nodes <> nil then Nodes[I] := N;
   end;
 end;
@@ -450,8 +468,9 @@ begin
   end;
 end;
 
-{ a tree just filled: from its first node (expanding scrolled it), the chosen one in view -
-  while the tree does not draw (it would scroll there step by step, painting every step) }
+{ a tree just filled: from its first node (AddSyms gives an empty tree its first node first, so
+  this does not scroll), the chosen one in view - while the tree does not draw (it would scroll
+  there step by step, painting every step) }
 procedure TSdBrowser.ShowTop(Tree: TTreeView);
 begin
   if Tree.Items.GetFirstNode = nil then Exit;
@@ -565,7 +584,7 @@ begin
       F := Field(R, 0);
       P := AddPlain(DetailTree, nil, ExtractFileName(F), iiUnit, nil);
     end;
-    AddPlain(DetailTree, P, '(' + Field(R, 1) + ') ' + Field(R, 3), iiNone, Pointer(I + 1));
+    AddPlain(DetailTree, P, '(' + Field(R, 1) + ') ' + Field(R, 3), iiGotoLine, Pointer(I + 1));
   end;
   DetailTree.FullExpand;
 end;

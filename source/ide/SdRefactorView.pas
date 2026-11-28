@@ -151,6 +151,8 @@ begin
 end;
 
 procedure TRefactoringsView.ShowPlan(R: TRefactoring);
+const
+  FileIcons: array[Boolean] of TSdIcon = (iiUnit, iiViewForm);   // a form file's
 var
   Files: TStringList;
   I, J, N: Integer;
@@ -168,14 +170,8 @@ begin
     if R.Notes.Count > 0 then
     begin
       NN := Tree.Items.AddChild(nil, 'Before you apply');
-      NN.ImageIndex := Ord(iiWarning) - 1;
-      NN.SelectedIndex := NN.ImageIndex;
-      for I := 0 to R.Notes.Count - 1 do
-        with Tree.Items.AddChild(NN, R.Notes[I]) do
-        begin
-          ImageIndex := -1;
-          SelectedIndex := -1;
-        end;
+      SetTreeIcon(NN, iiWarning);
+      for I := 0 to R.Notes.Count - 1 do SetTreeIcon(Tree.Items.AddChild(NN, R.Notes[I]), iiNone);
       NN.Expand(True);
     end;
     Files := TStringList.Create;
@@ -189,18 +185,12 @@ begin
         S := ExtractFileName(Files[I]) + '  ' + ExtractFileDir(Files[I]);
         if N = 1 then S := S + '  (1 change)' else S := S + Format('  (%d changes)', [N]);
         FN := Tree.Items.AddChildObject(nil, S, nil);
-        if SameText(ExtractFileExt(Files[I]), '.dfm') then FN.ImageIndex := Ord(iiViewForm) - 1
-        else FN.ImageIndex := Ord(iiUnit) - 1;
-        FN.SelectedIndex := FN.ImageIndex;
+        SetTreeIcon(FN, FileIcons[SameText(ExtractFileExt(Files[I]), '.dfm')]);
         for J := 0 to R.Lines.Count - 1 do
         begin
           L := TRefLine(R.Lines[J]);
           if not SameText(L.FileName, Files[I]) then Continue;
-          with Tree.Items.AddChildObject(FN, Format('%d:  %s', [L.Line, FirstLine(L.After)]), L) do
-          begin
-            ImageIndex := -1;
-            SelectedIndex := -1;
-          end;
+          SetTreeIcon(Tree.Items.AddChildObject(FN, Format('%d:  %s', [L.Line, FirstLine(L.After)]), L), iiGotoLine);
         end;
         FN.Expand(False);
       end;

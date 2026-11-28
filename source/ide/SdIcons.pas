@@ -19,7 +19,7 @@ unit SdIcons;
 interface
 
 uses
-  Windows, SysUtils, Classes, Graphics, Controls, Buttons, CommCtrl;
+  Windows, SysUtils, Classes, Graphics, Controls, Buttons, CommCtrl, ComCtrls;
 
 type
   TSdIcon = (
@@ -135,6 +135,8 @@ var
   them as ImageIndex values, so new icons go at the end of TSdIcon. }
 procedure InitIcons(List: TImageList = nil);
 function IconIndex(Icon: TSdIcon): Integer;   // image index in IconList (-1 for iiNone)
+{ a tree node shows the icon, chosen or not (iiNone: no image) }
+procedure SetTreeIcon(N: TTreeNode; Icon: TSdIcon);
 { the icon as a 16 x 16 bitmap over the colour Back (the caller frees it) }
 function IconBitmap(Icon: TSdIcon; Back: TColor): TBitmap;
 { Button shows the icon, its soft edges over the button's face, and greyed as Visual Studio greys
@@ -578,6 +580,12 @@ end;
 function IconIndex(Icon: TSdIcon): Integer;
 begin
   Result := Ord(Icon) - 1;
+end;
+
+procedure SetTreeIcon(N: TTreeNode; Icon: TSdIcon);
+begin
+  N.ImageIndex := IconIndex(Icon);
+  N.SelectedIndex := N.ImageIndex;
 end;
 
 initialization

@@ -20,7 +20,7 @@ interface
 
 uses
   SysUtils, Classes, Graphics, ComCtrls, Menus, ActnList, SdColumnTreeFrame,
-  SdProject, SdResources;
+  SdProject, SdResources, SdIcons;
 
 type
   TSdResourceView = class(TSdColumnTree)
@@ -83,21 +83,22 @@ type
     property Resources: TSdResources read FRes;   // nil without a project
   end;
 
-function ResKindIcon(Kind: TSdResKind): Integer;
+{ a kind of resource's icon }
+function ResKindIcon(Kind: TSdResKind): TSdIcon;
 
 implementation
 
 {$R *.dfm}
 
 uses
-  SdIcons, SdUI;
+  SdUI;
 
-function ResKindIcon(Kind: TSdResKind): Integer;
+function ResKindIcon(Kind: TSdResKind): TSdIcon;
 const
   Icons: array[TSdResKind] of TSdIcon = (iiResBitmap, iiResIcon, iiResCursor, iiResStrings,
     iiResVersion, iiResManifest, iiResData);
 begin
-  Result := IconIndex(Icons[Kind]);
+  Result := Icons[Kind];
 end;
 
 constructor TSdResourceView.Create(AOwner: TComponent);
@@ -163,12 +164,10 @@ begin
           FolderText := It.TypeText;
           if It.Kind = rkData then Folder := Tree.Items.AddChild(nil, FolderText)
           else Folder := Tree.Items.AddChild(nil, ResKindText(It.Kind));
-          Folder.ImageIndex := IconIndex(iiFolder);
-          Folder.SelectedIndex := Folder.ImageIndex;
+          SetTreeIcon(Folder, iiFolder);
         end;
         N := Tree.Items.AddChild(Folder, It.NameText);
-        N.ImageIndex := ResKindIcon(It.Kind);
-        N.SelectedIndex := N.ImageIndex;
+        SetTreeIcon(N, ResKindIcon(It.Kind));
         N.Data := It;
         if It.Key = Key then Chosen := N;
       end;

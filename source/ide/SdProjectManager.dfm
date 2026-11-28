@@ -19,14 +19,11 @@ object ProjectManagerView: TProjectManagerView
     Left = 0
     Top = 0
     Width = 232
-    Height = 40
-    ButtonHeight = 38
-    ButtonWidth = 50
+    Height = 24
     Caption = 'Project Manager'
     EdgeBorders = []
     Flat = True
     ParentShowHint = False
-    ShowCaptions = True
     ShowHint = True
     TabOrder = 0
     Wrapable = False
@@ -37,13 +34,19 @@ object ProjectManagerView: TProjectManagerView
       Caption = 'New'
     end
     object tbPMRemove: TToolButton
-      Left = 50
+      Left = 23
       Top = 0
       Action = aRemoveProject
       Caption = 'Remove'
     end
+    object tbPMSep1: TToolButton
+      Left = 46
+      Top = 0
+      Width = 8
+      Style = tbsSeparator
+    end
     object tbPMActivate: TToolButton
-      Left = 100
+      Left = 54
       Top = 0
       Action = aActivateProject
       Caption = 'Activate'
@@ -51,9 +54,9 @@ object ProjectManagerView: TProjectManagerView
   end
   object Tree: TTreeView
     Left = 0
-    Top = 40
+    Top = 24
     Width = 232
-    Height = 160
+    Height = 176
     Align = alClient
     HideSelection = False
     Indent = 19

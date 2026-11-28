@@ -468,9 +468,9 @@ function UIBarColor: TColor;
 procedure UIModernMenus(Form: TCustomForm);
 procedure UIOwnerDrawMenus(Owner: TComponent);
 procedure UIModernToolBar(Bar: TToolBar);
-{ The tool bar of a view of the dock (TSdDockPanel.ToolBar gives it): captioned flat buttons in one
-  row, the hints shown, as high as its buttons and two pixels more - on a ground of its own (the
-  view's colour, painted in the bar's buffer: no parent has to paint under it) }
+{ The tool bar of a view of the dock (TSdDockPanel.ToolBar gives it): flat buttons with their icons
+  only in one row, the hints shown, as high as its buttons and two pixels more - on a ground of its
+  own (the view's colour, painted in the bar's buffer: no parent has to paint under it) }
 procedure UIViewToolBar(Bar: TToolBar);
 { a drop-down button's face drops its menu as its arrow does - the VCL's own drop-down, the button
   pressed while the menu is open }
@@ -5028,7 +5028,7 @@ begin
   Bar.AutoSize := False;
   Bar.EdgeBorders := [];
   Bar.Flat := True;
-  Bar.ShowCaptions := True;
+  Bar.ShowCaptions := False;            // icons only: a button's command is named by its hint
   Bar.Wrapable := False;
   Bar.Transparent := False;
   Bar.ParentShowHint := False;

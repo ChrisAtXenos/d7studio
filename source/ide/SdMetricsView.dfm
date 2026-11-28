@@ -19,15 +19,12 @@ object MetricsView: TMetricsView
     Left = 0
     Top = 0
     Width = 640
-    Height = 40
+    Height = 24
     Align = alNone
-    ButtonHeight = 38
-    ButtonWidth = 72
     Caption = 'Metrics'
     EdgeBorders = []
     Flat = True
     ParentShowHint = False
-    ShowCaptions = True
     ShowHint = True
     TabOrder = 0
     Wrapable = False
@@ -38,53 +35,53 @@ object MetricsView: TMetricsView
       Action = aMetRun
     end
     object tbRunUnit: TToolButton
-      Left = 72
+      Left = 23
       Top = 0
       Action = aMetRunUnit
     end
     object tbSep1: TToolButton
-      Left = 144
+      Left = 46
       Top = 0
       Width = 8
       Style = tbsSeparator
     end
     object tbExpand: TToolButton
-      Left = 152
+      Left = 54
       Top = 0
       Action = aMetExpand
     end
     object tbCollapse: TToolButton
-      Left = 224
+      Left = 77
       Top = 0
       Action = aMetCollapse
     end
     object tbOutside: TToolButton
-      Left = 296
+      Left = 100
       Top = 0
       Action = aMetOutside
     end
     object tbSep2: TToolButton
-      Left = 368
+      Left = 123
       Top = 0
       Width = 8
       Style = tbsSeparator
     end
     object tbExport: TToolButton
-      Left = 376
+      Left = 131
       Top = 0
       Action = aMetExport
     end
     object tbOptions: TToolButton
-      Left = 448
+      Left = 154
       Top = 0
       Action = aMetOptions
     end
   end
   object MetricList: TListView
     Left = 0
-    Top = 40
+    Top = 24
     Width = 640
-    Height = 120
+    Height = 136
     Align = alClient
     Columns = <
       item

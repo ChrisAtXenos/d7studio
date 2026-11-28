@@ -391,8 +391,7 @@ begin
   else Result := Tree.Items.AddChild(Parent, Text);
   Result.Data := It;
   It.TreeNode := Result;
-  Result.ImageIndex := IconIndex(Icon);
-  Result.SelectedIndex := Result.ImageIndex;
+  SetTreeIcon(Result, Icon);
 end;
 
 { a node that has children opens as it did in the last tree, else as Delphi opens a new one

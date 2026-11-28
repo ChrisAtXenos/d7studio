@@ -35,6 +35,7 @@ type
     Bar: TToolBar;
     tbPMNew: TToolButton;
     tbPMRemove: TToolButton;
+    tbPMSep1: TToolButton;
     tbPMActivate: TToolButton;
     Tree: TTreeView;
     Actions: TActionList;
@@ -284,6 +285,9 @@ begin
 end;
 
 procedure TProjectManagerView.ShowGroup(Active: TSdProject);
+const
+  { Delphi 7's images: every project's (an application, a library), a package's }
+  ProjectIcons: array[Boolean] of TSdIcon = (iiPmProject, iiPmPackage);   // by IsPackageFile
 var
   Sel, N, G: TTreeNode;
   I, SelDepth: Integer;
@@ -303,17 +307,13 @@ var
     function Child(AParent: TTreeNode; const AText: string; Image: TSdIcon; Depth: Integer): TTreeNode;
     begin
       Result := Tree.Items.AddChild(AParent, AText);
-      Result.ImageIndex := IconIndex(Image);
-      Result.SelectedIndex := Result.ImageIndex;
+      SetTreeIcon(Result, Image);
       if (Sel = PN) and (SelDepth = Depth) and (AText = SelText) then Sel := Result;
     end;
 
   begin
     PN := Tree.Items.AddChild(Parent, Text);
-    { Delphi 7's images: a package's, every other project's (an application, a library) }
-    if IsPackageFile(FileName) then PN.ImageIndex := IconIndex(iiPmPackage)
-    else PN.ImageIndex := IconIndex(iiPmProject);
-    PN.SelectedIndex := PN.ImageIndex;
+    SetTreeIcon(PN, ProjectIcons[IsPackageFile(FileName)]);
     FTreeProjects.Add(FileName);
     if (SelDepth >= 0) and SameText(SelProject, FileName) then Sel := PN;
     { a closed project (IOTAModule.CloseModule): its node alone, greyed (TreeCustomDrawItem) }
@@ -390,8 +390,7 @@ begin
     if FGroup.Count > 0 then
     begin
       G := Tree.Items.Add(nil, FGroup.Name);
-      G.ImageIndex := IconIndex(iiPmGroup);
-      G.SelectedIndex := G.ImageIndex;
+      SetTreeIcon(G, iiPmGroup);
       if SelGroup then Sel := G;
       for I := 0 to FGroup.Count - 1 do AddProject(G, FGroup.Projects[I], FGroup.Target(I), FGroup.Project(I));
       FTreeGroupCount := FGroup.Count;

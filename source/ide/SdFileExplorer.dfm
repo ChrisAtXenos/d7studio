@@ -19,15 +19,12 @@ object FileExplorerView: TFileExplorerView
     Left = 0
     Top = 0
     Width = 232
-    Height = 40
+    Height = 24
     Align = alNone
-    ButtonHeight = 38
-    ButtonWidth = 50
     Caption = 'File Explorer'
     EdgeBorders = []
     Flat = True
     ParentShowHint = False
-    ShowCaptions = True
     ShowHint = True
     TabOrder = 0
     Wrapable = False
@@ -39,19 +36,25 @@ object FileExplorerView: TFileExplorerView
       Caption = 'Refresh'
     end
     object tbLocate: TToolButton
-      Left = 50
+      Left = 23
       Top = 0
       Action = aFxLocate
       Caption = 'Locate'
     end
     object tbPin: TToolButton
-      Left = 100
+      Left = 46
       Top = 0
       Action = aFxPinFolder
       Caption = 'Pin'
     end
+    object tbSep1: TToolButton
+      Left = 69
+      Top = 0
+      Width = 8
+      Style = tbsSeparator
+    end
     object tbShow: TToolButton
-      Left = 150
+      Left = 77
       Top = 0
       Action = aFxShowMenu
       DropdownMenu = ShowPopup
@@ -60,7 +63,7 @@ object FileExplorerView: TFileExplorerView
   end
   object FilterEdit: TEdit
     Left = 0
-    Top = 40
+    Top = 24
     Width = 232
     Height = 23
     TabOrder = 1
@@ -69,9 +72,9 @@ object FileExplorerView: TFileExplorerView
   end
   object Tree: TTreeView
     Left = 0
-    Top = 65
+    Top = 49
     Width = 232
-    Height = 235
+    Height = 251
     HideSelection = False
     Indent = 19
     PopupMenu = FxPopup
