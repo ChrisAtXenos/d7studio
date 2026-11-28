@@ -11,6 +11,14 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.0.6.4] - 2026-11-28
+
+### Fixed
+
+- **IDE**: a design package that cannot be loaded, or whose registration fails, is recorded in `error.log`, so *Help ▸
+  Create Bug Report* shows why its components are missing. Before, such a package stayed listed and checked with no
+  trace of the error. Design packages that Delphi 7 lists as *(Untitled)* show their own description.
+
 ## [1.0.6.3] - 2026-11-28
 
 ### Changed
@@ -471,7 +479,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.3...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.4...HEAD
+[1.0.6.4]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.3...v1.0.6.4
 [1.0.6.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.2...v1.0.6.3
 [1.0.6.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.1...v1.0.6.2
 [1.0.6.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.0...v1.0.6.1

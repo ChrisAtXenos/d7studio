@@ -559,10 +559,11 @@ procedure OtaLog(const Where, Text: string; Show: Boolean);
 var
   E: Exception;
 begin
+  LogMessage('Open Tools API: ' + Where, Text, SettingsDir + 'error.log');
+  if not Show then Exit;
   E := Exception.Create(Text);
   try
-    OtaError(E, Where);
-    if Show then Application.ShowException(E);
+    Application.ShowException(E);
   finally
     E.Free;
   end;

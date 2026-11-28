@@ -105,6 +105,9 @@ type
     function ClassOfModule(C: TClass; M: HMODULE): Boolean;
     procedure ForgetMissingBitmaps;
     procedure Log(const S: string);
+    { a package that does not load or register: into error.log - E with its stack when the error is
+      an exception -, and to OnLog as "Context: Text" }
+    procedure LogError(const Context, Text: string; E: Exception);
     procedure CallRegister(Module: HMODULE; const PackageName: string);
   public
     constructor Create;
@@ -210,7 +213,7 @@ function ComponentDisplayName(const ClassName: string): string;
 implementation
 
 uses
-  ExtCtrls, SdIcons, SdSettings, SdDelphiDir, Utf8Mode;
+  ExtCtrls, SdIcons, SdSettings, SdDelphiDir, SdCrashLog, Utf8Mode;
 
 const
   { packages that only extend the Borland IDE itself and cannot work in another host }
@@ -509,6 +512,13 @@ end;
 procedure TDesignHost.Log(const S: string);
 begin
   if Assigned(FOnLog) then FOnLog(S);
+end;
+
+procedure TDesignHost.LogError(const Context, Text: string; E: Exception);
+begin
+  if E <> nil then LogException(E, 'design package ' + Context, SettingsDir + 'error.log')
+  else LogMessage('design package ' + Context, Text, SettingsDir + 'error.log');
+  Log(Context + ': ' + Text);
 end;
 
 procedure TDesignHost.Initialize;
@@ -988,13 +998,14 @@ begin
           TRegProc(P);
         except
           on E: Exception do
-            Log(Format('%s: %s.Register failed (%s)', [PackageName, U, E.Message]));
+            LogError(PackageName + ', ' + U + '.Register', 'failed (' + E.Message + ')', E);
         end;
       finally
         UnhookDialogs;
       end;
       if SuppressedDialogs > 0 then
-        Log(Format('%s: %s.Register needs Borland IDE services (ignored)', [PackageName, U]));
+        LogError(PackageName + ', ' + U + '.Register',
+          'showed a message box, which was suppressed: it may need Borland IDE services', nil);
     end;
   finally
     Ctx.Units.Free;
@@ -1037,7 +1048,7 @@ begin
   if not FileExists(FileName) then
   begin
     E.Error := 'File not found';
-    Log(Base + ': file not found');
+    LogError(Base, 'file not found: ' + FileName, nil);
     Exit;
   end;
   if Assigned(FOnLoading) then FOnLoading(FileName);
@@ -1074,16 +1085,15 @@ begin
           { the module stays mapped on purpose: units that did initialise may have left
             pointers into it behind }
           E.Error := Ex.Message;
+          LogError(Base, 'its initialization failed (' + Ex.Message + ')', Ex);
         end;
       end;
   finally
     UnhookDialogs;
   end;
-  if (E.Module = 0) or (E.Error <> '') then
-  begin
-    Log(Format('%s: cannot be loaded (%s)', [Base, E.Error]));
-    Exit;
-  end;
+  if E.Module = 0 then
+    LogError(Base, 'cannot be loaded (' + E.Error + '): ' + FileName, nil);
+  if (E.Module = 0) or (E.Error <> '') then Exit;
   FCurModule := E.Module;
   E.Group := NewEditorGroup;
   try
@@ -1388,8 +1398,6 @@ begin
 end;
 
 function TDesignHost.InstallPackage(const FileName: string; var Error: string): TPackageEntry;
-var
-  Desc: string;
 begin
   Error := '';
   Initialize;
@@ -1406,13 +1414,7 @@ begin
     Result := nil;
     Exit;
   end;
-  try
-    Desc := GetPackageDescription(PChar(FileName));
-  except
-    Desc := '';
-  end;
-  if Desc = '' then Desc := ChangeFileExt(ExtractFileName(FileName), '');
-  Result := AddEntry(FileName, Desc, True);
+  Result := AddEntry(FileName, PackageDescription(FileName, ''), True);
   if not LoadEntry(Result) then
   begin
     { not a design package of this Delphi, or it needs something that is missing: forget it }

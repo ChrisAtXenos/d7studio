@@ -113,6 +113,10 @@ procedure RememberFileEncoding(const FileName: string; const E: TSdEncoding);
   $(DELPHI) expanded, a leading '-' when it is disabled; False when Ini has no such list (D7 Studio
   then starts with Borland's standard packages) }
 function SettingsPackages(Ini: TCustomIniFile; Names: TStrings): Boolean;
+{ what a design package is called: Stored (the description a package list keeps) unless it is empty
+  or Delphi's "(Untitled)", else the package's own DESCRIPTION, else its file name without the
+  extension }
+function PackageDescription(const FileName, Stored: string): string;
 { the experts' DLLs, as Delphi 7 reads them - Wizards, then Experts (any value name, the file as
   its value; each DLL may have either entry point): the registry key RegKey in Delphi's layout
   (SettingsRegKey), and the sections [Wizards] and [Experts] of Ini (name=file; nil: none);
@@ -542,7 +546,7 @@ const
   Section = 'Design Packages';
 var
   I, N, P1, P2: Integer;
-  S, FileName: string;
+  S, FileName, Path: string;
 begin
   Names.Clear;
   Result := (Ini <> nil) and (Ini.ReadInteger(Section, 'Count', -1) >= 0);
@@ -558,10 +562,25 @@ begin
     FileName := Copy(S, P1 + 1, MaxInt);
     P2 := Pos('|', FileName);
     if P2 = 0 then P2 := Length(FileName) + 1;
-    FileName := ExpandDelphiMacros(Copy(FileName, 1, P2 - 1)) + '=' + Copy(FileName, P2 + 1, MaxInt);
+    Path := ExpandDelphiMacros(Copy(FileName, 1, P2 - 1));
+    FileName := Path + '=' + PackageDescription(Path, Copy(FileName, P2 + 1, MaxInt));
     if Copy(S, 1, P1 - 1) = '0' then FileName := '-' + FileName;
     Names.Add(FileName);
   end;
+end;
+
+function PackageDescription(const FileName, Stored: string): string;
+begin
+  Result := Trim(Stored);
+  if (Result <> '') and not SameText(Result, '(Untitled)') then Exit;
+  Result := '';
+  if FileExists(FileName) then
+    try
+      Result := Trim(GetPackageDescription(PChar(FileName)));
+    except
+      Result := '';
+    end;
+  if Result = '' then Result := ChangeFileExt(ExtractFileName(FileName), '');
 end;
 
 procedure ExpertFiles(Ini: TCustomIniFile; const RegKey: string; Files: TStrings);

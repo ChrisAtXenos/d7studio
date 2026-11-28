@@ -29,6 +29,10 @@ const
 
 procedure InstallCrashLog;
 procedure LogException(E: Exception; const Context, LogFile: string);
+{ an error that is no exception (a package that cannot be loaded) as an entry of the log: the line an
+  exception of the class Exception with the message Text would have, without a stack - a stack taken
+  now would be another exception's }
+procedure LogMessage(const Context, Text, LogFile: string);
 
 { the procedure and the source line of an address of a module (RVA), from its map read by Info:
   Name a map's name, "Unit.TClass.Method" ('' none), SrcFile as the map names the file and Line
@@ -299,7 +303,8 @@ begin
   end;
 end;
 
-procedure LogException(E: Exception; const Context, LogFile: string);
+{ an entry appended to the log: the time and Head, then Stack ('' none) and an empty line }
+procedure WriteEntry(const LogFile, Head, Stack: string);
 var
   F: TextFile;
 begin
@@ -307,14 +312,31 @@ begin
     AssignFile(F, LogFile);
     if FileExists(LogFile) then Append(F) else Rewrite(F);
     try
-      Writeln(F, FormatDateTime(CrashTimeFormat, Now), '  ', Context, '  ', E.ClassName, ': ', E.Message);
-      Write(F, ExceptionStack(E));
+      Writeln(F, FormatDateTime(CrashTimeFormat, Now), '  ', Head);
+      Write(F, Stack);
       Writeln(F);
     finally
       CloseFile(F);
     end;
   except
   end;
+end;
+
+procedure LogException(E: Exception; const Context, LogFile: string);
+var
+  Stack: string;
+begin
+  try
+    Stack := ExceptionStack(E);
+  except
+    Stack := '';
+  end;
+  WriteEntry(LogFile, Context + '  ' + E.ClassName + ': ' + E.Message, Stack);
+end;
+
+procedure LogMessage(const Context, Text, LogFile: string);
+begin
+  WriteEntry(LogFile, Context + '  Exception: ' + Text, '');
 end;
 
 initialization
