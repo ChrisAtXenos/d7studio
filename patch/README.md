@@ -66,6 +66,21 @@ The same holds for the compiled files. Every modernized package, compiled unit a
 replaces one of Borland's is a delta from the user's own copy. The patch carries none of Borland's
 compiled units, packages or DLLs.
 
+## Delphi 7's licensing is left alone
+
+The patch does not crack, bypass or otherwise get around Borland's serial numbers, authorization
+keys, registration or licensing, and it is no way to obtain Delphi 7.
+
+- It works only on top of a Delphi 7 (Update 1) that is already installed. A Delphi 7 whose files
+  are not exactly the ones it expects is refused and left unchanged.
+- It changes nothing that Delphi 7's registration or licensing uses: not the IDE (`delphi32.exe`
+  and its packages), the compiler, or any file or registry entry holding Delphi 7's serial number,
+  key or registration. What it replaces is listed in each variant's `manifest.txt`: the six runtime
+  packages, `borlndmm.dll`, and the RTL/VCL's compiled units and sources.
+- From the registry it only reads where Delphi 7 is installed (`RootDir`). It writes nothing there.
+- Applying it is the user's own act under their Delphi 7 license. The patch gives no rights to
+  Delphi 7 itself.
+
 ## The inputs
 
 1. **`source\`**: the modernized source files: Borland's Delphi 7 Update 1 RTL/VCL sources,
