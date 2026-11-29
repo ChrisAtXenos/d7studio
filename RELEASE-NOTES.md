@@ -11,6 +11,18 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.1.0.1] - 2026-11-29
+
+### Fixed
+
+- **IDE**: With Borland's CLX components installed, a component editor that looks up a VCL class by its name could
+  get CLX's class of the same name: UniDAC's connection editor failed with an access violation. D7 Studio keeps the
+  VCL's classes first, as Delphi 7 does for a VCL form, and the Components view no longer offers CLX's components
+  for the VCL forms it designs.
+- **IDE**: *Component | Install Packages* refuses a run-time only package such as `vclx70.bpl`, which only programs
+  use. A package that could not be loaded because another loaded package contains one of its units no longer makes
+  every later *Add...* fail until D7 Studio restarts.
+
 ## [1.1.0.0] - 2026-11-29
 
 ### Added
@@ -749,7 +761,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.0...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.1...HEAD
+[1.1.0.1]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.0...v1.1.0.1
 [1.1.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.3...v1.1.0.0
 [1.0.9.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.2...v1.0.9.3
 [1.0.9.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.1...v1.0.9.2

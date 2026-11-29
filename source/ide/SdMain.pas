@@ -17266,7 +17266,7 @@ begin
     begin
       Item := TPaletteItem(DesignHost.Pages[I].Items[J]);
       { the Frames tool is no component class }
-      if not Item.Hidden and not Item.IsFrames then
+      if Item.Offered and not Item.IsFrames then
         L.AddObject(ComponentDisplayName(Item.ComponentClass.ClassName), Item);
     end;
 end;
@@ -17641,7 +17641,8 @@ begin
     begin
       Pages.Add(DesignHost.Pages[I].Name);
       for J := 0 to DesignHost.Pages[I].Items.Count - 1 do
-        if not TPaletteItem(DesignHost.Pages[I].Items[J]).IsFrames then
+        if not TPaletteItem(DesignHost.Pages[I].Items[J]).IsFrames and
+          TPaletteItem(DesignHost.Pages[I].Items[J]).InFormGroup then
           L.Add(TPaletteItem(DesignHost.Pages[I].Items[J]).ComponentClass.ClassName);
     end;
     Classes.Assign(L);

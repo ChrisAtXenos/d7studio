@@ -42,6 +42,14 @@ type
     { its name in the palette's layout (Environment Options | Palette): the class name, 'Frames'
       for the Frames tool }
     function LayoutName: string;
+    { its class can go onto the forms D7 Studio designs, VCL forms: the class group of its class
+      (ClassGroupOf) is the VCL's or none's - not CLX's, whose components Delphi 7's palette shows
+      for CLX forms only. Asked each time: a package's GroupDescendentsWith may move a class into
+      another group after it registered }
+    function InFormGroup: Boolean;
+    { offered on the palette (the Components view, the Open Tools API's palette, the component
+      list): not taken off it, and InFormGroup }
+    function Offered: Boolean;
   end;
 
   TPalettePage = class
@@ -50,6 +58,7 @@ type
     Items: TList;                      // of TPaletteItem
     constructor Create(const AName: string);
     destructor Destroy; override;
+    function AnyOffered: Boolean;      // an item of the page is Offered
   end;
 
   TPackageEntry = class
@@ -105,6 +114,7 @@ type
     procedure AddFramesItem;
     function ClassOfModule(C: TClass; M: HMODULE): Boolean;
     procedure ForgetMissingBitmaps;
+    procedure ForgetBitmap(const AClassName: string);   // the class's bitmap, read again when asked
     procedure Log(const S: string);
     { a package that does not load or register: into error.log - E with its stack when the error is
       an exception -, and to OnLog as "Context: Text" }
@@ -226,13 +236,14 @@ function ComponentDisplayName(const ClassName: string): string;
   forms) - set, again after every package or DLL loaded: a module that brings Delphi 7's IDE core
   (coreide70.bpl, which the Translation Environment's dclite70 requires) runs that package's
   initialization, which points several of them at the IDE core, never set up here - components
-  registered later went past the palette, an expert's desktop form read nil in it }
+  registered later went past the palette, an expert's desktop form read nil in it; and the VCL's
+  class group active again, which a CLX package's initialization replaces with CLX's }
 procedure InstallIdeHooks;
 
 implementation
 
 uses
-  ExtCtrls, SdIcons, SdSettings, SdDelphiDir, SdCrashLog, Utf8Mode, SdOtaDesktop;
+  SysConst, ExtCtrls, SdIcons, SdSettings, SdDelphiDir, SdCrashLog, Utf8Mode, SdOtaDesktop;
 
 const
   { units whose Register procedure needs Borland IDE services }
@@ -254,6 +265,59 @@ type
     Group: Integer;                    // the editor group of the package that registered it
     Module: HMODULE;                   // ... that package
   end;
+
+{ the flags of a package file's information (pfDesignOnly, pfRunOnly ...), read from its resource
+  without loading it; False when it has none }
+function PackageFileFlags(const FileName: string; out Flags: Cardinal): Boolean;
+var
+  M: HMODULE;
+  Res: HRSRC;
+  Data: THandle;
+  P: PCardinal;
+begin
+  Result := False;
+  Flags := 0;
+  M := LoadLibraryEx(PChar(FileName), 0, LOAD_LIBRARY_AS_DATAFILE);
+  if M = 0 then Exit;
+  try
+    Res := FindResource(M, 'PACKAGEINFO', RT_RCDATA);
+    if (Res = 0) or (SizeofResource(M, Res) < SizeOf(Cardinal)) then Exit;
+    Data := LoadResource(M, Res);
+    if Data = 0 then Exit;
+    P := LockResource(Data);
+    if P = nil then Exit;
+    Flags := P^;
+    Result := True;
+  finally
+    FreeLibrary(M);
+  end;
+end;
+
+{ SysUtils' InitializePackage refused the package for a unit another loaded package contains
+  (EPackageError, SDuplicatePackageUnit): raised before any of its units ran. Told by the
+  resource string's fixed parts, in order, so a translated RTL is matched too }
+function IsDuplicateUnitError(E: Exception): Boolean;
+var
+  Fmt, Msg, Part: string;
+  P, At: Integer;
+begin
+  Result := False;
+  if not (E is EPackageError) then Exit;
+  Fmt := SDuplicatePackageUnit;
+  Msg := E.Message;
+  At := 1;
+  repeat
+    P := Pos('%s', Fmt);
+    if P > 0 then Part := Copy(Fmt, 1, P - 1) else Part := Fmt;
+    if Part <> '' then
+    begin
+      if Pos(Part, Copy(Msg, At, MaxInt)) = 0 then Exit;
+      At := At + Pos(Part, Copy(Msg, At, MaxInt)) - 1 + Length(Part);
+    end;
+    if P > 0 then Delete(Fmt, 1, P + 1);
+  until P = 0;
+  Result := True;
+end;
 
 function FileIdeImports(const FileName: string): TIdeImports;
 var
@@ -457,6 +521,37 @@ begin
   if IsFrames then Result := Caption else Result := ComponentClass.ClassName;
 end;
 
+{ a class of the class group of the VCL or of none (TPersistent's, the first group of Classes) }
+function ClassInFormGroup(C: TClass): Boolean;
+var
+  G: TPersistentClass;
+begin
+  Result := True;
+  if (C = nil) or not C.InheritsFrom(TPersistent) then Exit;
+  G := ClassGroupOf(TPersistentClass(C));
+  Result := (G = nil) or (G = TPersistent) or (G = Controls.TControl);
+end;
+
+function TPaletteItem.InFormGroup: Boolean;
+begin
+  Result := IsFrames or ClassInFormGroup(ComponentClass);
+end;
+
+function TPaletteItem.Offered: Boolean;
+begin
+  Result := not Hidden and InFormGroup;
+end;
+
+function TPalettePage.AnyOffered: Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  for I := 0 to Items.Count - 1 do
+    if TPaletteItem(Items[I]).Offered then Exit;
+  Result := False;
+end;
+
 constructor TPalettePage.Create(const AName: string);
 begin
   inherited Create;
@@ -546,6 +641,10 @@ begin
   RegisterDesignDragObjectProc := HookRegisterDesignDragObject;
   { designide's desktop forms }
   InstallDeskHooks;
+  { the VCL's class group: CLX's QControls activates its own as it initializes (with a CLX design
+    package), and GetClass / FindClass would then find CLX's class where both have one of the
+    name - a component editor's VCL code called a CLX TSpinEdit's methods }
+  ActivateClassGroup(Controls.TControl);
 end;
 
 procedure TDesignHost.Initialize;
@@ -703,7 +802,7 @@ end;
 
 procedure TDesignHost.AddComponents(const Page: string; const Classes: array of TComponentClass);
 var
-  I: Integer;
+  I, K: Integer;
   Item: TPaletteItem;
   P: TPalettePage;
 begin
@@ -716,7 +815,26 @@ begin
     except
       { a class of that name is registered already: keep the first one }
     end;
-    if FItems.IndexOf(Classes[I].ClassName) >= 0 then Continue;
+    K := FItems.IndexOf(Classes[I].ClassName);
+    if K >= 0 then
+    begin
+      { the item of a class of another group (CLX's TSpinEdit) becomes this VCL class's, on its
+        page; otherwise the first class of the name keeps it }
+      Item := TPaletteItem(FItems.Objects[K]);
+      if Item.InFormGroup or not ClassInFormGroup(Classes[I]) then Continue;
+      Item.ComponentClass := Classes[I];
+      Item.Module := FCurModule;
+      ForgetBitmap(Classes[I].ClassName);
+      if not SameText(Item.Page, P.Name) then
+      begin
+        Item.Hidden := False;
+        if FindPage(Item.Page) <> nil then FindPage(Item.Page).Items.Remove(Item);
+        P.Items.Add(Item);
+      end;
+      Item.Page := P.Name;
+      Item.RegPage := P.Name;
+      Continue;
+    end;
     Item := TPaletteItem.Create;
     Item.ComponentClass := Classes[I];
     Item.Page := P.Name;
@@ -1285,10 +1403,19 @@ begin
       except
         on Ex: Exception do
         begin
-          { the module stays mapped on purpose: units that did initialise may have left
-            pointers into it behind }
           E.Error := Ex.Message;
-          LogError(Base, 'its initialization failed (' + Ex.Message + ')', Ex);
+          if IsDuplicateUnitError(Ex) then
+          begin
+            { refused before any of its units ran (a second copy of a run-time package that is
+              loaded already, from another folder): nothing points into it, and kept it would
+              stand in for that package when later ones are loaded }
+            FreeLibrary(E.Module);
+            E.Module := 0;
+          end
+          else
+            { the module stays mapped on purpose: units that did initialise may have left
+              pointers into it behind }
+            LogError(Base, 'its initialization failed (' + Ex.Message + ')', Ex);
         end;
       end;
   finally
@@ -1461,7 +1588,7 @@ end;
   while a form that is open contains one of its components or another package is built on it. }
 function TDesignHost.UnloadEntry(E: TPackageEntry; var Error: string): Boolean;
 var
-  I, J, K: Integer;
+  I, J: Integer;
   Item: TPaletteItem;
   Other: TPackageEntry;
   M: HMODULE;
@@ -1529,12 +1656,7 @@ begin
   begin
     Item := TPaletteItem(FItems.Objects[I]);
     if Item.Module <> M then Continue;
-    K := FBitmaps.IndexOf(FItems[I]);
-    if K >= 0 then
-    begin
-      FBitmaps.Objects[K].Free;
-      FBitmaps.Delete(K);
-    end;
+    ForgetBitmap(FItems[I]);
     FItems.Delete(I);
     RemovePaletteItem(Item);
   end;
@@ -1604,6 +1726,7 @@ end;
 function TDesignHost.InstallPackage(const FileName: string; var Error: string): TPackageEntry;
 var
   I: Integer;
+  Flags: Cardinal;
 begin
   Error := '';
   Initialize;
@@ -1617,6 +1740,13 @@ begin
   if IsSkippedPackage(FileName) then
   begin
     Error := ExtractFileName(FileName) + ' extends the Borland IDE itself and cannot work in D7 Studio.';
+    Result := nil;
+    Exit;
+  end;
+  { a package programs use, not the IDE: refused before it is loaded }
+  if PackageFileFlags(FileName, Flags) and (Flags and pfRunOnly <> 0) and (Flags and pfDesignOnly = 0) then
+  begin
+    Error := 'It is a run-time only package ({$RUNONLY}): the IDE installs design-time packages.';
     Result := nil;
     Exit;
   end;
@@ -1786,13 +1916,15 @@ var
 begin
   Result := nil;
   Item := FindItem(AClassName);
-  if (Item <> nil) and not Item.IsFrames then      // the Frames tool is no class of that name
+  { the Frames tool is no class of that name; a class of another group (CLX's) is no component of
+    a VCL form }
+  if (Item <> nil) and not Item.IsFrames and Item.InFormGroup then
   begin
     Result := Item.ComponentClass;
     Exit;
   end;
   C := GetClass(AClassName);
-  if (C <> nil) and C.InheritsFrom(TComponent) then Result := TComponentClass(C);
+  if (C <> nil) and C.InheritsFrom(TComponent) and ClassInFormGroup(C) then Result := TComponentClass(C);
 end;
 
 { the palette bitmap of a component without one of its own: a component's icon }
@@ -1919,6 +2051,16 @@ var
 begin
   for I := FBitmaps.Count - 1 downto 0 do
     if FBitmaps.Objects[I] = nil then FBitmaps.Delete(I);
+end;
+
+procedure TDesignHost.ForgetBitmap(const AClassName: string);
+var
+  K: Integer;
+begin
+  K := FBitmaps.IndexOf(AClassName);
+  if K < 0 then Exit;
+  FBitmaps.Objects[K].Free;
+  FBitmaps.Delete(K);
 end;
 
 procedure TDesignHost.SyncDesignWindows;

@@ -117,7 +117,7 @@ begin
   FTools.Clear;
   if Page <> nil then
     for I := 0 to Page.Items.Count - 1 do
-      if not TPaletteItem(Page.Items[I]).Hidden then FTools.Add(Page.Items[I]);
+      if TPaletteItem(Page.Items[I]).Offered then FTools.Add(Page.Items[I]);
   if FSelectedIndex >= 0 then
   begin
     FSelectedIndex := -1;
@@ -197,10 +197,9 @@ end;
 
 procedure TSdIdePalette.Reload;
 var
-  I, J: Integer;
+  I: Integer;
   P: TPalettePage;
   Shown: string;
-  Any: Boolean;
 begin
   if FTabs.TabIndex >= 0 then Shown := FTabs.Tabs[FTabs.TabIndex] else Shown := '';
   FPages.Clear;
@@ -210,10 +209,7 @@ begin
     for I := 0 to DesignHost.PageCount - 1 do
     begin
       P := DesignHost.Pages[I];
-      Any := False;
-      for J := 0 to P.Items.Count - 1 do
-        if not TPaletteItem(P.Items[J]).Hidden then Any := True;
-      if not Any then Continue;
+      if not P.AnyOffered then Continue;
       FPages.Add(P);
       FTabs.Tabs.Add(P.Name);
     end;

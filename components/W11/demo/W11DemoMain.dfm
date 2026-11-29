@@ -2,7 +2,7 @@ object W11DemoForm: TW11DemoForm
   Left = 200
   Top = 120
   Width = 1116
-  Height = 759
+  Height = 719
   Caption = 'Windows 11 Components'
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -18,7 +18,7 @@ object W11DemoForm: TW11DemoForm
   object TitleBar: TW11TitleBar
     Left = 0
     Top = 0
-    Width = 1108
+    Width = 1100
     Height = 48
     Subtitle = 'Delphi 7'
   end
@@ -26,7 +26,9 @@ object W11DemoForm: TW11DemoForm
     Left = 0
     Top = 48
     Width = 280
-    Height = 677
+    Height = 632
+    ParentShowHint = False
+    ShowHint = True
     Caption = 'Gallery'
     ItemIndex = 0
     Items = <
@@ -181,125 +183,19 @@ object W11DemoForm: TW11DemoForm
   object ContentHost: TW11Card
     Left = 280
     Top = 48
-    Width = 828
-    Height = 677
+    Width = 820
+    Height = 632
     Align = alClient
     Surface = sfLayer
-    object PageHome: TW11Card
-      Left = 0
-      Top = 0
-      Width = 828
-      Height = 677
-      Align = alClient
-      ShowBorder = False
-      Surface = sfTransparent
-      object tbHomeTitle: TW11TextBlock
-        Left = 32
-        Top = 24
-        Width = 760
-        Height = 56
-        Caption = 'Windows 11 for Delphi 7'
-        TextStyle = txTitleLarge
-      end
-      object tbHomeText: TW11TextBlock
-        Left = 32
-        Top = 88
-        Width = 760
-        Height = 48
-        Caption =
-          'Controls drawn in the style of Windows 11: Mica, the theme of Wind' +
-          'ows, the accent colour, rounded corners, crisp at every scale. Pi' +
-          'ck a page at the left.'
-        Foreground = tcSecondary
-        WordWrap = True
-      end
-      object ibHome: TW11InfoBar
-        Left = 32
-        Top = 148
-        Width = 760
-        Height = 48
-        Message = 'Settings, at the bottom of the pane, switches the theme, the accent and the backdrop.'
-        Title = 'Tip'
-      end
-      object cardHome1: TW11Card
-        Left = 32
-        Top = 216
-        Width = 240
-        Height = 140
-        object tbHome1Title: TW11TextBlock
-          Left = 16
-          Top = 16
-          Width = 208
-          Height = 20
-          Caption = 'Native'
-          TextStyle = txBodyStrong
-        end
-        object tbHome1Text: TW11TextBlock
-          Left = 16
-          Top = 44
-          Width = 208
-          Height = 80
-          Caption = 'Real windowed VCL controls, no runtime to deploy.'
-          Foreground = tcSecondary
-          WordWrap = True
-        end
-      end
-      object cardHome2: TW11Card
-        Left = 292
-        Top = 216
-        Width = 240
-        Height = 140
-        object tbHome2Title: TW11TextBlock
-          Left = 16
-          Top = 16
-          Width = 208
-          Height = 20
-          Caption = 'Themed'
-          TextStyle = txBodyStrong
-        end
-        object tbHome2Text: TW11TextBlock
-          Left = 16
-          Top = 44
-          Width = 208
-          Height = 80
-          Caption = 'Light and dark follow Windows; the accent colour too.'
-          Foreground = tcSecondary
-          WordWrap = True
-        end
-      end
-      object cardHome3: TW11Card
-        Left = 552
-        Top = 216
-        Width = 240
-        Height = 140
-        object tbHome3Title: TW11TextBlock
-          Left = 16
-          Top = 16
-          Width = 208
-          Height = 20
-          Caption = 'Extensible'
-          TextStyle = txBodyStrong
-        end
-        object tbHome3Text: TW11TextBlock
-          Left = 16
-          Top = 44
-          Width = 208
-          Height = 80
-          Caption = 'Derive from TW11Control and paint with the same painter.'
-          Foreground = tcSecondary
-          WordWrap = True
-        end
-      end
-    end
     object PageInput: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbInputTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -367,8 +263,9 @@ object W11DemoForm: TW11DemoForm
           Width = 40
           Height = 32
           Hint = 'Add'
-          Icon = 59152
+          ParentShowHint = False
           ShowHint = True
+          Icon = 59152
           TabOrder = 4
           OnClick = ButtonClick
         end
@@ -436,8 +333,8 @@ object W11DemoForm: TW11DemoForm
           Top = 120
           Width = 110
           Height = 32
-          Caption = 'Disabled'
           Enabled = False
+          Caption = 'Disabled'
           TabOrder = 4
         end
       end
@@ -477,8 +374,8 @@ object W11DemoForm: TW11DemoForm
           Top = 116
           Width = 330
           Height = 32
-          Caption = 'Disabled'
           Enabled = False
+          Caption = 'Disabled'
           IsOn = True
           TabOrder = 2
         end
@@ -519,12 +416,12 @@ object W11DemoForm: TW11DemoForm
     object PageText: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbTextTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -562,10 +459,10 @@ object W11DemoForm: TW11DemoForm
           Width = 344
           Height = 60
           Header = 'Quantity'
-          Maximum = 99
-          SmallChange = 1
+          Maximum = 99.000000000000000000
+          SmallChange = 1.000000000000000000
           TabOrder = 2
-          Value = 1
+          Value = 1.000000000000000000
         end
         object cbColour: TW11ComboBox
           Left = 400
@@ -669,12 +566,12 @@ object W11DemoForm: TW11DemoForm
     object PageProgress: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbProgressTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -769,12 +666,12 @@ object W11DemoForm: TW11DemoForm
     object PageNav: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbNavTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -789,6 +686,8 @@ object W11DemoForm: TW11DemoForm
         Width = 760
         Height = 48
         Align = alNone
+        ParentShowHint = False
+        ShowHint = True
         Items = <
           item
             Caption = 'Add'
@@ -836,6 +735,8 @@ object W11DemoForm: TW11DemoForm
         Width = 760
         Height = 40
         Align = alNone
+        ParentShowHint = False
+        ShowHint = True
         ItemIndex = 0
         Items = <
           item
@@ -856,27 +757,13 @@ object W11DemoForm: TW11DemoForm
         TabOrder = 1
         OnAddTab = TabView1AddTab
       end
-      object TabPage1: TW11Card
-        Left = 32
-        Top = 208
-        Width = 760
-        Height = 280
-        Surface = sfSolid
-        object tbTab1: TW11TextBlock
-          Left = 24
-          Top = 24
-          Width = 700
-          Height = 20
-          Caption = 'The first document. The + button adds tabs, the x closes one.'
-        end
-      end
       object TabPage2: TW11Card
         Left = 32
         Top = 208
         Width = 760
         Height = 280
-        Surface = sfSolid
         Visible = False
+        Surface = sfSolid
         object tbTab2: TW11TextBlock
           Left = 24
           Top = 24
@@ -890,8 +777,8 @@ object W11DemoForm: TW11DemoForm
         Top = 208
         Width = 760
         Height = 280
-        Surface = sfSolid
         Visible = False
+        Surface = sfSolid
         object tbTab3: TW11TextBlock
           Left = 24
           Top = 24
@@ -908,16 +795,30 @@ object W11DemoForm: TW11DemoForm
           TabOrder = 0
         end
       end
+      object TabPage1: TW11Card
+        Left = 32
+        Top = 208
+        Width = 760
+        Height = 280
+        Surface = sfSolid
+        object tbTab1: TW11TextBlock
+          Left = 24
+          Top = 24
+          Width = 700
+          Height = 20
+          Caption = 'The first document. The + button adds tabs, the x closes one.'
+        end
+      end
     end
     object PageLayout: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbLayoutTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -1021,12 +922,12 @@ object W11DemoForm: TW11DemoForm
     object PageSettings: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbSettingsTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -1143,7 +1044,7 @@ object W11DemoForm: TW11DemoForm
           Top = 16
           Width = 700
           Height = 40
-          Caption =
+          Caption = 
             'Windows 11 Components for Delphi 7, part of D7 Studio. MIT licen' +
             'se.'
           Foreground = tcSecondary
@@ -1154,12 +1055,12 @@ object W11DemoForm: TW11DemoForm
     object PageMore: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbMoreTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -1306,6 +1207,8 @@ object W11DemoForm: TW11DemoForm
           Width = 744
           Height = 40
           Align = alNone
+          ParentShowHint = False
+          ShowHint = True
           Items = <
             item
               Caption = 'Home'
@@ -1328,6 +1231,8 @@ object W11DemoForm: TW11DemoForm
           Width = 744
           Height = 40
           Align = alNone
+          ParentShowHint = False
+          ShowHint = True
           ItemIndex = 0
           Items = <
             item
@@ -1348,6 +1253,8 @@ object W11DemoForm: TW11DemoForm
           Top = 116
           Width = 320
           Height = 36
+          ParentShowHint = False
+          ShowHint = True
           ItemIndex = 1
           Items = <
             item
@@ -1415,12 +1322,12 @@ object W11DemoForm: TW11DemoForm
     object PagePickers: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbPickersTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -1504,12 +1411,12 @@ object W11DemoForm: TW11DemoForm
     object PageCollections: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbCollectionsTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -1576,6 +1483,7 @@ object W11DemoForm: TW11DemoForm
               Enabled = False
               Icon = 59155
             end>
+          Pictures = <>
           TabOrder = 0
           OnChange = ListView1Change
         end
@@ -1633,12 +1541,15 @@ object W11DemoForm: TW11DemoForm
     object PageLayout2: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
+      DesignSize = (
+        820
+        632)
       object tbLayout2Title: TW11TextBlock
         Left = 32
         Top = 24
@@ -1651,7 +1562,7 @@ object W11DemoForm: TW11DemoForm
         Left = 32
         Top = 80
         Width = 776
-        Height = 580
+        Height = 540
         Anchors = [akLeft, akTop, akRight, akBottom]
         object scSound: TW11SettingsCard
           Left = 0
@@ -1713,9 +1624,10 @@ object W11DemoForm: TW11DemoForm
           Height = 68
           Caption = 'Notifications'
           Description = 'Alerts from apps and the system'
-          HeaderControl = tsNotify
+          ExpandedHeight = 181
           Icon = 59581
           TabOrder = 3
+          HeaderControl = tsNotify
           object tsNotify: TW11ToggleSwitch
             Left = 600
             Top = 18
@@ -1811,12 +1723,12 @@ object W11DemoForm: TW11DemoForm
     object PageDialogs: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbDialogsTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -1926,12 +1838,12 @@ object W11DemoForm: TW11DemoForm
     object PageExtras: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbExtrasTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -2016,6 +1928,8 @@ object W11DemoForm: TW11DemoForm
           Top = 12
           Width = 338
           Height = 140
+          ParentShowHint = False
+          ShowHint = True
           Header = 'Pick a colour'
           ItemIndex = 1
           Items = <
@@ -2054,6 +1968,8 @@ object W11DemoForm: TW11DemoForm
           Top = 8
           Width = 400
           Height = 244
+          ParentShowHint = False
+          ShowHint = True
           Categories.Strings = (
             'Jan'
             'Feb'
@@ -2077,6 +1993,8 @@ object W11DemoForm: TW11DemoForm
           Top = 8
           Width = 336
           Height = 180
+          ParentShowHint = False
+          ShowHint = True
           Categories.Strings = (
             'Q1'
             'Q2'
@@ -2113,12 +2031,12 @@ object W11DemoForm: TW11DemoForm
     object PageGrids: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbGridsTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -2165,6 +2083,7 @@ object W11DemoForm: TW11DemoForm
               Caption = 'Music'
               Icon = 59606
             end>
+          Pictures = <>
           TabOrder = 0
           TileHeight = 120
           TileWidth = 140
@@ -2196,6 +2115,7 @@ object W11DemoForm: TW11DemoForm
               Description = 'The pips at the bottom jump to a page.'
               Icon = 59198
             end>
+          Pictures = <>
           TabOrder = 0
         end
       end
@@ -2240,12 +2160,12 @@ object W11DemoForm: TW11DemoForm
     object PageColorTokens: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbColorTokensTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -2295,7 +2215,7 @@ object W11DemoForm: TW11DemoForm
           Top = 44
           Width = 338
           Height = 60
-          Color = 8388608
+          Color = clNavy
           Header = 'Accent'
           IsAlphaEnabled = True
           TabOrder = 0
@@ -2319,7 +2239,7 @@ object W11DemoForm: TW11DemoForm
           Left = 16
           Top = 16
           Width = 338
-          Height = 60
+          Height = 87
           Header = 'Recipients'
           PlaceholderText = 'Type a name, then Enter or a comma'
           Suggestions.Strings = (
@@ -2331,10 +2251,10 @@ object W11DemoForm: TW11DemoForm
             'Margaret Hamilton'
             'Niklaus Wirth')
           TabOrder = 0
+          OnChange = Tokens1Change
           Tokens.Strings = (
             'Ada Lovelace'
             'Niklaus Wirth')
-          OnChange = Tokens1Change
         end
         object tbTokens: TW11TextBlock
           Left = 16
@@ -2349,12 +2269,12 @@ object W11DemoForm: TW11DemoForm
     object PageFlyouts: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbFlyoutsTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -2507,7 +2427,9 @@ object W11DemoForm: TW11DemoForm
           Top = 146
           Width = 480
           Height = 20
-          Caption = 'Right-click the program on the taskbar; hover it for the thumbnail buttons'
+          Caption = 
+            'Right-click the program on the taskbar; hover it for the thumbna' +
+            'il buttons'
           Foreground = tcSecondary
         end
       end
@@ -2550,12 +2472,12 @@ object W11DemoForm: TW11DemoForm
     object PagePanels: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbPanelsTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -2790,7 +2712,7 @@ object W11DemoForm: TW11DemoForm
           RowSpacing = 8
           object tbGridName: TW11TextBlock
             Left = 0
-            Top = 6
+            Top = 0
             Width = 44
             Height = 20
             Caption = 'Name'
@@ -2798,22 +2720,22 @@ object W11DemoForm: TW11DemoForm
           object txtGrid1: TW11TextBox
             Left = 52
             Top = 0
-            Width = 129
+            Width = 132
             Height = 32
             PlaceholderText = 'One star'
             TabOrder = 0
           end
           object txtGrid2: TW11TextBox
-            Left = 189
+            Left = 192
             Top = 0
-            Width = 267
+            Width = 264
             Height = 32
             PlaceholderText = 'Two stars'
             TabOrder = 1
           end
           object btnGridWide: TW11Button
             Left = 168
-            Top = 56
+            Top = 60
             Width = 120
             Height = 32
             Caption = 'Spans three'
@@ -2826,15 +2748,15 @@ object W11DemoForm: TW11DemoForm
         Top = 296
         Width = 264
         Height = 160
-        Header = 'Headered content'
         Padding.Left = 12
         Padding.Top = 12
         Padding.Right = 12
         ShowBorder = True
         Surface = sfCard
+        Header = 'Headered content'
         object txtHeadered: TW11TextBox
           Left = 12
-          Top = 40
+          Top = 39
           Width = 240
           Height = 32
           Align = alTop
@@ -2860,11 +2782,6 @@ object W11DemoForm: TW11DemoForm
             Width = 136
             Height = 20
             Caption = 'Scaled to fit'
-            Font.Charset = DEFAULT_CHARSET
-            Font.Color = clWindowText
-            Font.Height = -14
-            Font.Name = 'Segoe UI'
-            Font.Style = []
             SystemFont = False
           end
           object btnScaled: TW11Button
@@ -2873,11 +2790,6 @@ object W11DemoForm: TW11DemoForm
             Width = 100
             Height = 30
             Caption = 'Button'
-            Font.Charset = DEFAULT_CHARSET
-            Font.Color = clWindowText
-            Font.Height = -14
-            Font.Name = 'Segoe UI'
-            Font.Style = []
             SystemFont = False
             TabOrder = 0
           end
@@ -2908,12 +2820,12 @@ object W11DemoForm: TW11DemoForm
     object PageTextInput: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbTextInputTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -2935,7 +2847,9 @@ object W11DemoForm: TW11DemoForm
           Header = 'Notes'
           Lines.Strings = (
             'A text area holds several lines.'
-            'Long lines wrap at the edge, and when there are more lines than fit, Windows 11''s thin scroll bar appears at the right.'
+            
+              'Long lines wrap at the edge, and when there are more lines than ' +
+              'fit, Windows 11'#39's thin scroll bar appears at the right.'
             ''
             'Enter starts a new line; Tab moves to the next control.')
           TabOrder = 0
@@ -2970,6 +2884,7 @@ object W11DemoForm: TW11DemoForm
           Width = 338
           Height = 60
           Header = 'Save shortcut'
+          PlaceholderText = 'Press a shortcut'
           ShortCut = 24659
           TabOrder = 0
           OnChange = Hotkey1Change
@@ -2980,6 +2895,7 @@ object W11DemoForm: TW11DemoForm
           Width = 338
           Height = 60
           Header = 'Open shortcut'
+          PlaceholderText = 'Press a shortcut'
           TabOrder = 1
         end
         object tbHotkey: TW11TextBlock
@@ -3054,12 +2970,12 @@ object W11DemoForm: TW11DemoForm
     object PageCommands: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbCommandsTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -3164,12 +3080,12 @@ object W11DemoForm: TW11DemoForm
     object PagePaging: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbPagingTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -3188,8 +3104,12 @@ object W11DemoForm: TW11DemoForm
           Top = 12
           Width = 728
           Height = 40
+          ParentShowHint = False
+          ShowHint = True
           NumberOfPages = 20
+          PrefixText = 'Page'
           SelectedPageIndex = 9
+          SuffixText = 'of %d'
           TabOrder = 0
           OnChange = Pager1Change
         end
@@ -3198,9 +3118,13 @@ object W11DemoForm: TW11DemoForm
           Top = 60
           Width = 728
           Height = 40
+          ParentShowHint = False
+          ShowHint = True
           DisplayMode = pdNumberBox
           NumberOfPages = 20
+          PrefixText = 'Page'
           SelectedPageIndex = 9
+          SuffixText = 'of %d'
           TabOrder = 1
           OnChange = Pager2Change
         end
@@ -3223,6 +3147,8 @@ object W11DemoForm: TW11DemoForm
           Top = 12
           Width = 728
           Height = 36
+          ParentShowHint = False
+          ShowHint = True
           ItemIndex = 0
           Items = <
             item
@@ -3247,6 +3173,8 @@ object W11DemoForm: TW11DemoForm
           Top = 60
           Width = 728
           Height = 36
+          ParentShowHint = False
+          ShowHint = True
           Items = <
             item
               Caption = 'Starred'
@@ -3276,6 +3204,8 @@ object W11DemoForm: TW11DemoForm
           Top = 12
           Width = 728
           Height = 96
+          ParentShowHint = False
+          ShowHint = True
           Items = <
             item
               Caption = 'Account'
@@ -3317,9 +3247,10 @@ object W11DemoForm: TW11DemoForm
       end
       object StatusBar1: TW11StatusBar
         Left = 0
-        Top = 645
-        Width = 828
-        Height = 32
+        Top = 600
+        Width = 820
+        ParentShowHint = False
+        ShowHint = True
         Panels = <
           item
             AutoSize = True
@@ -3349,12 +3280,12 @@ object W11DemoForm: TW11DemoForm
     object PageSplit: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbSplitTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -3406,6 +3337,7 @@ object W11DemoForm: TW11DemoForm
           Top = 44
           Width = 8
           Height = 196
+          Cursor = crSizeWE
           MinSize = 60
         end
         object cardDockFill: TW11Card
@@ -3429,6 +3361,8 @@ object W11DemoForm: TW11DemoForm
         Top = 80
         Width = 370
         Height = 240
+        BrowseCaption = 'Browse files'
+        Caption = 'Drag files here'
         Description = 'Text and pictures'
         Filter = '*.txt;*.png;*.jpg'
         TabOrder = 1
@@ -3440,7 +3374,6 @@ object W11DemoForm: TW11DemoForm
         Width = 760
         Height = 300
         Details = cardMailDetails
-        ItemIndex = 0
         Items = <
           item
             Caption = 'Inbox'
@@ -3456,12 +3389,13 @@ object W11DemoForm: TW11DemoForm
             Caption = 'Sent items'
             Icon = 59581
           end>
+        Pictures = <>
         TabOrder = 2
         OnSelectionChanged = ListDetails1SelectionChanged
         object cardMailDetails: TW11Card
-          Left = 296
+          Left = 288
           Top = 0
-          Width = 464
+          Width = 472
           Height = 300
           object tbMailFolder: TW11TextBlock
             Left = 16
@@ -3476,7 +3410,9 @@ object W11DemoForm: TW11DemoForm
             Top = 48
             Width = 420
             Height = 20
-            Caption = 'Drop files on the zone above; make the window narrow to see one pane at a time.'
+            Caption = 
+              'Drop files on the zone above; make the window narrow to see one ' +
+              'pane at a time.'
             Foreground = tcSecondary
             WordWrap = True
           end
@@ -3486,12 +3422,12 @@ object W11DemoForm: TW11DemoForm
     object PageGauges: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbGaugesTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -3510,6 +3446,8 @@ object W11DemoForm: TW11DemoForm
           Top = 8
           Width = 354
           Height = 284
+          ParentShowHint = False
+          ShowHint = True
           Categories.Strings = (
             'Desktop'
             'Mobile'
@@ -3533,6 +3471,8 @@ object W11DemoForm: TW11DemoForm
           Top = 8
           Width = 354
           Height = 284
+          ParentShowHint = False
+          ShowHint = True
           Categories.Strings = (
             'Rent'
             'Food'
@@ -3557,11 +3497,11 @@ object W11DemoForm: TW11DemoForm
           Top = 16
           Width = 220
           Height = 220
-          IsInteractive = True
           Position = 68
+          IsInteractive = True
+          Units = 'km/h'
           TabOrder = 0
           TabStop = True
-          Units = 'km/h'
           OnChange = Gauge1Change
         end
         object Gauge2: TW11RadialGauge
@@ -3570,9 +3510,10 @@ object W11DemoForm: TW11DemoForm
           Width = 170
           Height = 170
           Position = 30
-          ShowNeedle = False
           TickFrequency = 0
+          ShowNeedle = False
           Units = '%'
+          TabOrder = 1
         end
         object tbGauge: TW11TextBlock
           Left = 460
@@ -3588,12 +3529,12 @@ object W11DemoForm: TW11DemoForm
     object PageOverview: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbOverviewTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -3640,6 +3581,7 @@ object W11DemoForm: TW11DemoForm
           Height = 32
           Caption = 'Remember me'
           Checked = True
+          State = cbChecked
           TabOrder = 3
         end
         object ovRadioLight: TW11RadioButton
@@ -3702,10 +3644,10 @@ object W11DemoForm: TW11DemoForm
           Width = 212
           Height = 60
           Header = 'Copies'
-          Maximum = 99
-          SmallChange = 1
+          Maximum = 99.000000000000000000
+          SmallChange = 1.000000000000000000
           TabOrder = 2
-          Value = 2
+          Value = 2.000000000000000000
         end
       end
       object cardOvValues: TW11Card
@@ -3787,6 +3729,8 @@ object W11DemoForm: TW11DemoForm
           Width = 488
           Height = 40
           Align = alNone
+          ParentShowHint = False
+          ShowHint = True
           ItemIndex = 0
           Items = <
             item
@@ -3808,6 +3752,8 @@ object W11DemoForm: TW11DemoForm
           Top = 64
           Width = 472
           Height = 36
+          ParentShowHint = False
+          ShowHint = True
           ItemIndex = 1
           Items = <
             item
@@ -3844,9 +3790,10 @@ object W11DemoForm: TW11DemoForm
           Width = 104
           Height = 104
           Position = 72
-          TickFrequency = 0
           TrackWidth = 8
+          TickFrequency = 0
           Units = '%'
+          TabOrder = 1
         end
       end
       object cardOvChart: TW11Card
@@ -3859,6 +3806,8 @@ object W11DemoForm: TW11DemoForm
           Top = 8
           Width = 356
           Height = 124
+          ParentShowHint = False
+          ShowHint = True
           Categories.Strings = (
             'Mon'
             'Tue'
@@ -3886,6 +3835,8 @@ object W11DemoForm: TW11DemoForm
           Top = 8
           Width = 344
           Height = 80
+          ParentShowHint = False
+          ShowHint = True
           Items = <
             item
               Caption = 'Account'
@@ -3907,9 +3858,13 @@ object W11DemoForm: TW11DemoForm
           Top = 92
           Width = 344
           Height = 40
+          ParentShowHint = False
+          ShowHint = True
           NumberOfPages = 5
+          PrefixText = 'Page'
           SelectedPageIndex = 1
           ShowFirstLast = False
+          SuffixText = 'of %d'
           TabOrder = 1
         end
       end
@@ -3917,12 +3872,12 @@ object W11DemoForm: TW11DemoForm
     object PageFonts: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbFontsTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -4029,8 +3984,8 @@ object W11DemoForm: TW11DemoForm
           Height = 60
           Duration = 330
           Header = 'Break'
-          ShowHours = False
           TabOrder = 1
+          ShowHours = False
         end
         object fnTimerText: TW11TextBlock
           Left = 16
@@ -4045,12 +4000,12 @@ object W11DemoForm: TW11DemoForm
     object PageTreeList: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbTreeListTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -4124,37 +4079,37 @@ object W11DemoForm: TW11DemoForm
           Height = 544
           Items = <
             item
-              Date = 46355.62
+              Date = 46355.620000000000000000
               Icon = 59322
               Severity = isWarning
               Text = 'Less than 1 GB is left on drive C.'
               Title = 'Disk almost full'
             end
             item
-              Date = 46355.55
+              Date = 46355.550000000000000000
               Title = 'Pull request merged'
             end
             item
-              Date = 46355.4
+              Date = 46355.400000000000000000
               Icon = 59198
               Severity = isSuccess
               Text = 'Linked in 4.2 s with no warnings.'
               Title = 'Build succeeded'
             end
             item
-              Date = 46354.7
+              Date = 46354.700000000000000000
               Icon = 59267
               Severity = isError
               Text = 'Three of 752 checks failed.'
               Title = 'Tests failed'
             end
             item
-              Date = 46354.3
+              Date = 46354.300000000000000000
               Text = 'Published on GitHub.'
               Title = 'Release 1.0.9.3'
             end
             item
-              Date = 46352.5
+              Date = 46352.500000000000000000
               Icon = 59152
               Text = 'A new project, its first unit and form.'
               Title = 'Project created'
@@ -4167,12 +4122,12 @@ object W11DemoForm: TW11DemoForm
     object PageProps: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbPropsTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -4194,57 +4149,58 @@ object W11DemoForm: TW11DemoForm
           Properties = <
             item
               Category = 'Appearance'
-              Hint = 'The title of the window'
               Name = 'Title'
               Value = 'My document'
+              Hint = 'The title of the window'
             end
             item
               Category = 'Appearance'
-              Hint = 'The colour of the highlights'
-              Kind = pkColor
               Name = 'Accent'
+              Kind = pkColor
               Value = '#0078D4'
+              Hint = 'The colour of the highlights'
             end
             item
               Category = 'Appearance'
+              Name = 'Theme'
+              Kind = pkChoice
+              Value = 'System'
               Choices.Strings = (
                 'System'
                 'Light'
                 'Dark')
               Hint = 'Light, dark, or as Windows'
-              Kind = pkChoice
-              Name = 'Theme'
-              Value = 'System'
             end
             item
               Category = 'Behaviour'
-              Hint = 'Saves the document as you type'
-              Kind = pkBoolean
               Name = 'Autosave'
+              Kind = pkBoolean
               Value = 'True'
+              Hint = 'Saves the document as you type'
             end
             item
               Category = 'Behaviour'
-              Hint = 'How often a copy is kept'
-              Kind = pkNumber
-              Maximum = 60
               Name = 'Interval (minutes)'
+              Kind = pkNumber
               Value = '5'
+              Hint = 'How often a copy is kept'
+              Maximum = 60.000000000000000000
             end
             item
               Category = 'Behaviour'
-              Hint = 'The last day of the licence'
-              Kind = pkDate
               Name = 'Expires'
+              Kind = pkDate
               Value = '2026-12-31'
+              Hint = 'The last day of the licence'
             end
             item
               Category = 'About'
-              Hint = 'The program''s version'
               Name = 'Version'
-              ReadOnly = True
               Value = '1.0'
+              ReadOnly = True
+              Hint = 'The program'#39's version'
             end>
+          TabOrder = 0
           OnChange = pgSettingsChange
         end
       end
@@ -4324,12 +4280,12 @@ object W11DemoForm: TW11DemoForm
     object PageFeedback: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbFeedbackTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -4358,6 +4314,7 @@ object W11DemoForm: TW11DemoForm
           Height = 32
           Caption = 'Remember me'
           Checked = True
+          State = cbChecked
           TabOrder = 1
         end
         object fbName: TW11TextBox
@@ -4406,7 +4363,7 @@ object W11DemoForm: TW11DemoForm
         Width = 244
         Height = 150
         Caption = 'Monthly visitors'
-        Change = 12.5
+        Change = 12.500000000000000000
         Data = '3, 5, 4, 6, 8, 7, 9, 11, 10, 13'
         Value = '12,845'
       end
@@ -4416,7 +4373,7 @@ object W11DemoForm: TW11DemoForm
         Width = 244
         Height = 150
         Caption = 'Error rate'
-        Change = 8.3
+        Change = 8.300000000000001000
         Data = '2, 2, 3, 2, 4, 3, 5, 4, 6, 5'
         GoodWhenLower = True
         SparkColor = clRed
@@ -4428,7 +4385,7 @@ object W11DemoForm: TW11DemoForm
         Width = 240
         Height = 150
         Caption = 'Revenue'
-        Change = -3.1
+        Change = -3.100000000000000000
         Data = '9, 8, 9, 7, 8, 6, 7, 6, 5, 6'
         Value = '48.2 k'
       end
@@ -4437,18 +4394,19 @@ object W11DemoForm: TW11DemoForm
         Top = 522
         Width = 760
         Height = 140
+        ParentShowHint = False
         OnDayClick = fbHeatMapDayClick
       end
     end
     object PageSystem: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
       object tbSystemTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -4547,7 +4505,10 @@ object W11DemoForm: TW11DemoForm
           Top = 100
           Width = 338
           Height = 80
-          Caption = 'Segoe Fluent icons by name in a TImageList, drawn in the theme''s colours and at every scale of the monitors: a VCL tool bar, menu or list view takes them as they are.'
+          Caption = 
+            'Segoe Fluent icons by name in a TImageList, drawn in the theme'#39's' +
+            ' colours and at every scale of the monitors: a VCL tool bar, men' +
+            'u or list view takes them as they are.'
           Foreground = tcSecondary
           WordWrap = True
         end
@@ -4598,12 +4559,21 @@ object W11DemoForm: TW11DemoForm
     object PageStandard: TW11Card
       Left = 0
       Top = 0
-      Width = 828
-      Height = 677
+      Width = 820
+      Height = 632
       Align = alClient
+      Visible = False
       ShowBorder = False
       Surface = sfTransparent
-      Visible = False
+      object lblStd: TLabel
+        Left = 32
+        Top = 252
+        Width = 170
+        Height = 16
+        AutoSize = False
+        Caption = 'A TLabel on the backdrop'
+        Transparent = True
+      end
       object tbStdTitle: TW11TextBlock
         Left = 32
         Top = 24
@@ -4617,7 +4587,11 @@ object W11DemoForm: TW11DemoForm
         Top = 70
         Width = 760
         Height = 40
-        Caption = 'The VCL''s own controls on the backdrop: TW11Window composes them (ComposeStandardControls), their text and fills opaque, their transparent parts showing the backdrop. Turn it off to see them without.'
+        Caption = 
+          'The VCL'#39's own controls on the backdrop: TW11Window composes them' +
+          ' (ComposeStandardControls), their text and fills opaque, their t' +
+          'ransparent parts showing the backdrop. Turn it off to see them w' +
+          'ithout.'
         Foreground = tcSecondary
         WordWrap = True
       end
@@ -4637,7 +4611,8 @@ object W11DemoForm: TW11DemoForm
         Width = 320
         Height = 26
         Align = alNone
-        ButtonWidth = 60
+        ButtonHeight = 25
+        ButtonWidth = 59
         Caption = 'tbrStd'
         EdgeBorders = []
         Flat = True
@@ -4653,13 +4628,13 @@ object W11DemoForm: TW11DemoForm
           ImageIndex = 0
         end
         object tbtStdCopy: TToolButton
-          Left = 60
+          Left = 59
           Top = 0
           Caption = 'Copy'
           ImageIndex = 1
         end
         object tbtStdCut: TToolButton
-          Left = 120
+          Left = 118
           Top = 0
           Caption = 'Cut'
           ImageIndex = 2
@@ -4701,20 +4676,11 @@ object W11DemoForm: TW11DemoForm
         Caption = 'Radio two'
         TabOrder = 5
       end
-      object lblStd: TLabel
-        Left = 32
-        Top = 252
-        Width = 170
-        Height = 16
-        AutoSize = False
-        Caption = 'A TLabel on the backdrop'
-        Transparent = True
-      end
       object edStd: TEdit
         Left = 220
         Top = 248
         Width = 170
-        Height = 24
+        Height = 27
         TabOrder = 6
         Text = 'Edit text'
       end
@@ -4722,8 +4688,8 @@ object W11DemoForm: TW11DemoForm
         Left = 410
         Top = 248
         Width = 170
-        Height = 24
-        ItemHeight = 16
+        Height = 27
+        ItemHeight = 19
         TabOrder = 7
         Text = 'Combo box'
         Items.Strings = (
@@ -4775,7 +4741,7 @@ object W11DemoForm: TW11DemoForm
           Top = 16
           Width = 160
           Height = 110
-          ItemHeight = 16
+          ItemHeight = 19
           Items.Strings = (
             'List box'
             'Second item'
@@ -4839,6 +4805,8 @@ object W11DemoForm: TW11DemoForm
           Top = 140
           Width = 160
           Height = 24
+          Date = 46355.909031574080000000
+          Time = 46355.909031574080000000
           TabOrder = 6
         end
         object stStd: TStaticText
@@ -4849,6 +4817,114 @@ object W11DemoForm: TW11DemoForm
           AutoSize = False
           Caption = 'A TStaticText'
           TabOrder = 7
+        end
+      end
+    end
+    object PageHome: TW11Card
+      Left = 0
+      Top = 0
+      Width = 820
+      Height = 632
+      Align = alClient
+      ShowBorder = False
+      Surface = sfTransparent
+      object tbHomeTitle: TW11TextBlock
+        Left = 32
+        Top = 24
+        Width = 760
+        Height = 56
+        Caption = 'Windows 11 for Delphi 7'
+        TextStyle = txTitleLarge
+      end
+      object tbHomeText: TW11TextBlock
+        Left = 32
+        Top = 88
+        Width = 760
+        Height = 48
+        Caption = 
+          'Controls drawn in the style of Windows 11: Mica, the theme of Wi' +
+          'ndows, the accent colour, rounded corners, crisp at every scale.' +
+          ' Pick a page at the left.'
+        Foreground = tcSecondary
+        WordWrap = True
+      end
+      object ibHome: TW11InfoBar
+        Left = 32
+        Top = 148
+        Width = 760
+        Height = 48
+        Message = 
+          'Settings, at the bottom of the pane, switches the theme, the acc' +
+          'ent and the backdrop.'
+        Title = 'Tip'
+      end
+      object cardHome1: TW11Card
+        Left = 32
+        Top = 216
+        Width = 240
+        Height = 140
+        object tbHome1Title: TW11TextBlock
+          Left = 16
+          Top = 16
+          Width = 208
+          Height = 20
+          Caption = 'Native'
+          TextStyle = txBodyStrong
+        end
+        object tbHome1Text: TW11TextBlock
+          Left = 16
+          Top = 44
+          Width = 208
+          Height = 80
+          Caption = 'Real windowed VCL controls, no runtime to deploy.'
+          Foreground = tcSecondary
+          WordWrap = True
+        end
+      end
+      object cardHome2: TW11Card
+        Left = 292
+        Top = 216
+        Width = 240
+        Height = 140
+        object tbHome2Title: TW11TextBlock
+          Left = 16
+          Top = 16
+          Width = 208
+          Height = 20
+          Caption = 'Themed'
+          TextStyle = txBodyStrong
+        end
+        object tbHome2Text: TW11TextBlock
+          Left = 16
+          Top = 44
+          Width = 208
+          Height = 80
+          Caption = 'Light and dark follow Windows; the accent colour too.'
+          Foreground = tcSecondary
+          WordWrap = True
+        end
+      end
+      object cardHome3: TW11Card
+        Left = 552
+        Top = 216
+        Width = 240
+        Height = 140
+        object tbHome3Title: TW11TextBlock
+          Left = 16
+          Top = 16
+          Width = 208
+          Height = 20
+          Caption = 'Extensible'
+          TextStyle = txBodyStrong
+        end
+        object tbHome3Text: TW11TextBlock
+          Left = 16
+          Top = 44
+          Width = 208
+          Height = 80
+          Caption = 'Derive from TW11Control and paint with the same painter.'
+          Foreground = tcSecondary
+          WordWrap = True
         end
       end
     end
@@ -5013,6 +5089,7 @@ object W11DemoForm: TW11DemoForm
         Icon = 59407
         Tag = 3
       end>
+    PlaceholderText = 'Type a command'
     OnExecute = CommandPalette1Execute
     Left = 750
     Top = 8
@@ -5040,16 +5117,16 @@ object W11DemoForm: TW11DemoForm
   object ThumbnailButtons1: TW11ThumbnailButtons
     Buttons = <
       item
-        Hint = 'Previous'
         Icon = 59538
+        Hint = 'Previous'
       end
       item
-        Hint = 'Play'
         Icon = 59240
+        Hint = 'Play'
       end
       item
-        Hint = 'Next'
         Icon = 59539
+        Hint = 'Next'
       end>
     OnButtonClick = ThumbnailButtons1ButtonClick
     Left = 720
@@ -5057,18 +5134,19 @@ object W11DemoForm: TW11DemoForm
   end
   object JumpList1: TW11JumpList
     AutoApply = False
+    Categories = <>
     Tasks = <
       item
+        Title = 'Flyouts and notifications'
         Arguments = '/page flyouts'
         Description = 'Opens the gallery at the flyouts'
-        Title = 'Flyouts and notifications'
       end
       item
         Separator = True
       end
       item
-        Arguments = '/page settings'
         Title = 'Settings'
+        Arguments = '/page settings'
       end>
     Left = 688
     Top = 8
@@ -5083,6 +5161,266 @@ object W11DemoForm: TW11DemoForm
       'Redo')
     Left = 624
     Top = 8
+    Bitmap = {
+      494C010106000800080010001000FFFFFFFFFE00FFFFFFFFFFFFFFFF424D3600
+      0000000000003600000028000000400000002000000001002000000000000020
+      0000000000000000000000000000000000000000000000000000000000000000
+      00220000002E0000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000220000
+      0022000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0022000000E40000004600000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000046000000E40000
+      0022000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      000000000022000000AE0000006D000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000006D000000AE000000220000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000B0000009C0000008B0000000B00000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      000000000000000000000000000B0000008B0000009C0000000B000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      00000000000000000000000000000000007C000000AE00000016000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000B000000AE0000007C0000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      00000000000000000000000000000000000000000046000000E4000000220000
+      0000000000000000000000000000000000000000000000000000000000000000
+      000000000022000000E400000052000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000039000000E40000
+      0046000000000000000000000000000000000000000000000000000000000000
+      0046000000C30000003900000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000220000
+      00C3000000600000000000000000000000000000000000000000000000600000
+      00C3000000220000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      000B000000AE0000006000000000000000000000000000000060000000AE0000
+      000B000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      00000000000B000000E4000000160000000000000016000000E40000000B0000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000022000000600000
+      0060000000600000006000000060000000220000000000000000000000000000
+      0000000000000000007C0000005200000000000000520000007C000000000000
+      0000000000000000000000000000000000220000006000000060000000600000
+      0060000000600000002200000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000060000000E40000
+      00AE000000600000006000000060000000220000000000000000000000000000
+      0000000000000000006000000060000000000000006000000060000000000000
+      0000000000000000000000000000000000220000006000000060000000600000
+      00AE000000E40000006000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      00000000000000000000000000000000000000000000000000600000008B0000
+      00E4000000520000000000000000000000000000000000000000000000000000
+      0000000000000000007C0000005200000000000000520000007C000000000000
+      0000000000000000000000000000000000000000000000000000000000520000
+      00E40000008B0000006000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000060000000600000
+      000B000000AE0000007C00000000000000000000000000000000000000000000
+      00000000000B000000E4000000160000000000000016000000E40000000B0000
+      000000000000000000000000000000000000000000000000007C000000AE0000
+      000B000000600000006000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000060000000600000
+      00000000000B0000007C000000AE0000000B0000000000000000000000000000
+      000B000000AE0000006000000000000000000000000000000060000000AE0000
+      000B0000000000000000000000000000000B000000AE0000007C0000000B0000
+      0000000000600000006000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000060000000600000
+      0000000000000000000000000060000000E40000007C000000600000007C0000
+      00E4000000600000000000000000000000000000000000000000000000600000
+      00E40000007C000000600000007C000000E40000006000000000000000000000
+      0000000000600000006000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000000000000000000000000000000000000000000000390000
+      0060000000390000000000000000000000000000000000000000000000390000
+      0060000000390000000000000000000000000000000000000046000000600000
+      0060000000600000002200000000000000460000006000000060000000600000
+      006000000060000000460000000000000000000000000000002E000000600000
+      0060000000600000006000000060000000600000006000000060000000600000
+      0060000000600000002E0000000000000000000000000000000B000000520000
+      0060000000600000006000000060000000520000000B00000000000000000000
+      000000000000000000000000000000000000000000000000007C0000009C0000
+      00600000009C0000007C0000000000000000000000000000007C0000009C0000
+      00600000009C0000008B000000000000000000000046000000AE000000600000
+      0060000000600000002200000046000000AE0000006000000060000000600000
+      006000000060000000AE00000046000000000000002E000000E40000009C0000
+      009C000000600000006000000060000000600000006000000060000000600000
+      009C0000009C000000E40000002E000000000000000B000000E40000007C0000
+      00600000006000000060000000600000007C000000E40000000B000000000000
+      000000000000000000000000000000000000000000390000009C000000000000
+      0000000000000000009C0000004600000000000000460000009C000000000000
+      0000000000000000009C00000039000000000000006000000060000000000000
+      0000000000000000000000000060000000600000000000000000000000000000
+      0000000000000000006000000060000000000000006000000060000000600000
+      0060000000000000000000000000000000000000000000000000000000000000
+      006000000060000000600000006000000000000000520000007C000000000000
+      0000000000000000000000000000000000000000004600000022000000000000
+      0000000000000000000000000000000000000000006000000060000000000000
+      0000000000000000006000000060000000000000006000000060000000000000
+      0000000000000000006000000060000000000000006000000060000000000000
+      0000000000000000000000000060000000600000000000000000000000000000
+      0000000000000000006000000060000000000000006000000060000000600000
+      0060000000000000000000000000000000000000000000000000000000000000
+      0060000000600000006000000060000000000000006000000060000000000000
+      000000000000000000000000000B000000520000006000000060000000600000
+      0060000000520000000B0000000000000000000000460000009C000000000000
+      0000000000000000009C0000003900000000000000390000009C000000000000
+      0000000000000000009C00000039000000000000006000000060000000000000
+      0000000000000000000000000060000000600000000000000000000000000000
+      0000000000000000006000000060000000000000006000000060000000600000
+      0060000000000000000000000000000000000000000000000000000000000000
+      0060000000600000006000000060000000000000006000000060000000000000
+      0000000000000000000B000000E40000007C0000006000000060000000600000
+      00600000007C000000E40000000B00000000000000000000007C0000009C0000
+      00600000009C000000C3000000000000000000000000000000C30000009C0000
+      00600000009C0000008B00000000000000000000006000000060000000000000
+      0000000000000000000000000060000000600000000000000000000000000000
+      0000000000000000006000000060000000000000006000000060000000600000
+      0060000000000000000000000000000000000000000000000000000000000000
+      0060000000600000006000000060000000000000006000000060000000000000
+      000000000000000000520000007C000000000000000000000000000000000000
+      0000000000000000007C00000052000000000000000000000000000000460000
+      0060000000390000009C0000005200000000000000520000009C000000390000
+      0060000000460000000000000000000000000000006000000060000000000000
+      0000000000000000000000000060000000600000000000000000000000000000
+      0000000000000000006000000060000000000000006000000060000000460000
+      00AE000000600000006000000060000000600000006000000060000000600000
+      00AE000000460000006000000060000000000000006000000060000000000000
+      0000000000000000006000000060000000000000000000000000000000000000
+      0000000000000000006000000060000000000000000000000000000000000000
+      00000000000000000016000000C30000002E000000C300000016000000000000
+      0000000000000000000000000000000000000000006000000060000000000000
+      0000000000000000000000000060000000600000000000000000000000000000
+      0000000000000000006000000060000000000000006000000060000000000000
+      0046000000600000006000000060000000600000006000000060000000600000
+      0046000000000000006000000060000000000000006000000060000000000000
+      0000000000000000006000000060000000000000000000000000000000000000
+      0000000000000000006000000060000000000000000000000000000000000000
+      0000000000000000000000000060000000E40000006000000000000000000000
+      0000000000000000000000000000000000000000006000000060000000000000
+      0000000000000000000000000060000000600000000000000000000000000000
+      0000000000000000006000000060000000000000006000000060000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0000000000000000006000000060000000000000006000000060000000000000
+      0000000000000000006000000060000000000000000000000000000000000000
+      0000000000000000006000000060000000000000000000000000000000000000
+      0000000000000000000000000039000000AE0000000000000000000000000000
+      0000000000000000000000000000000000000000006000000060000000000000
+      0000000000000000000000000060000000600000000000000000000000000000
+      0000000000000000006000000060000000000000006000000060000000000000
+      0000000000460000006000000060000000600000006000000046000000000000
+      000000000000000000600000006000000000000000520000007C000000000000
+      0000000000000000006000000060000000000000000000000000000000000000
+      0000000000000000006000000060000000000000000000000000000000000000
+      0000000000000000000B000000E4000000220000007C0000000B000000000000
+      0000000000000000000000000000000000000000006000000060000000000000
+      0000000000000000000000000046000000AE0000006000000060000000600000
+      006000000060000000AE00000046000000000000006000000060000000000000
+      0046000000AE00000060000000600000006000000060000000AE000000460000
+      0000000000000000006000000060000000000000000B000000E40000007C0000
+      00600000002E0000006000000060000000000000000000000000000000000000
+      0000000000000000006000000060000000000000000000000000000000000000
+      0000000000000000008B0000006000000000000000600000008B000000000000
+      0000000000000000000000000000000000000000006000000060000000000000
+      0000000000000000000000000000000000460000006000000060000000600000
+      0060000000600000004600000000000000000000006000000060000000000000
+      0060000000600000000000000000000000000000000000000060000000600000
+      000000000022000000C30000001600000000000000000000000B000000520000
+      00600000002E0000006000000060000000000000000000000000000000000000
+      0000000000000000006000000060000000000000000000000000000000000000
+      000000000039000000C3000000000000000000000000000000C3000000390000
+      0000000000000000000000000000000000000000006000000060000000000000
+      0000000000000000000000000000000000000000000000000000000000000000
+      0022000000220000000000000000000000000000006000000060000000000000
+      0060000000600000000000000000000000000000000000000060000000600000
+      0022000000C30000002200000000000000000000000000000000000000000000
+      000000000000000000520000007C000000000000000000000000000000000000
+      0000000000000000007C00000052000000000000000000000000000000000000
+      000B000000E40000002E0000000000000000000000000000002E000000E40000
+      000B000000000000000000000000000000000000006000000060000000000000
+      0000000000460000006000000060000000600000004600000000000000000000
+      0060000000600000000000000000000000000000002E000000E4000000600000
+      009C0000009C000000600000006000000060000000600000009C0000009C0000
+      00C3000000220000000000000000000000000000000000000000000000000000
+      0000000000000000000B000000E40000007C0000006000000060000000600000
+      00600000007C000000E40000000B000000000000000000000000000000000000
+      007C0000006D00000000000000000000000000000000000000000000006D0000
+      007C0000000000000000000000000000000000000046000000AE000000600000
+      007C000000AE000000600000006000000060000000AE0000007C000000600000
+      00AE00000046000000000000000000000000000000000000002E000000600000
+      0060000000600000006000000060000000600000006000000060000000600000
+      0016000000000000000000000000000000000000000000000000000000000000
+      000000000000000000000000000B000000520000006000000060000000600000
+      0060000000520000000B000000000000000000000000000000000000002E0000
+      00C30000000B00000000000000000000000000000000000000000000000B0000
+      00C30000002E0000000000000000000000000000000000000046000000600000
+      007C000000AE000000600000006000000060000000AE0000007C000000600000
+      004600000000000000000000000000000000}
   end
   object AdaptiveTrigger1: TW11AdaptiveTrigger
     States = <
@@ -5097,6 +5435,7 @@ object W11DemoForm: TW11DemoForm
       item
         Caption = 'Wide'
         MinWidth = 1100
+        Setters = <>
       end>
     OnStateChanged = AdaptiveTrigger1StateChanged
     Left = 592

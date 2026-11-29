@@ -665,7 +665,7 @@ begin
     Category.Items.Clear;
     Category.Items.Add(AllComponents);
     for I := 0 to DesignHost.PageCount - 1 do
-      if DesignHost.Pages[I].Items.Count > 0 then Category.Items.Add(DesignHost.Pages[I].Name);
+      if DesignHost.Pages[I].AnyOffered then Category.Items.Add(DesignHost.Pages[I].Name);
   finally
     Category.Items.EndUpdate;
   end;
@@ -766,7 +766,7 @@ begin
       for K := 0 to Page.Items.Count - 1 do
       begin
         Item := TPaletteItem(Page.Items[K]);
-        if Item.Hidden or (Item.ComponentClass = nil) then Continue;
+        if not Item.Offered or (Item.ComponentClass = nil) then Continue;
         { a template's name, Frames for the Frames tool }
         if Item.Caption <> '' then S := Item.Caption else S := ComponentDisplayName(Item.ComponentClass.ClassName);
         P := Matcher.Match(S);
