@@ -61,12 +61,6 @@ type
       const FindPosition: TPoint; FindData: Pointer; StartIndex: Integer; Direction: TSearchDirection;
       Wrap: Boolean; var Index: Integer);
     procedure ListSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
-    { the events every list and tree shares: go to on a double click or Enter, the one a command
-      acts on }
-    procedure ViewDblClick(Sender: TObject);
-    procedure ViewKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-    procedure ViewEnter(Sender: TObject);
-    procedure ViewMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
   private
     FCI: TCodeInsight;
     FModel: TCIBrowseModel;
@@ -75,7 +69,6 @@ type
     FListSyms: TList;                // its symbols in order
     FDetailTabs: TSdTabStrip;        // Scope, Inheritance, References
     FDetailRows: TStringList;        // its rows: captions, Objects the symbols (nil: a unit not browsed)
-    FLast: TWinControl;              // the list or tree a command acts on
     FCurrent: TCIBrowseSym;          // the symbol on the detail side
     FRefs: TStringList;              // References: file#9line#9col#9text
     FFiles: TStringList;             // the project's files at the last Rebuild
@@ -114,7 +107,6 @@ type
     function ChosenSym(V: TWinControl): TCIBrowseSym;
     function Target(V: TWinControl; out FileName: string; out Line, Col: Integer): Boolean;
     procedure Go(Sym: TCIBrowseSym);
-    function TreeText(Tree: TTreeView; Max: Integer): string;
   protected
     function ShownFirst: TWinControl; override;
     function ShownSecond: TWinControl; override;
@@ -133,7 +125,7 @@ type
     function FindSym(const FileName: string; Line: Integer): TCIBrowseSym;
     function CanGoto: Boolean;
     procedure GotoSelected;
-    procedure Choose;                { Enter, a double click: OnChoose (the owner's Go to Declaration), else GotoSelected }
+    procedure Choose; override;      { Enter, a double click: OnChoose (the owner's Go to Declaration), else GotoSelected }
     { Browse: the symbol of the chosen node (a member, an ancestor, a used unit) becomes the one
       on the detail side - its scope, inheritance, references; Back: the one before }
     function CanBrowse: Boolean;
@@ -867,31 +859,6 @@ begin
   Go(S);
 end;
 
-procedure TSdBrowser.ViewDblClick(Sender: TObject);
-begin
-  FLast := TWinControl(Sender);
-  Choose;
-end;
-
-procedure TSdBrowser.ViewKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-begin
-  if Key = VK_RETURN then
-  begin
-    FLast := TWinControl(Sender);
-    Choose;
-    Key := 0;
-  end;
-end;
-
-procedure TSdBrowser.ViewEnter(Sender: TObject);
-begin
-  FLast := TWinControl(Sender);
-end;
-
-procedure TSdBrowser.ViewMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
-begin
-  FLast := TWinControl(Sender);
-end;
 
 { --- the data --- }
 
@@ -1019,21 +986,6 @@ end;
 
 { --- test mode --- }
 
-function TSdBrowser.TreeText(Tree: TTreeView; Max: Integer): string;
-var
-  N: TTreeNode;
-  K: Integer;
-begin
-  Result := '';
-  N := Tree.Items.GetFirstNode;
-  K := 0;
-  while (N <> nil) and (K < Max) do
-  begin
-    Result := Result + StringOfChar('>', N.Level) + N.Text + ';';
-    N := N.GetNext;
-    Inc(K);
-  end;
-end;
 
 function TSdBrowser.DebugText: string;
 var

@@ -31,13 +31,30 @@ type
   TLensKinds = array of TLensKind;
 
   { the lenses of a text, in its order: each declaration's name (Names, its place Offsets), the line it
-    begins on (Lines, 0-based: a routine's heading, with 'class'), how many places name it (Refs) }
+    begins on (Lines, 0-based: a routine's heading, with 'class'), how many places name it (Refs), whether
+    it is a routine's or a method's (Routines) }
   TLensResult = class
   public
     Count: Integer;
     Kinds: TLensKinds;
     Names: TStringDynArray;
     Offsets, Lines, Refs: TIntegerDynArray;
+    Routines: TBooleanDynArray;
+  end;
+
+  { a unit's declarations by their places: offset -> path ('TFOO.BAR', 'HELPER'; the implementations of
+    its routines and methods too, but not those of nested routines) }
+  TPathMap = class
+  private
+    FOfs: TIntegerDynArray;
+    FPaths: TStringDynArray;
+    FCount: Integer;
+    procedure Add(Ofs: Integer; const Path: string);
+    procedure Collect(Tab: TSymTable; const Prefix: string);
+    procedure Sort;
+  public
+    constructor Create(U: TUnitInfo);
+    function PathAt(Ofs: Integer): string;   // '': no declaration begins there
   end;
 
   { a file's stamp - it is the same while its text is (the open page's version, the file's age) }
@@ -71,12 +88,15 @@ type
 
 { the places that name the declaration at Offset of FileName's text, in Files (FileName's first): code
   insight's places (TCIPlace, the caller frees them) without those that declare it and the class of a method's
-  implementation heading in FileName. False: none }
+  implementation heading in FileName; Info (nil: not wanted) - the symbol whose places they are. False: none }
 function LensPlaces(CI: TCodeInsight; const FileName, Source: string; Offset: Integer; Files: TStrings;
-  Places: TList): Boolean;
+  Places: TList; Info: PCISymbolInfo = nil): Boolean;
 
 { the text of a lens: 'N references' }
 function LensText(Refs: Integer): string;
+
+{ a file's name as the counts compare them: whole, in upper case }
+function NormName(const FileName: string): string;
 
 implementation
 
@@ -84,20 +104,6 @@ uses
   SdPasLex, SdRefactor;
 
 type
-  { a unit's declarations by their places: offset -> path }
-  TPathMap = class
-  private
-    FOfs: TIntegerDynArray;
-    FPaths: TStringDynArray;
-    FCount: Integer;
-    procedure Add(Ofs: Integer; const Path: string);
-    procedure Collect(Tab: TSymTable; const Prefix: string);
-    procedure Sort;
-  public
-    constructor Create(U: TUnitInfo);
-    function PathAt(Ofs: Integer): string;
-  end;
-
   TLensEntry = class
   public
     Stamp: string;
@@ -302,9 +308,9 @@ begin
 end;
 
 function LensPlaces(CI: TCodeInsight; const FileName, Source: string; Offset: Integer; Files: TStrings;
-  Places: TList): Boolean;
+  Places: TList; Info: PCISymbolInfo): Boolean;
 var
-  Info: TCISymbolInfo;
+  Sym: TCISymbolInfo;
   U: TUnitInfo;
   Decl: TBits;
   I: Integer;
@@ -312,7 +318,8 @@ var
   This: string;
 begin
   Result := False;
-  if not CI.SymbolPlaces(FileName, Source, Offset + 1, Files, Info, Places) then Exit;
+  if not CI.SymbolPlaces(FileName, Source, Offset + 1, Files, Sym, Places) then Exit;
+  if Info <> nil then Info^ := Sym;
   U := ParseText(CI, FileName, Source);
   Decl := DeclPlaces(U, Source);
   try
@@ -548,7 +555,7 @@ var
   This, Target: string;
   I: Integer;
 
-  procedure AddLens(Kind: TLensKind; S: TSymbol; Ofs: Integer);
+  procedure AddLens(Kind: TLensKind; S: TSymbol; Ofs: Integer; Routine: Boolean = False);
   var
     Path: string;
     J, Refs, Col: Integer;
@@ -564,12 +571,14 @@ var
       SetLength(Res.Offsets, Length(Res.Kinds));
       SetLength(Res.Lines, Length(Res.Kinds));
       SetLength(Res.Refs, Length(Res.Kinds));
+      SetLength(Res.Routines, Length(Res.Kinds));
     end;
     Res.Kinds[Res.Count] := Kind;
     Res.Names[Res.Count] := S.Name;
     Res.Offsets[Res.Count] := S.DeclStart;
     Res.Lines[Res.Count] := U.LineOfOffset(Ofs, Col) - 1;
     Res.Refs[Res.Count] := Refs;
+    Res.Routines[Res.Count] := Routine;
     Inc(Res.Count);
   end;
 
@@ -613,19 +622,22 @@ var
     Kd: TLensKind;
     Nm: string;
     O, L, R: Integer;
+    Ro: Boolean;
   begin
     N := Res.Count;
     for J := 1 to N - 1 do
     begin
       Kd := Res.Kinds[J]; Nm := Res.Names[J]; O := Res.Offsets[J]; L := Res.Lines[J]; R := Res.Refs[J];
+      Ro := Res.Routines[J];
       K := J;
       while (K > 0) and (Res.Offsets[K - 1] > O) do
       begin
         Res.Kinds[K] := Res.Kinds[K - 1]; Res.Names[K] := Res.Names[K - 1]; Res.Offsets[K] := Res.Offsets[K - 1];
-        Res.Lines[K] := Res.Lines[K - 1]; Res.Refs[K] := Res.Refs[K - 1];
+        Res.Lines[K] := Res.Lines[K - 1]; Res.Refs[K] := Res.Refs[K - 1]; Res.Routines[K] := Res.Routines[K - 1];
         Dec(K);
       end;
       Res.Kinds[K] := Kd; Res.Names[K] := Nm; Res.Offsets[K] := O; Res.Lines[K] := L; Res.Refs[K] := R;
+      Res.Routines[K] := Ro;
     end;
   end;
 
@@ -674,7 +686,7 @@ begin
     begin
       R := TRoutineSym(U.ImplRoutines[I]);
       if (R.Owner is TRoutineSym) or (R.Name = '') then Continue;
-      if R.HeadStart > 0 then AddLens(lkAbove, R, R.HeadStart) else AddLens(lkAbove, R, R.DeclStart);
+      if R.HeadStart > 0 then AddLens(lkAbove, R, R.HeadStart, True) else AddLens(lkAbove, R, R.DeclStart, True);
     end;
     AddTable(U.IntfSyms);
     AddTable(U.ImplSyms);

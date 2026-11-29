@@ -10,13 +10,18 @@
 unit SdInsight;
 
 { D7 Studio - IDE Insight (View | IDE Insight, Ctrl+.): one box that finds what the IDE has -
-  commands, files, Options pages, components, desktops - by a part of its name. A pop-up at the top
+  commands, files, Options pages and their settings, components, desktops - by a part of its name. A pop-up at the top
   of the main window: the search box over a list in groups, one per kind, each group's entries in
   this order: those chosen before (the newest first), those whose name starts with the text, those
   that hold it further on (or match its mask with * and ?). Up, Down, Page Up and Page Down move in
   the list; Enter or a click takes the entry, Esc or a click outside the pop-up closes it. Without a
-  text the list shows the entries chosen before.
-  The caller makes the entries and does what the one chosen stands for (TMainForm.ShowInsight). }
+  text the list shows the entries chosen before under one heading, Recently Used, newest first, each
+  with its kind at the right; Delete takes the selected one off it, and its last row, Clear Recently
+  Used, empties it.
+  The caller makes the entries and does what the one chosen stands for (TMainForm.ShowInsight). Go to
+  Symbol (Search | Go to Symbol, TMainForm.GotoSymbol) is the same pop-up over the project's symbols,
+  matched by TSdNameFilter.Score - CamelCase, the best match first -, with its own list of entries
+  chosen before. }
 
 interface
 
@@ -24,7 +29,7 @@ uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ImgList;
 
 type
-  TInsightKind = (ikCommand, ikFile, ikOption, ikComponent, ikDesktop);
+  TInsightKind = (ikCommand, ikFile, ikOption, ikSetting, ikComponent, ikDesktop, ikSymbol);
 
   { one thing to find }
   TInsightEntry = class
@@ -32,7 +37,7 @@ type
     Kind: TInsightKind;
     Name: string;             // what the text is matched with, and the row's text
     Detail: string;           // in grey after the name: a menu's path, a folder, a section
-    Shortcut: string;         // at the row's right
+    Shortcut: string;         // at the row's right (a symbol's: its file and line)
     ImageIndex: Integer;      // its icon in the images (-1: none) ...
     ComponentClass: TClass;   // ... or a component's palette icon
     Key: string;              // what identifies it among the entries chosen before
@@ -57,8 +62,19 @@ type
     FEntries: TList;              // of TInsightEntry, the caller's
     FImages: TCustomImageList;
     FRecent: TStrings;            // the keys of the entries chosen before, newest first
+    FSection: string;             // ... their section of the settings
     FChosen: TInsightEntry;
+    FRecentMode: Boolean;         // no text: the list is the entries chosen before
+    FClearEntry: TInsightEntry;   // the row that empties them, the list's last in that mode
+    FMaxHeight: Integer;          // the client height as designed: the most the list makes it
+    FListFrame: Integer;          // the list's border, top and bottom
+    FListGap: Integer;            // the margin under the list
     procedure Refill;
+    procedure FitHeight;
+    procedure TakePicks(From, Picks: TStringList);
+    procedure FillRecent;
+    procedure ForgetRow(Index: Integer);
+    procedure RecentChanged;
     procedure MoveSelection(Delta: Integer);
     procedure ChooseRow(Index: Integer);
     procedure WMNCPaint(var Message: TWMNCPaint); message WM_NCPAINT;
@@ -66,19 +82,28 @@ type
   protected
     procedure CreateParams(var Params: TCreateParams); override;
   public
+    destructor Destroy; override;
     { the entry chosen among Entries (nil: none) - Images the icons of their ImageIndex, Recent the
-      keys of those chosen before, newest first; the pop-up at the top of Owner, centred }
+      keys of those chosen before, newest first, from which the keys taken off in the pop-up (Delete,
+      Clear Recently Used) are deleted - and the settings' list Section with them, at once; Cue the
+      search box's grey text; the pop-up at the top of Owner, centred }
     class function Execute(Owner: TCustomForm; Entries: TList; Images: TCustomImageList;
-      Recent: TStrings): TInsightEntry;
+      Recent: TStrings; const Section, Cue: string): TInsightEntry;
   end;
 
 { a new entry, added to Entries (a list of TInsightEntry) }
 function AddInsightEntry(Entries: TList; Kind: TInsightKind; const Name, Detail, Key: string): TInsightEntry;
+{ Entries and their entries freed }
+procedure FreeInsightEntries(Entries: TList);
 
 const
   { the settings' section of the entries chosen before, and how many it keeps }
   InsightSection = 'IDE Insight';
+  GotoSymbolSection = 'Go to Symbol';
   InsightRecentMax = 50;
+  { the search box's grey text }
+  InsightCue = 'Search commands, files, options, settings, components and desktops';
+  GotoSymbolCue = 'Go to a type, routine, method, constant or variable of the project group';
 
 var
   InsightForm: TInsightForm;
@@ -86,18 +111,28 @@ var
 implementation
 
 uses
-  SdUI, SdCompBar;
+  SdUI, SdCompBar, SdIcons, SdSettings;
 
 {$R *.dfm}
 
 const
-  KindCaptions: array[TInsightKind] of string = ('Commands', 'Files', 'Options', 'Components', 'Desktops');
+  KindCaptions: array[TInsightKind] of string = ('Commands', 'Files', 'Options', 'Settings', 'Components',
+    'Desktops', 'Symbols');
+  { an entry's kind at the right of its row among the entries chosen before }
+  KindNames: array[TInsightKind] of string = ('Command', 'File', 'Option', 'Setting', 'Component', 'Desktop',
+    'Symbol');
+  RecentCaption = 'Recently Used';
   { the most entries of a kind the list shows }
   MaxPerKind = 50;
   { the icon column: as wide as a component's palette icon }
   IconColumn = 24;
   IconLeft = 6;
   TextLeft = IconLeft + IconColumn + 8;
+
+var
+  { a pop-up is shown: the main window's shortcuts still reach it (Ctrl+T, Ctrl+. typed into it), and
+    they open no second one over it }
+  PopupShown: Boolean;
 
 constructor TInsightEntry.Create(AKind: TInsightKind; const AName, ADetail, AKey: string);
 begin
@@ -115,15 +150,29 @@ begin
   Entries.Add(Result);
 end;
 
+procedure FreeInsightEntries(Entries: TList);
+var
+  I: Integer;
+begin
+  if Entries = nil then Exit;
+  for I := 0 to Entries.Count - 1 do TObject(Entries[I]).Free;
+  Entries.Free;
+end;
+
 { ---------------------------------------------------------------- the pop-up }
 
 procedure TInsightForm.FormCreate(Sender: TObject);
 begin
   UIPrepareForm(Self);
   if UILayoutPass then Exit;
-  UICueBanner(edSearch, 'Search commands, files, options, components and desktops', True);
   { its rows fit its width (cut with an ellipsis): no horizontal range, and the row heights are its own }
   UINoListTracking(lbItems);
+end;
+
+destructor TInsightForm.Destroy;
+begin
+  FClearEntry.Free;
+  inherited;
 end;
 
 { another window took the activation - a click outside the pop-up, on the IDE or another program: the pop-up
@@ -149,14 +198,14 @@ end;
 
 { the list for the text: a heading (no object) over each kind's entries - those chosen before
   first, newest first, then what the list dialogs' filter keeps (FillFiltered: the names the text
-  begins, then those it is in); without a text only those chosen before }
+  begins, then those it is in; the symbols' by FillFuzzy, the best match first); without a text those
+  chosen before alone (FillRecent) }
 procedure TInsightForm.Refill;
 var
   K: TInsightKind;
   All, Found, Picks: TStringList;
   E: TInsightEntry;
-  I, R, Start: Integer;
-  NoText: Boolean;
+  I, Start: Integer;
 
   procedure Add(E: TObject);
   begin
@@ -164,14 +213,15 @@ var
   end;
 
 begin
-  NoText := Trim(edSearch.Text) = '';
+  FRecentMode := Trim(edSearch.Text) = '';
   All := TStringList.Create;
   Found := TStringList.Create;
   Picks := TStringList.Create;
   lbItems.Items.BeginUpdate;
   try
     lbItems.Items.Clear;
-    for K := Low(K) to High(K) do
+    if FRecentMode then FillRecent
+    else for K := Low(K) to High(K) do
     begin
       All.Clear;
       for I := 0 to FEntries.Count - 1 do
@@ -179,20 +229,9 @@ begin
         E := TInsightEntry(FEntries[I]);
         if E.Kind = K then All.AddObject(E.Name, E);
       end;
-      FillFiltered(edSearch.Text, All, Found);
-      Picks.Clear;
-      for I := Found.Count - 1 downto 0 do
-      begin
-        R := FRecent.IndexOf(TInsightEntry(Found.Objects[I]).Key);
-        if R >= 0 then
-        begin
-          Picks.AddObject(Format('%.4d', [R]), Found.Objects[I]);
-          Found.Delete(I);
-        end;
-      end;
-      if NoText then Found.Clear;
+      if K = ikSymbol then FillFuzzy(edSearch.Text, All, Found) else FillFiltered(edSearch.Text, All, Found);
+      TakePicks(Found, Picks);
       if Picks.Count + Found.Count = 0 then Continue;
-      Picks.Sort;
       lbItems.Items.Add(KindCaptions[K]);
       Start := lbItems.Items.Count;
       for I := 0 to Picks.Count - 1 do Add(Picks.Objects[I]);
@@ -204,8 +243,103 @@ begin
     Found.Free;
     All.Free;
   end;
+  FitHeight;
   { the first entry; a heading is never chosen }
   if lbItems.Items.Count > 1 then lbItems.ItemIndex := 1 else lbItems.ItemIndex := -1;
+end;
+
+{ the pop-up as high as its rows need, up to its designed height (the list scrolls beyond it); no
+  rows: the search box alone, the list hidden }
+procedure TInsightForm.FitHeight;
+var
+  I, H, Rows: Integer;
+begin
+  Rows := 0;
+  { the rows' heights as the list has them (the list's padding included) }
+  for I := 0 to lbItems.Items.Count - 1 do
+  begin
+    Inc(Rows, lbItems.Perform(LB_GETITEMHEIGHT, I, 0));
+    if Rows > FMaxHeight then Break;
+  end;
+  if Rows = 0 then
+  begin
+    lbItems.Visible := False;
+    ClientHeight := 2 * edSearch.Top + edSearch.Height;
+    Exit;
+  end;
+  H := lbItems.Top + FListFrame + Rows + FListGap;
+  if H > FMaxHeight then H := FMaxHeight;
+  ClientHeight := H;
+  lbItems.Height := H - lbItems.Top - FListGap;
+  lbItems.Visible := True;
+end;
+
+{ the entries of From chosen before, moved into Picks, newest first }
+procedure TInsightForm.TakePicks(From, Picks: TStringList);
+var
+  I, R: Integer;
+begin
+  Picks.Clear;
+  for I := From.Count - 1 downto 0 do
+  begin
+    R := FRecent.IndexOf(TInsightEntry(From.Objects[I]).Key);
+    if R >= 0 then
+    begin
+      Picks.AddObject(Format('%.4d', [R]), From.Objects[I]);
+      From.Delete(I);
+    end;
+  end;
+  Picks.Sort;
+end;
+
+{ the entries chosen before that are there now, newest first, every kind under one heading, then the
+  row that empties them; nothing when there are none }
+procedure TInsightForm.FillRecent;
+var
+  All, Picks: TStringList;
+  I: Integer;
+begin
+  All := TStringList.Create;
+  Picks := TStringList.Create;
+  try
+    for I := 0 to FEntries.Count - 1 do All.AddObject('', TObject(FEntries[I]));
+    TakePicks(All, Picks);
+    if Picks.Count = 0 then Exit;
+    lbItems.Items.Add(RecentCaption);
+    for I := 0 to Picks.Count - 1 do
+      lbItems.Items.AddObject(TInsightEntry(Picks.Objects[I]).Name, Picks.Objects[I]);
+    lbItems.Items.AddObject(FClearEntry.Name, FClearEntry);
+  finally
+    Picks.Free;
+    All.Free;
+  end;
+end;
+
+{ a row's entry taken off those chosen before (Delete); the selection stays at its place, on the last
+  of them when it was the last }
+procedure TInsightForm.ForgetRow(Index: Integer);
+var
+  E: TInsightEntry;
+  R: Integer;
+begin
+  if (Index < 0) or (Index >= lbItems.Items.Count) then Exit;
+  E := TInsightEntry(lbItems.Items.Objects[Index]);
+  if (E = nil) or (E = FClearEntry) then Exit;
+  R := FRecent.IndexOf(E.Key);
+  if R < 0 then Exit;
+  FRecent.Delete(R);
+  RecentChanged;
+  { the rows: the heading, the entries, Clear Recently Used }
+  if Index > lbItems.Items.Count - 2 then Index := lbItems.Items.Count - 2;
+  if Index >= 1 then lbItems.ItemIndex := Index;
+end;
+
+{ the entries chosen before changed in the pop-up: into the settings at once - the IDE may close (and
+  save them) while the pop-up is still open, before Execute returns - and the list again }
+procedure TInsightForm.RecentChanged;
+begin
+  SetRecent(FSection, FRecent);
+  Refill;
 end;
 
 procedure TInsightForm.edSearchChange(Sender: TObject);
@@ -246,6 +380,8 @@ begin
     VK_NEXT: MoveSelection(Page);
     VK_RETURN: ChooseRow(lbItems.ItemIndex);
     VK_ESCAPE: ModalResult := mrCancel;
+    { the search box is empty then: Delete has nothing to do there }
+    VK_DELETE: if FRecentMode then ForgetRow(lbItems.ItemIndex) else Exit;
   else
     Exit;
   end;
@@ -261,6 +397,13 @@ end;
 procedure TInsightForm.ChooseRow(Index: Integer);
 begin
   if (Index < 0) or (Index >= lbItems.Items.Count) or (lbItems.Items.Objects[Index] = nil) then Exit;
+  if lbItems.Items.Objects[Index] = FClearEntry then
+  begin
+    { the pop-up stays, empty, for a search }
+    FRecent.Clear;
+    RecentChanged;
+    Exit;
+  end;
   FChosen := TInsightEntry(lbItems.Items.Objects[Index]);
   ModalResult := mrOk;
 end;
@@ -281,7 +424,7 @@ begin
 end;
 
 { a heading: its kind in grey, bold; an entry: its icon, its name, the detail in grey after it, the
-  shortcut at the right }
+  shortcut at the right - among the entries chosen before, its kind at the right and the shortcut before it }
 procedure TInsightForm.lbItemsDrawItem(Control: TWinControl; Index: Integer; Rect: TRect;
   State: TOwnerDrawState);
 const
@@ -292,6 +435,18 @@ var
   R: TRect;
   Fore, Grey: TColor;
   W: Integer;
+
+  { S in grey at the right of what is left of the row, which then ends 16 px before it }
+  procedure RightText(const S: string);
+  var
+    T: TRect;
+  begin
+    W := UITextWidth(C.Handle, S);
+    T := Classes.Rect(R.Right - W, R.Top, R.Right, R.Bottom);
+    UIText(C.Handle, S, T, Line, Grey);
+    R.Right := T.Left - 16;
+  end;
+
 begin
   C := lbItems.Canvas;
   E := TInsightEntry(lbItems.Items.Objects[Index]);
@@ -322,13 +477,8 @@ begin
     FImages.Draw(C, Rect.Left + IconLeft + (IconColumn - FImages.Width) div 2,
       Rect.Top + (Rect.Bottom - Rect.Top - FImages.Height) div 2, E.ImageIndex);
   R := Classes.Rect(Rect.Left + TextLeft, Rect.Top, Rect.Right - 8, Rect.Bottom);
-  if E.Shortcut <> '' then
-  begin
-    W := UITextWidth(C.Handle, E.Shortcut);
-    R.Left := R.Right - W;
-    UIText(C.Handle, E.Shortcut, R, Line, Grey);
-    R := Classes.Rect(Rect.Left + TextLeft, Rect.Top, R.Left - 16, Rect.Bottom);
-  end;
+  if FRecentMode and (E <> FClearEntry) then RightText(KindNames[E.Kind]);
+  if E.Shortcut <> '' then RightText(E.Shortcut);
   W := UITextWidth(C.Handle, E.Name);
   UIText(C.Handle, E.Name, R, Line, Fore);
   if (E.Detail <> '') and (R.Left + W + 12 < R.Right) then
@@ -339,17 +489,29 @@ begin
 end;
 
 class function TInsightForm.Execute(Owner: TCustomForm; Entries: TList; Images: TCustomImageList;
-  Recent: TStrings): TInsightEntry;
+  Recent: TStrings; const Section, Cue: string): TInsightEntry;
 var
   F: TInsightForm;
   P: TPoint;
 begin
   Result := nil;
-  F := TInsightForm.Create(Owner);
+  if PopupShown then Exit;
+  PopupShown := True;
+  F := nil;
   try
+    F := TInsightForm.Create(Owner);
     F.FEntries := Entries;
     F.FImages := Images;
     F.FRecent := Recent;
+    F.FSection := Section;
+    { the window's title, which no caption shows: the command's name, as the section's }
+    F.Caption := Section;
+    UICueBanner(F.edSearch, Cue, True);
+    F.FClearEntry := TInsightEntry.Create(ikCommand, 'Clear Recently Used', 'Delete removes the selected entry', '');
+    F.FClearEntry.ImageIndex := IconIndex(iiDelete);
+    F.FMaxHeight := F.ClientHeight;
+    F.FListFrame := F.lbItems.Height - F.lbItems.ClientHeight;
+    F.FListGap := F.ClientHeight - F.lbItems.Top - F.lbItems.Height;
     P := Owner.ClientToScreen(Point(0, 0));
     F.Left := P.X + (Owner.ClientWidth - F.Width) div 2;
     F.Top := P.Y + 8;
@@ -363,6 +525,7 @@ begin
     if GetActiveWindow = F.Handle then SetActiveWindow(Owner.Handle);
   finally
     F.Free;
+    PopupShown := False;
   end;
 end;
 

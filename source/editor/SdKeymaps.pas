@@ -98,10 +98,11 @@ const
     'Shift+Ctrl+K P=FoldNested', 'Shift+Ctrl+K R=FoldRegions', 'Shift+Ctrl+K O=FoldingOnOff');
 
   { Delphi 7's Default keymapping: what its editor has besides the menus' shortcuts - the
-    WordStar block chords, the bookmarks by chord, Ctrl+Y, Ctrl+T and Ctrl+N (its LookupKeyBinding finds
-    Ctrl+N: measured) }
-  DefaultMap: array[0..41] of string = (
-    'Ctrl+Y=DeleteLine', 'Shift+Ctrl+Y=DeleteToLineEnd', 'Ctrl+T=DeleteWordRight', 'Ctrl+BkSp=DeleteWordLeft',
+    WordStar block chords, the bookmarks by chord, Ctrl+Y and Ctrl+N (its LookupKeyBinding finds
+    Ctrl+N: measured). Not its Ctrl+T (delete the word at the right): that is Search | Go to Symbol's
+    shortcut here; Ctrl+Del deletes the word (Scintilla's own key) }
+  DefaultMap: array[0..40] of string = (
+    'Ctrl+Y=DeleteLine', 'Shift+Ctrl+Y=DeleteToLineEnd', 'Ctrl+BkSp=DeleteWordLeft',
     'Ctrl+N=InsertLine',
     'Ctrl+K B=BlockBegin', 'Ctrl+K K=BlockEnd', 'Ctrl+K L=BlockLine', 'Ctrl+K T=BlockWord',
     'Ctrl+K C=BlockCopy', 'Ctrl+K V=BlockMove', 'Ctrl+K Y=BlockDelete', 'Ctrl+K H=BlockHide',

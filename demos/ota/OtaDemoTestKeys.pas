@@ -14,7 +14,7 @@ unit OtaDemoTestKeys;
   with Ctrl, Shift and Alt in the thread's key state (no key of the real keyboard is involved).
 
   Checked as Delphi 7 does it (measured in its IDE): an expert's binding takes its key from the IDE's
-  key mapping - after krNextProc or krUnhandled Ctrl+Y and Ctrl+T do nothing -, krHandled keeps it;
+  key mapping - after krNextProc or krUnhandled Ctrl+Y and Ctrl+N do nothing -, krHandled keeps it;
   a binding goes before a menu's shortcut (Ctrl+Alt+M: View | Debug Windows | Modules); a sequence
   of the experts' does not break the IDE's own chords that begin with the same key (Ctrl+K 1 still
   sets bookmark 1); sequences of three keys; kfImplicitShift binds no Shift form; a binding removed
@@ -138,7 +138,7 @@ begin
   BindingServices.AddKeyBinding([ShortCut(Ord('Q'), [ssCtrl, ssAlt])], FTests.KeyOlder, nil);
   BindingServices.AddMenuCommand(mcClipCopy, FTests.KeyCopy, nil);
   BindingServices.SetDefaultKeyProc(FTests.KeyDefault, nil, TestKeyboard);
-  BindingServices.AddKeyBinding([ShortCut(Ord('T'), [ssCtrl])], FTests.KeyUnh, nil);
+  BindingServices.AddKeyBinding([ShortCut(Ord('N'), [ssCtrl])], FTests.KeyUnh, nil);
   BindingServices.AddKeyBinding([ShortCut(VK_F12, [])], FTests.KeyBound, nil, 0, TestKeyboard);
 end;
 
@@ -391,18 +391,18 @@ begin
   ExpectInt('kfImplicitShift: Shift+Ctrl+Alt+H did not', FShiftCalls, Before + 1);
 end;
 
-{ krUnhandled: Ctrl+T's binding had it, and the IDE's Ctrl+T (delete the word) did not run }
+{ krUnhandled: Ctrl+N's binding had it, and the IDE's Ctrl+N (insert a line) did not run }
 procedure TKeyTests.Unhandled;
 var
   Before: string;
 begin
   Buffer.TopView.Position.Move(7, 1);
   Before := Line(7);
-  Key(Ord('T'), [ssCtrl]);
+  Key(Ord('N'), [ssCtrl]);
   { Delphi 7 calls it twice: as the VCL hands the key to the editor and as the window gets it
     (measured); D7 Studio once }
-  ExpectInt('Ctrl+T reached the expert''s binding (Delphi 7: twice)', FUnhCalls, IdeValue(2, 1));
-  Expect('after krUnhandled the IDE''s Ctrl+T did not run: the line is unchanged', Line(7), Before);
+  ExpectInt('Ctrl+N reached the expert''s binding (Delphi 7: twice)', FUnhCalls, IdeValue(2, 1));
+  Expect('after krUnhandled the IDE''s Ctrl+N did not run: the line is unchanged', Line(7), Before);
 end;
 
 { a binding goes before the menu's shortcut of its key: Ctrl+Alt+M is View | Debug Windows | Modules;
@@ -486,11 +486,11 @@ begin
   Mine := KeyNextProc;
   Check(TMethod(R.KeyProc).Code = TMethod(Mine).Code, 'the first is the expert''s binding');
   Check(not K.GetNextBindingRec(R), 'GetNextBindingRec: none after it');
-  if not Check(K.LookupKeyBinding([ShortCut(Ord('N'), [ssCtrl])], R), 'LookupKeyBinding(Ctrl+N): the IDE''s') then Exit;
+  if not Check(K.LookupKeyBinding([ShortCut(VK_BACK, [ssCtrl])], R), 'LookupKeyBinding(Ctrl+Backspace): the IDE''s') then Exit;
   Buffer.TopView.Position.Move(2, 1);
   N := LineCount;
   Check(K.CallKeyBindingProc(R) = krHandled, 'CallKeyBindingProc of the IDE''s command');
-  ExpectInt('the IDE''s Ctrl+N inserted a line', LineCount, N + 1);
+  ExpectInt('the IDE''s Ctrl+Backspace joined line 2 to line 1', LineCount, N - 1);
 end;
 procedure TKeyTests.CloseFile;
 var

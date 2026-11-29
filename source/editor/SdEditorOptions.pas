@@ -71,6 +71,7 @@ type
     CodeLens: Boolean;              // D7 Studio's own: Code Lens - how many places name each declaration (SdCodeLens)
     CodeLensPlace: Integer;         // ... where its counts go: CodeLensByKind, CodeLensAbove, CodeLensLineEnd
     ParamNames: Boolean;            // D7 Studio's own: the parameter names before a call's arguments (SdParamNames)
+    CompleteAllUnits: Boolean;      // D7 Studio's own: completion offers the names of the units not used, adding the unit (SdUnitIndex)
     { D7 Studio's own }
     ShowLineNumbers, ShowFolding, ShowChangeBars, HighlightBraces, HighlightOccurrences: Boolean;
     SparseLineNumbers: Boolean;     // ... the numbers of line 1, every 5th line and the caret's, dots between (TSciEdit.UpdateLineMarks)
@@ -288,6 +289,7 @@ begin
   O.CodeLens := True;
   O.CodeLensPlace := CodeLensByKind;
   O.ParamNames := False;
+  O.CompleteAllUnits := True;
   O.ShowLineNumbers := True;
   O.SparseLineNumbers := True;
   O.ShowFolding := True;
@@ -479,6 +481,7 @@ begin
     OptFlag('CodeLens', O.CodeLens, -1),
     OptInt('CodeLensPlace', O.CodeLensPlace, -1),
     OptFlag('ParamNames', O.ParamNames, -1),
+    OptFlag('CompleteAllUnits', O.CompleteAllUnits, -1),
     OptFlag('Identifiers', O.HighlightIdentifiers, -1),
     OptFlag('Blocks', O.HighlightBlocks, -1),
     OptFlag('RainbowBrackets', O.RainbowBrackets, -1),

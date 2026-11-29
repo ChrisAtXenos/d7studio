@@ -62,6 +62,7 @@ type
     procedure Grow(W, H: Integer);
     procedure ShowPage(S: TOptionsSection; Sheet: TTabSheet);
     procedure Choose(S: TOptionsSection; Page: Integer);
+    procedure FocusSetting(S: TOptionsSection);
     procedure SaveSections;
   public
     { Section, Page: the page shown first - an index of the section's pages (SdDialogs'
@@ -80,12 +81,21 @@ type
 function LayoutSection(const Name: string; out Dialog: TForm): TCustomFrame;
 
 { the names of a section's pages, in the order of its pages (the Page of Execute / ExecuteProject),
-  read from its frame's form resource: the frame is not made }
-procedure OptionsPageNames(S: TOptionsSection; Names: TStrings);
+  read from its frame's form resource: the frame is not made. Settings (nil: not wanted) gets the
+  settings on the pages - the captions of their check boxes, radio buttons, group boxes and of the
+  labels of a box -, each with its page's index as its object, and Controls the name of the control
+  each one gives the keyboard to (OptionsFocusControl) }
+procedure OptionsPageNames(S: TOptionsSection; Names: TStrings; Settings: TStrings = nil;
+  Controls: TStrings = nil);
 
 const
   SectionCaptions: array[TOptionsSection] of string = ('Environment Options', 'Editor Options',
     'Debugger Options', 'Formatter Options', 'Project Options');
+
+var
+  { a control of the section the next Options dialog opens at (its name in the section's frame, from
+    OptionsPageNames' Controls): it gets the keyboard; the dialog clears it }
+  OptionsFocusControl: string;
 
 implementation
 
@@ -161,20 +171,31 @@ end;
 
 { The frame's form resource as text: its PageControl's tab sheets are the objects one level below
   it, each sheet's Caption a line one level below the sheet (Delphi's form text indents a level by
-  two spaces). TTabSheet does not store PageIndex: the sheets come in the pages' order. }
-procedure OptionsPageNames(S: TOptionsSection; Names: TStrings);
+  two spaces). TTabSheet does not store PageIndex: the sheets come in the pages' order. The controls
+  on a sheet are the objects below it at any level; an object's properties are the lines one level
+  below it that come before its first child or its end. }
+procedure OptionsPageNames(S: TOptionsSection; Names, Settings, Controls: TStrings);
 var
   Res: TResourceStream;
   Txt: TStringStream;
-  Lines: TStringList;
-  I, Level: Integer;
-  Line, Caption: string;
-  InSheet: Boolean;
+  Lines, Seen: TStringList;
+  I, Level, Sheet, Sheets, Obj, P: Integer;
+  Line, T, Caption: string;
+  InSheet, IsObject: Boolean;
+  { the control whose properties are being read (Obj: its level, -1 none) }
+  ObjName, ObjClass, ObjCaption, ObjFocus: string;
+  ObjHidden: Boolean;
 
   function Indent(const L: string): Integer;
   begin
     Result := 0;
     while (Result < Length(L)) and (L[Result + 1] = ' ') do Inc(Result);
+  end;
+
+  { what a property line gives after its = }
+  function Value(const L: string): string;
+  begin
+    Result := Trim(Copy(L, Pos('=', L) + 1, MaxInt));
   end;
 
   { the string a Caption line gives: its literal decoded as Delphi's parser decodes it }
@@ -184,7 +205,7 @@ var
     P: TParser;
   begin
     Result := '';
-    V := TStringStream.Create(Trim(Copy(L, Pos('=', L) + 1, MaxInt)));
+    V := TStringStream.Create(Value(L));
     try
       P := TParser.Create(V);
       try
@@ -199,14 +220,46 @@ var
 
   procedure AddSheet;
   begin
-    if InSheet then Names.Add(StripHotkey(Caption));
+    if InSheet and (Names <> nil) then Names.Add(StripHotkey(Caption));
     InSheet := False;
   end;
 
+  { the control read, a setting when it is one: a check box, a radio button, a group box, or a label
+    of a box (its FocusControl) or that asks for a value (its caption ends with a colon); hidden ones
+    and those without a caption are not }
+  procedure AddSetting;
+  var
+    Text, Target, Key: string;
+  begin
+    if (Obj < 0) or (Settings = nil) or ObjHidden then Exit;
+    Text := Trim(StripHotkey(ObjCaption));
+    Target := ObjName;
+    if SameText(ObjClass, 'TLabel') then
+    begin
+      if ObjFocus <> '' then Target := ObjFocus
+      else if not AnsiEndsStr(':', Text) then Exit;
+    end
+    else if not (SameText(ObjClass, 'TCheckBox') or SameText(ObjClass, 'TRadioButton') or
+      SameText(ObjClass, 'TGroupBox')) then Exit;
+    while (Text <> '') and (Text[Length(Text)] in [':', '.']) do Delete(Text, Length(Text), 1);
+    Text := Trim(Text);
+    { once a page: Formatter's pages repeat their captions in each group }
+    Key := IntToStr(Sheet) + #9 + Text;
+    if (Text = '') or (Seen.IndexOf(Key) >= 0) then Exit;
+    Seen.Add(Key);
+    Settings.AddObject(Text, TObject(Sheet));
+    if Controls <> nil then Controls.Add(Target);
+  end;
+
 begin
-  Names.Clear;
+  if Names <> nil then Names.Clear;
+  if Settings <> nil then Settings.Clear;
+  if Controls <> nil then Controls.Clear;
   Lines := TStringList.Create;
+  Seen := TStringList.Create;
   try
+    Seen.Sorted := True;
+    Seen.CaseSensitive := False;
     Res := TResourceStream.Create(FindResourceHInstance(FindClassHInstance(SectionClasses[S])),
       UpperCase(SectionClasses[S].ClassName), RT_RCDATA);
     try
@@ -222,29 +275,67 @@ begin
     end;
     Level := -1;
     InSheet := False;
+    Sheet := -1;
+    Sheets := 0;
+    Obj := -1;
     for I := 0 to Lines.Count - 1 do
     begin
       Line := Lines[I];
+      T := Trim(Line);
       if Level < 0 then
       begin
-        if SameText(Trim(Line), 'object PageControl: TPageControl') then Level := Indent(Line);
+        if SameText(T, 'object PageControl: TPageControl') then Level := Indent(Line);
         Continue;
+      end;
+      IsObject := AnsiStartsText('object ', T);
+      { an object or an end: the properties of the control read before it are complete }
+      if IsObject or AnsiStartsText('inherited ', T) or AnsiStartsText('inline ', T) or SameText(T, 'end') then
+      begin
+        AddSetting;
+        Obj := -1;
       end;
       if Indent(Line) = Level then Break;                  // the PageControl's end
       if Indent(Line) = Level + 2 then
       begin
-        if AnsiStartsText('object ', TrimLeft(Line)) then
+        if IsObject then
         begin
           AddSheet;
-          InSheet := AnsiEndsText(': TTabSheet', TrimRight(Line));
+          InSheet := AnsiEndsText(': TTabSheet', T);
           Caption := '';
+          if InSheet then
+          begin
+            Sheet := Sheets;
+            Inc(Sheets);
+          end;
         end;
       end
-      else if InSheet and (Indent(Line) = Level + 4) and AnsiStartsText('Caption = ', TrimLeft(Line)) then
+      else if not InSheet then
+        Continue
+      else if IsObject then
+      begin
+        { "object Name: TClass" }
+        Obj := Indent(Line);
+        ObjName := Trim(Copy(T, 8, MaxInt));
+        P := Pos(':', ObjName);
+        ObjClass := Trim(Copy(ObjName, P + 1, MaxInt));
+        ObjName := Trim(Copy(ObjName, 1, P - 1));
+        ObjCaption := '';
+        ObjFocus := '';
+        ObjHidden := False;
+      end
+      else if Obj >= 0 then
+      begin
+        if Indent(Line) <> Obj + 2 then Continue;
+        if AnsiStartsText('Caption = ', T) then ObjCaption := CaptionValue(Line)
+        else if AnsiStartsText('FocusControl = ', T) then ObjFocus := Value(Line)
+        else if SameText(T, 'Visible = False') then ObjHidden := True;
+      end
+      else if (Indent(Line) = Level + 4) and AnsiStartsText('Caption = ', T) then
         Caption := CaptionValue(Line);
     end;
     AddSheet;
   finally
+    Seen.Free;
     Lines.Free;
   end;
 end;
@@ -512,7 +603,7 @@ begin
   try
     PagesOf(FFrames[S]).ActivePage := Sheet;
     { the title above the page, one line: its section in grey, then the page }
-    lblSection.Caption := SectionCaptions[S] + ' ' + WideToIde(WideChar($203A));
+    lblSection.Caption := TrimRight(UIPathText(SectionCaptions[S], ''));
     lblPage.Caption := StripHotkey(Sheet.Caption);
     lblPage.Left := lblSection.Left + lblSection.Width + lblSection.Canvas.TextWidth(' ');
     if Other then
@@ -575,6 +666,21 @@ begin
   if FRoots[S] <> nil then FRoots[S].Expand(False);
   PageTree.Selected := N;
   ShowPage(S, TTabSheet(N.Data));
+  FocusSetting(S);
+end;
+
+{ OptionsFocusControl, a control of section S, gets the keyboard when the dialog shows: a label's box,
+  a group box's first control in the tab order; one that is disabled or not there does not }
+procedure TOptionsDlg.FocusSetting(S: TOptionsSection);
+var
+  C: TComponent;
+begin
+  if OptionsFocusControl = '' then Exit;
+  C := FFrames[S].FindComponent(OptionsFocusControl);
+  OptionsFocusControl := '';
+  if C is TLabel then C := TLabel(C).FocusControl;
+  if C is TGroupBox then C := UIFirstControl(TGroupBox(C));
+  if (C is TWinControl) and TWinControl(C).CanFocus then ActiveControl := TWinControl(C);
 end;
 
 procedure TOptionsDlg.SaveSections;

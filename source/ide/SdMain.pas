@@ -28,8 +28,8 @@ uses
   SdCustomizeDlg, SdKeymaps, SdCpuView, SdDebugInspector, SdWatchViewFrame, SdTodo, SdAddTodoDlg, SdNewCompDlg, SdPackageViewFrame,
   SdPackageAddDlg, SdNavHistory, SdOptionsDlg, SdOtaCore, SdMessageView, SdResourceViewFrame, SdResources,
   SdResImage, SdResPage, SdOtaPalette, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
-  SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView,
-  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight, SdCodeLens;
+  SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdCallHierarchyFrame,
+  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix;
 
 const
   WM_SDTESTKEY = WM_APP + 76;          // test mode: the postkey command's key, from the message loop (CMTestKey)
@@ -122,7 +122,11 @@ type
     procedure PreviewViewMade(View: TSdRichView); override;
     procedure QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint); override;
     function LensCache: TLensCache; override;
-    procedure ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint); override;
+    function PeekPage(const FileName: string; out Opened: Boolean): TEditorPage; override;
+    procedure ClosePeeked(Page: TEditorPage); override;
+    procedure UnitNames(Page: TEditorPage; const Prefix: string; List: TCIItemList); override;
+    procedure UnitUsed(Page: TEditorPage; const UnitName: string; Pos: Integer); override;
+    procedure ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint; Routine: Integer); override;
   end;
 
   TMainForm = class(TForm)
@@ -272,7 +276,10 @@ type
     SearchReplaceCommand: TAction;
     SearchAgainCommand: TAction;
     SearchGoToCommand: TAction;
+    aGotoSymbol: TAction;
     aFindDecl: TAction;
+    aPeekDecl: TAction;
+    aCallHierarchy: TAction;
     aComplete: TAction;
     aTemplates: TAction;
     aParams: TAction;
@@ -569,11 +576,14 @@ type
     SearchIncrementalItem: TMenuItem;
     N11: TMenuItem;
     SearchGoToItem: TMenuItem;
+    miGotoSymbol: TMenuItem;
     N12: TMenuItem;
     SearchFindErrItem: TMenuItem;
     SearchSymbolItem: TMenuItem;
     N13: TMenuItem;
     miFindDecl: TMenuItem;
+    miPeekDecl: TMenuItem;
+    miCallHierarchy: TMenuItem;
     miComplete: TMenuItem;
     miTemplates: TMenuItem;
     miParams: TMenuItem;
@@ -914,6 +924,8 @@ type
     pmEdDbgViewCPU: TMenuItem;
     pmEdDbgSep: TMenuItem;
     pmEdFindDecl: TMenuItem;
+    pmEdPeekDecl: TMenuItem;
+    pmEdCallHierarchy: TMenuItem;
     pmEdSep1: TMenuItem;
     ecClosePage: TMenuItem;
     ecOpenFileAtCursor: TMenuItem;
@@ -1094,7 +1106,9 @@ type
     pmLog4: TMenuItem;
     pmLog5: TMenuItem;
     StructTimer: TTimer;
+    UnitIndexTimer: TTimer;
     procedure FormCreate(Sender: TObject);
+    procedure UnitIndexTimerTick(Sender: TObject);
     procedure TabsChange(Sender: TObject);
     procedure TabsMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure TabsClose(Sender: TObject; Index: Integer);
@@ -1167,6 +1181,8 @@ type
     procedure ActGroup(Sender: TObject);
     procedure ActMsgHints(Sender: TObject);
     procedure ActBrowser(Sender: TObject);
+    procedure ActCallHierarchy(Sender: TObject);
+    procedure ActPeekDecl(Sender: TObject);
     procedure ActImport(Sender: TObject);
     procedure ActTypeLib(Sender: TObject);
     procedure ActTools(Sender: TObject);
@@ -1221,7 +1237,10 @@ type
     FProject: TSdProject;            // the active project: one of FGroup's (the group owns it)
     FMatchEdit: TSciEdit;            // Find / Replace in Files: the search's own text, shown in no window
     FLensCache: TLensCache;          // Code Lens: the counts of the project's units (SdCodeLens)
+    FUnitIndex: TUnitIndex;          // completion's names of the units on the paths (SdUnitIndex)
     FLensPlaces: TList;              // ... the places LensPopup offers (TCIPlace)
+    FLensFile: string;               // ... and the routine whose lens it is (its file, its name's offset; -1: none)
+    FLensRoutine: Integer;
     FQuickFixes: TList;              // Quick Fix: the fixes of the menu last filled (TQuickFix) ...
     FQuickFixPage: TEditorPage;      // ... of an error of this page ...
     FQuickFixError: TCIError;        // ... this one
@@ -1285,6 +1304,8 @@ type
     FMsgHints: TSdMessageHints;      // View | Additional Message Info (SdMsgInfo)
     FBrowser: TSdBrowser;            // View | Browser (SdBrowserFrame)
     FBrowserPanel: TSdDockPanel;
+    FCallView: TSdCallHierarchy;     // Search | Call Hierarchy (SdCallHierarchyFrame)
+    FCallPanel: TSdDockPanel;
     FRefView: TRefactoringsView;     // Refactor: what a refactoring will change (SdRefactorView) ...
     FRefPanel: TSdDockPanel;         // ... its view of the dock
     FMacros: TSdMacroLibrary;        // the keystroke macros kept (SdMacros), [Macros] of the settings
@@ -1503,6 +1524,7 @@ type
     procedure UpdatePageItems(Menu: TMenuItem; Sorted: Boolean);
     procedure ActiveControlChange(Sender: TObject);
     procedure AddTwins(const Pairs: array of TAction);
+    function TwinCommand(A: TObject): TAction;
     procedure ApplyCompBarOptions;
     function SourceLineText(const FileName: string; Line: Integer): string;
     procedure CpuGotoAddress(Sender: TObject);
@@ -1541,10 +1563,17 @@ type
     procedure RefEditPage(P: TEditorPage; R: TRefactoring; const F: string);
     procedure ShowQuickFixMenu(P: TEditorPage; const ScreenPt: TPoint);
     function LensStamp(const FileName: string): string;
-    procedure ShowLensPlaces(Places: TList; const ScreenPt: TPoint);
+    procedure ShowLensPlaces(Places: TList; const ScreenPt: TPoint; const FileName: string; Routine: Integer);
     procedure LensPlaceExecute(Sender: TObject);
+    procedure LensHierarchyExecute(Sender: TObject);
+    procedure ShowCallHierarchy(const FileName, Source: string; Pos: Integer);
+    procedure CallHierarchyFiles(Sender: TObject; Files: TStrings);
     procedure QuickFixFill(Menu: TMenuItem; P: TEditorPage; const E: TCIError; GoToError: Boolean);
     procedure QuickFixExecute(Sender: TObject);
+    { the changes of quick fix F made in page P at once, one undo step (False: Err says why not) }
+    function ApplyQuickFix(P: TEditorPage; F: TQuickFix; out Err: string): Boolean;
+    { completion's index of the units on the paths: a pass from FromFile, read in steps (UnitIndexTimer) }
+    procedure SweepUnitIndex(const FromFile: string);
     procedure QuickFixClear;
     procedure QuickFixSubmenu(Item: TMenuItem; P: TEditorPage; const E: TCIError; GoToError: Boolean);
     function ErrorListError(out P: TEditorPage; out E: TCIError): Boolean;
@@ -1600,12 +1629,18 @@ type
     procedure ShowComponentList;
     procedure PaletteComponents(L: TStringList);
     procedure ShowInsight;
-    procedure InsightCommands(Entries: TList; Menu: TMenuItem; const Path: string);
+    procedure InsightCommand(Entries, Seen: TList; Target: TComponent; A: TBasicAction; const Name, Path: string;
+      ShortCut: TShortCut; ImageIndex: Integer);
+    procedure InsightAction(Entries, Seen: TList; A: TBasicAction; const Path: string);
+    procedure InsightCommands(Entries, Seen: TList; Menu: TMenuItem; const Path: string);
+    procedure InsightBar(Entries, Seen: TList; Bar: TToolBar; const Path: string);
     procedure InsightFiles(Entries: TList);
     procedure InsightOptions(Entries: TList);
     procedure InsightComponents(Entries: TList);
     procedure InsightDesktops(Entries: TList);
     procedure RunInsightEntry(E: TInsightEntry);
+    procedure ChooseInsightEntry(Entries: TList; const Section, Cue: string);
+    procedure GotoSymbol;
     procedure NewItems;
     procedure RefreshTodoList;
     { the experts' To-Do items (IOTAToDoServices, SdOtaToDo): collected again and shown (UpdateList),
@@ -1968,7 +2003,7 @@ var
 implementation
 
 uses
-  ShlObj, SdDbgTD32, SdCompInfoDlg, SdNewItemsDlg, SdQuickFix, SdNewThreadDlg,
+  ShlObj, SdDbgTD32, SdCompInfoDlg, SdNewItemsDlg, SdNewThreadDlg,
   SdPrintDlg, SdPasLex, SdWatchEditDlg, TypInfo, FileCtrl, CommCtrl, PropertyCategories,
   SdFormatter, SdFormatterOptions, SdDiagram, SdPEHeader, ToolsAPI, SdOtaModules, SdOtaServices,
   SdOtaDesktop, SdOtaCodeInsight, SdOtaEditWindow, SdDesignMenus, SdHints, Dialogs, SdUpdateDlg,
@@ -3120,9 +3155,60 @@ begin
   Result := FMain.FLensCache;
 end;
 
-procedure TMainServices.ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint);
+{ a file's page for Peek Definition: the open one, else one opened without being shown (its tab comes) }
+function TMainServices.PeekPage(const FileName: string; out Opened: Boolean): TEditorPage;
 begin
-  FMain.ShowLensPlaces(Places, ScreenPt);
+  Result := FMain.FindPage(ExpandPathU(FileName));
+  Opened := Result = nil;
+  if Opened then Result := FMain.OpenFile(FileName, False);
+  if Result = nil then Opened := False;
+end;
+
+procedure TMainServices.ClosePeeked(Page: TEditorPage);
+begin
+  if not FMain.FClosing and (FMain.FPages.IndexOf(Page) >= 0) then FMain.ClosePage(Page, False);
+end;
+
+{ the index's names (a pass from the page's file goes on meanwhile: the list has what it holds now) of the units
+  the page's text does not use }
+procedure TMainServices.UnitNames(Page: TEditorPage; const Prefix: string; List: TCIItemList);
+var
+  Used: TStringList;
+  InImpl: Boolean;
+begin
+  FMain.SweepUnitIndex(Page.FileName);
+  Used := TStringList.Create;
+  try
+    UsedUnits(FMain.FCodeInsight, Page.FileName, Page.GetSource, Page.Editor.CaretPos, Used, InImpl);
+    FMain.FUnitIndex.Lookup(Prefix, Used, List);
+  finally
+    Used.Free;
+  end;
+end;
+
+{ the unit into the uses clause of the part that holds Pos, as the quick fix of an undeclared name puts it there }
+procedure TMainServices.UnitUsed(Page: TEditorPage; const UnitName: string; Pos: Integer);
+var
+  F: TQuickFix;
+  Used: TStringList;
+  Err: string;
+begin
+  F := TQuickFix.Create;
+  Used := TStringList.Create;
+  try
+    F.Kind := qfAddUses;
+    F.UnitName := UnitName;
+    UsedUnits(FMain.FCodeInsight, Page.FileName, Page.GetSource, Pos, Used, F.InImpl);
+    if not FMain.ApplyQuickFix(Page, F, Err) then ShowStatus(Err);
+  finally
+    Used.Free;
+    F.Free;
+  end;
+end;
+
+procedure TMainServices.ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint; Routine: Integer);
+begin
+  FMain.ShowLensPlaces(Places, ScreenPt, Page.FileName, Routine);
 end;
 
 { a Markdown file opens in its Preview tab at the heading, any other file as File | Open opens it }
@@ -3265,6 +3351,8 @@ begin
   FLensCache := TLensCache.Create(FCodeInsight);
   FLensCache.OnFiles := RefactorFiles;
   FLensCache.OnStamp := LensStamp;
+  FUnitIndex := TUnitIndex.Create(FCodeInsight);
+  FUnitIndex.OnStamp := LensStamp;
   FLensPlaces := TList.Create;
   FGroup := TSdProjectGroup.Create;
   FNewProjectMode := omOpen;
@@ -3668,6 +3756,22 @@ begin
   FBrowserPanel := FDock.AddTab(FBrowser, 'Browser', 'Browser', FBottomPanels[BT_MESSAGES]);
   FBrowserPanel.PopupMenu := FBrowser.BrowserPopup;
   FDock.HidePanel(FBrowserPanel);
+  { Search | Call Hierarchy: a routine's callers or the routines it calls, a tab of the bottom group
+    hidden until the command shows it (wide: its two sides lie side by side) }
+  FCallView := TSdCallHierarchy.Create(Self);
+  WireViewMenu(FCallView.CallPopup, FCallView.MenuActions, ActCallHierarchy);
+  PlaceView(FCallView, FCallView.CallPopup);
+  FCallView.CallTree.Images := Icons;
+  FCallView.SiteTree.Images := Icons;
+  FCallView.Bar.Images := Icons;
+  FCallView.CodeInsight := FCodeInsight;
+  FCallView.OnGetFiles := CallHierarchyFiles;
+  FCallView.OnGoto := BrowserGoto;
+  FCallPanel := FDock.AddTab(FCallView, 'CallHierarchy', 'Call Hierarchy', FBottomPanels[BT_MESSAGES]);
+  FCallPanel.ToolBar := FCallView.Bar;
+  FCallPanel.FocusControl := FCallView.CallTree;
+  FCallPanel.PopupMenu := FCallView.CallPopup;
+  FDock.HidePanel(FCallPanel);
   { View | Type Library: a type library to read, a tab of the bottom group as well }
   FTypeLibView := TSdTypeLibView.Create(Self);
   WireViewMenu(FTypeLibView.TypeLibPopup, FTypeLibView.MenuActions, ActTypeLib);
@@ -3773,7 +3877,7 @@ begin
   FBottomPanels[BT_LOG].PopupMenu := LogPopup;
   FBottomPanels[BT_TODO].PopupMenu := FTodoView.TodoPopup;
   AddDockItems([FProjView.ProjPopup, FCodeExp.ExpPopup, FObjTree.ObjTreePopup, FInspector.InspPopup, FCompBar.CompPopup, FWatchView.WatchPopup, FDebugInsp.DebugInspPopup,
-    MsgHintsPopup, FBrowser.BrowserPopup, FTypeLibView.TypeLibPopup, FResView.ResPopup, MsgPopup, FBreakView.BreakPopup,
+    MsgHintsPopup, FBrowser.BrowserPopup, FCallView.CallPopup, FTypeLibView.TypeLibPopup, FResView.ResPopup, MsgPopup, FBreakView.BreakPopup,
     FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefView.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FFileExp.FxPopup, DockPopup]);
   { a view without a menu of its own - an expert's, made later too - has the dock's commands alone
     on its caption, its tab and its auto-hide tab (TSdDock.CaptionMenu) }
@@ -4865,6 +4969,7 @@ begin
   FSourceCache.Free;
   IDE := nil;
   FLensCache.Free;
+  FUnitIndex.Free;
   FreeObjects(FLensPlaces);
   FLensPlaces.Free;
   FCodeInsight.Free;
@@ -5701,6 +5806,7 @@ begin
     L.Add('dinsp=' + FDebugInsp.DebugText);
     L.Add('browser=' + FBrowser.DebugText);
     L.Add('browsertree=' + FBrowser.DebugTree);
+    L.Add('callhierarchy=' + FCallView.DebugText);
     L.Add('typelib=' + FTypeLibView.DebugText);
     S := FGroup.Name + '|' + FGroup.FileName + '|';
     for I := 0 to FGroup.Projects.Count - 1 do
@@ -5733,6 +5839,7 @@ begin
     if FCIProject <> nil then L.Add('ciproject=' + ExtractFileName(FCIProject.FileName))
     else L.Add('ciproject=');
     L.Add('completion=' + CompletionPopup.DebugText);
+    L.Add('unitindex=' + FUnitIndex.DebugText);
     L.Add('paramhint=' + IntToStr(Ord(ParamHint.Showing)) + '|' + ParamHint.DebugText);
     { the hover tips (SdHints): the code tip's lines, the value tip's layout and rows; the test
       command tooltip's text (a tab as \t) and bounds }
@@ -6430,6 +6537,14 @@ begin
   FBrowser.aBrBack.Enabled := FBrowser.CanBack;
   FBrowser.aBrRefresh.Enabled := FProject <> nil;
   FBrowser.aBrDetails.Checked := FBrowser.Details;
+  { Search | Call Hierarchy: a Pascal file's code; its view's commands }
+  aCallHierarchy.Enabled := Pas;
+  FCallView.aChGoto.Enabled := FCallView.CanGoto;
+  FCallView.aChGotoCall.Enabled := FCallView.CanGotoCall;
+  FCallView.aChCallers.Checked := not FCallView.Callees;
+  FCallView.aChCallees.Checked := FCallView.Callees;
+  FCallView.aChRefresh.Enabled := FCallView.HasRoot;
+  FCallView.aChDetails.Checked := FCallView.Details;
   FTypeLibView.aTlExport.Enabled := FTypeLibView.TypeLib <> nil;
   FTypeLibView.aTlRefresh.Enabled := FTypeLibView.FileName <> '';
   aMhCopy.Enabled := MsgHintsList.ItemIndex >= 0;
@@ -6497,6 +6612,7 @@ begin
   EditCreationOrderCommand.Enabled := D <> nil;
   SearchFindErrCommand.Enabled := HasProj and not FCompiler.Running;
   SearchSymbolCommand.Enabled := HasProj or Pas;
+  aGotoSymbol.Enabled := SearchSymbolCommand.Enabled;
   ProjectInformationCommand.Enabled := HasProj;
   aProjectMetrics.Enabled := HasProj;
   if FMetricsView <> nil then FMetricsView.SetState(HasProj, Pas);
@@ -6526,6 +6642,8 @@ begin
   aGotoAddress.Enabled := FDebug.ShownPaused;
   { View as Text / View as Form (Alt+F12) }
   ViewSwapSourceFormCommand.Enabled := (P <> nil) and ((P.DesignView and P.HasForm) or (P.FormOwner <> nil));
+  { Peek Definition shares Alt+F12 with it: the code of a Pascal file peeks, a form swaps (ActPeekDecl) }
+  aPeekDecl.Enabled := Pas or ViewSwapSourceFormCommand.Enabled;
   aDsnTextDFM.Enabled := (P <> nil) and P.DesignView and P.HasForm;
   aDsnTextDFM.Checked := aDsnTextDFM.Enabled and P.DfmText;
   { the editor's menu }
@@ -8157,7 +8275,6 @@ end;
 procedure TMainForm.QuickFixExecute(Sender: TObject);
 var
   P: TEditorPage;
-  R: TRefactoring;
   Err: string;
   I: Integer;
 begin
@@ -8170,15 +8287,33 @@ begin
     NavMark;
     ShowPageLine(P, FQuickFixError.Line, FQuickFixError.Col);
   end;
+  if not ApplyQuickFix(P, TQuickFix(FQuickFixes[I]), Err) then MessageBox(Handle, PChar(Err), 'Quick Fix', MB_OK or MB_ICONINFORMATION);
+end;
+
+function TMainForm.ApplyQuickFix(P: TEditorPage; F: TQuickFix; out Err: string): Boolean;
+var
+  R: TRefactoring;
+begin
   R := TRefactoring.Create(RefGetSource);
   try
-    if PlanQuickFix(R, FCodeInsight, P.FileName, P.GetSource, TQuickFix(FQuickFixes[I]), EnvOptions.ExFinishProperties, Err) then
-      RefEditPage(P, R, P.FileName)
-    else
-      MessageBox(Handle, PChar(Err), 'Quick Fix', MB_OK or MB_ICONINFORMATION);
+    Result := PlanQuickFix(R, FCodeInsight, P.FileName, P.GetSource, F, EnvOptions.ExFinishProperties, Err);
+    if Result then RefEditPage(P, R, P.FileName);
   finally
     R.Free;
   end;
+end;
+
+procedure TMainForm.SweepUnitIndex(const FromFile: string);
+begin
+  if not EditorOptions.CompleteAllUnits or (FromFile = '') then Exit;
+  FUnitIndex.Sweep(FromFile);
+  UnitIndexTimer.Enabled := FUnitIndex.Busy;
+end;
+
+{ a step of the index's pass - a budget that leaves the keyboard and the painting their turn }
+procedure TMainForm.UnitIndexTimerTick(Sender: TObject);
+begin
+  if FUnitIndex.Step(30) then UnitIndexTimer.Enabled := False;
 end;
 
 { Code Lens: a file's stamp - its page's text version while it is open, else the file's age }
@@ -8192,8 +8327,9 @@ begin
 end;
 
 { the places of a lens (TCIPlace; the menu takes them) as LensPopup at ScreenPt: an action each
-  (LensActions), "File(line): text", at most MaxLensItems }
-procedure TMainForm.ShowLensPlaces(Places: TList; const ScreenPt: TPoint);
+  (LensActions), "File(line): text", at most MaxLensItems; a routine's lens (Routine: the offset of its
+  name in FileName; -1 none) first Call Hierarchy }
+procedure TMainForm.ShowLensPlaces(Places: TList; const ScreenPt: TPoint; const FileName: string; Routine: Integer);
 const
   MaxLensItems = 40;
 var
@@ -8208,6 +8344,15 @@ begin
   FLensPlaces.Clear;
   for I := 0 to Places.Count - 1 do FLensPlaces.Add(Places[I]);
   Places.Clear;
+  FLensFile := FileName;
+  FLensRoutine := Routine;
+  if Routine >= 0 then
+  begin
+    A := NewAction(LensActions, aCallHierarchy.Caption, aCallHierarchy.Hint, 0, LensHierarchyExecute);
+    A.ImageIndex := aCallHierarchy.ImageIndex;
+    NewActionItem(LensPopup.Items, A);
+    LensPopup.Items.Add(Menus.NewLine);
+  end;
   for I := 0 to FLensPlaces.Count - 1 do
   begin
     if I = MaxLensItems then Break;
@@ -8236,6 +8381,61 @@ begin
   P := TCIPlace(FLensPlaces[I]);
   NavMark;
   ShowFileLine(P.FileName, P.Line, P.Col);
+end;
+
+{ the lens's Call Hierarchy: its routine's }
+procedure TMainForm.LensHierarchyExecute(Sender: TObject);
+var
+  Src: string;
+begin
+  if (FLensRoutine >= 0) and FCodeInsight.ReadText(FLensFile, Src) then ShowCallHierarchy(FLensFile, Src, FLensRoutine);
+end;
+
+{ the Call Hierarchy view of the routine at Pos of a file's text (Search | Call Hierarchy, the editor's
+  menu, a routine's lens) }
+procedure TMainForm.ShowCallHierarchy(const FileName, Source: string; Pos: Integer);
+begin
+  if FCallView.ShowAt(FileName, Source, Pos) then ViewDockPanel(FCallPanel)
+  else
+    MessageBox(Handle, 'Put the caret in a routine, or on the name of a routine that code insight knows.',
+      'Call Hierarchy', MB_OK or MB_ICONINFORMATION);
+end;
+
+{ the files a call hierarchy searches: those a refactoring reaches (the project group's units, the open
+  Pascal files) }
+procedure TMainForm.CallHierarchyFiles(Sender: TObject; Files: TStrings);
+begin
+  RefactorFiles(Files);
+end;
+
+{ Search | Call Hierarchy and the view's menu }
+procedure TMainForm.ActCallHierarchy(Sender: TObject);
+var
+  P: TEditorPage;
+begin
+  if Sender = aCallHierarchy then
+  begin
+    P := ActivePage;
+    if (P <> nil) and P.CodeView and P.IsPascal then ShowCallHierarchy(P.FileName, P.GetSource, P.Editor.CaretPos);
+  end
+  else if Sender = FCallView.aChGoto then FCallView.GotoSelected
+  else if Sender = FCallView.aChGotoCall then FCallView.GotoCall
+  else if Sender = FCallView.aChCallers then FCallView.Callees := False
+  else if Sender = FCallView.aChCallees then FCallView.Callees := True
+  else if Sender = FCallView.aChRefresh then FCallView.Rebuild
+  else if Sender = FCallView.aChDetails then FCallView.Details := not FCallView.Details;
+end;
+
+{ Search | Peek Definition (Alt+F12): in a Pascal file's code the declaration at the caret laid into the code
+  (TEditorPage.PeekDefinition); on a designed form or a form's text the key stays Delphi 7's View as Text / View as
+  Form, which no main menu item holds }
+procedure TMainForm.ActPeekDecl(Sender: TObject);
+var
+  P: TEditorPage;
+begin
+  P := ActivePage;
+  if (P <> nil) and P.CodeView and P.IsPascal then P.PeekDefinition
+  else if not RunEnabled(ViewSwapSourceFormCommand) then MessageBeep(0);
 end;
 
 { the changes of a refactoring to file F made in its open page P, the last first (the places before them
@@ -11075,6 +11275,7 @@ begin
   FTodo.Clear;
   ClearTodoTexts;
   FBrowser.Clear;
+  FCallView.Clear;
   if KeepDebug then Exit;
   EventLogList.Items.Clear;
   None := TStringList.Create;
@@ -12172,10 +12373,13 @@ var
   I: Integer;
   P: TSdProject;
   Defines: string;
+  Changed: Boolean;
 begin
   P := CodeInsightProject;
   { another project: its units resolve names otherwise }
-  if (P <> FCIProject) and (FLensCache <> nil) then FLensCache.Clear;
+  Changed := P <> FCIProject;
+  if Changed and (FLensCache <> nil) then FLensCache.Clear;
+  if Changed and (FUnitIndex <> nil) then FUnitIndex.Clear;
   FCIProject := P;
   { the project's conditional defines (Project | Options | Directories/Conditionals), as dcc32 gets
     them: the code they make active is the code that is read and checked (Error Insight). Set
@@ -12196,6 +12400,8 @@ begin
     FCodeInsight.UnitFiles.EndUpdate;
     FCodeInsight.SearchPath.EndUpdate;
   end;
+  { completion's names of the units on the paths: read while the IDE is idle, before the first list wants them }
+  if Changed and (P <> nil) and (FUnitIndex <> nil) then SweepUnitIndex(P.FileName);
 end;
 
 function TMainForm.CIGetSource(const FileName: string; var Source: string): Boolean;
@@ -13916,10 +14122,24 @@ end;
 { an item of the code editor's menu that is a command of the main menu under Delphi's other name }
 procedure TMainForm.ActTwin(Sender: TObject);
 var
+  A: TAction;
+begin
+  A := TwinCommand(Sender);
+  if A <> nil then A.Execute;
+end;
+
+{ the command A is a menu's twin action of (nil: A is none) }
+function TMainForm.TwinCommand(A: TObject): TAction;
+var
   I: Integer;
 begin
   for I := 0 to High(FTwins) do
-    if FTwins[I, 0] = Sender then FTwins[I, 1].Execute;
+    if FTwins[I, 0] = A then
+    begin
+      Result := FTwins[I, 1];
+      Exit;
+    end;
+  Result := nil;
 end;
 
 { pairs of twin and command }
@@ -16391,66 +16611,132 @@ begin
   end;
 end;
 
-{ View | IDE Insight: the main menu's commands, the files (open, the project group's, recent), the
-  Options pages, the palette's components while a form is designed, the desktops; the one chosen
-  is done (RunInsightEntry) and kept first among those chosen before }
+{ View | IDE Insight: the commands - the main menu's, then those only the code editor's menu, the
+  page bar's buttons and drop-downs and the page's tabs have -, the files (open, the project group's,
+  recent), the Options pages and their settings, the palette's components while a form is designed,
+  the desktops; the one chosen is done (RunInsightEntry) and kept first among those chosen before }
 procedure TMainForm.ShowInsight;
+const
+  CodeEditor = 'Code Editor';
 var
-  Entries: TList;
-  Recent: TStringList;
-  E: TInsightEntry;
-  I: Integer;
+  Entries, Seen: TList;
 begin
   Entries := TList.Create;
-  Recent := TStringList.Create;
+  Seen := TList.Create;
   try
     UpdateToolsMenu;
-    InsightCommands(Entries, MainMenu.Items, '');
+    InsightCommands(Entries, Seen, MainMenu.Items, '');
+    InsightCommands(Entries, Seen, EditorLocalMenu.Items, CodeEditor);
+    InsightBar(Entries, Seen, CodeBar, CodeEditor);
+    InsightBar(Entries, Seen, MinimapBar, CodeEditor);
+    InsightBar(Entries, Seen, DesignerBar, 'Form Designer');
+    InsightBar(Entries, Seen, DiagramBar, StripHotkey(aViewDiagram.Caption));
+    InsightBar(Entries, Seen, FileHistoryBar, StripHotkey(aViewHistory.Caption));
+    InsightAction(Entries, Seen, aViewDiagram, 'Tab');
+    InsightAction(Entries, Seen, aViewHistory, 'Tab');
     InsightFiles(Entries);
     InsightOptions(Entries);
     if ViewCompListCommand.Enabled then InsightComponents(Entries);
     InsightDesktops(Entries);
-    GetRecent(InsightSection, Recent, InsightRecentMax);
-    E := TInsightForm.Execute(Self, Entries, Icons, Recent);
+    ChooseInsightEntry(Entries, InsightSection, InsightCue);
+  finally
+    FreeInsightEntries(Entries);
+    Seen.Free;
+  end;
+end;
+
+{ IDE Insight's pop-up over Entries; the one chosen is done (RunInsightEntry) and kept first among those
+  chosen before (the settings' list Section) }
+procedure TMainForm.ChooseInsightEntry(Entries: TList; const Section, Cue: string);
+var
+  Recent: TStringList;
+  E: TInsightEntry;
+begin
+  Recent := TStringList.Create;
+  try
+    GetRecent(Section, Recent, InsightRecentMax);
+    E := TInsightForm.Execute(Self, Entries, Icons, Recent, Section, Cue);
     if E <> nil then
     begin
-      AddRecent(InsightSection, E.Key, InsightRecentMax);
+      AddRecent(Section, E.Key, InsightRecentMax);
       RunInsightEntry(E);
     end;
   finally
-    for I := 0 to Entries.Count - 1 do TObject(Entries[I]).Free;
-    Entries.Free;
     Recent.Free;
   end;
 end;
 
+{ a command's entry - Target, a menu item or an action, is what runs it; A its action (nil: none) -
+  unless Seen, the commands listed already, has its command: A, or the command A is a menu's twin of
+  (Cut of the editor's menu is Edit | Cut) }
+procedure TMainForm.InsightCommand(Entries, Seen: TList; Target: TComponent; A: TBasicAction; const Name, Path: string;
+  ShortCut: TShortCut; ImageIndex: Integer);
+var
+  E: TInsightEntry;
+begin
+  if A <> nil then
+  begin
+    if TwinCommand(A) <> nil then A := TwinCommand(A);
+    if Seen.IndexOf(A) >= 0 then Exit;
+    Seen.Add(A);
+  end;
+  E := AddInsightEntry(Entries, ikCommand, Name, Path, 'C:' + UIPathText(Path, Name));
+  if ShortCut <> 0 then E.Shortcut := ShortCutToText(ShortCut);
+  E.ImageIndex := ImageIndex;
+  E.Data := Target;
+end;
+
+{ an action's entry, when it can run now: a tool bar's button, a page's tab }
+procedure TMainForm.InsightAction(Entries, Seen: TList; A: TBasicAction; const Path: string);
+var
+  Name: string;
+begin
+  if not (A is TCustomAction) or not TCustomAction(A).Visible or not TCustomAction(A).Enabled then Exit;
+  Name := StripHotkey(TCustomAction(A).Caption);
+  if Name = '' then Name := GetShortHint(TCustomAction(A).Hint);
+  if Name <> '' then
+    InsightCommand(Entries, Seen, A, A, Name, Path, TCustomAction(A).ShortCut, TCustomAction(A).ImageIndex);
+end;
+
 { the commands of a menu and its submenus that can run now - not the lists that IDE Insight has as
-  files (Reopen, the open files of the Tabs menu) -, each with the path of menus above it }
-procedure TMainForm.InsightCommands(Entries: TList; Menu: TMenuItem; const Path: string);
+  files (Reopen, the open files of the Tabs menu), nor Quick Fix of the editor's menu (its fixes
+  are made as it opens) -, each with the path of menus above it }
+procedure TMainForm.InsightCommands(Entries, Seen: TList; Menu: TMenuItem; const Path: string);
 var
   I: Integer;
   Item: TMenuItem;
-  Name, Sub: string;
-  E: TInsightEntry;
+  Name: string;
 begin
   for I := 0 to Menu.Count - 1 do
   begin
     Item := Menu[I];
     if not Item.Visible or not Item.Enabled or Item.IsLine or (Item = FileClosedFilesItem) or
-      (Item.Parent = WindowsMenu) and (Item.Action is TCustomAction) and
+      (Item = pmEdQuickFix) or (Item.Parent = WindowsMenu) and (Item.Action is TCustomAction) and
       (TCustomAction(Item.Action).ActionList = WindowActions) then Continue;
     Name := StripHotkey(Item.Caption);
     if Name = '' then Continue;
-    if Path = '' then Sub := Name else Sub := Path + ' ' + WideToIde(WideChar($203A)) + ' ' + Name;
     if Item.Count > 0 then
-      InsightCommands(Entries, Item, Sub)
+      InsightCommands(Entries, Seen, Item, UIPathText(Path, Name))
     else
-    begin
-      E := AddInsightEntry(Entries, ikCommand, Name, Path, 'C:' + Sub);
-      if Item.ShortCut <> 0 then E.Shortcut := ShortCutToText(Item.ShortCut);
-      E.ImageIndex := Item.ImageIndex;
-      E.Data := Item;
-    end;
+      InsightCommand(Entries, Seen, Item, Item.Action, Name, Path, Item.ShortCut, Item.ImageIndex);
+  end;
+end;
+
+{ the commands of a page bar's tool bar: its buttons' and those of their drop-downs (under the
+  button's name) }
+procedure TMainForm.InsightBar(Entries, Seen: TList; Bar: TToolBar; const Path: string);
+var
+  I: Integer;
+  B: TToolButton;
+begin
+  for I := 0 to Bar.ButtonCount - 1 do
+  begin
+    B := Bar.Buttons[I];
+    if not B.Visible or (B.Style in [tbsSeparator, tbsDivider]) then Continue;
+    if B.DropdownMenu <> nil then
+      InsightCommands(Entries, Seen, B.DropdownMenu.Items, UIPathText(Path, StripHotkey(B.Caption)))
+    else
+      InsightAction(Entries, Seen, B.Action, Path);
   end;
 end;
 
@@ -16498,30 +16784,45 @@ begin
   end;
 end;
 
-{ every page of Environment, Editor, Debugger, Formatter and Project Options }
+{ every page of Environment, Editor, Debugger, Formatter and Project Options, and the settings on
+  them (Text: the control that gets the keyboard) }
 procedure TMainForm.InsightOptions(Entries: TList);
 var
   S: TOptionsSection;
-  L: TStringList;
+  Pages, Settings, Controls: TStringList;
   I: Integer;
-  E: TInsightEntry;
+  Page: string;
+
+  function Add(Kind: TInsightKind; const Name, Detail, Key: string; PageIndex: Integer): TInsightEntry;
+  begin
+    Result := AddInsightEntry(Entries, Kind, Name, Detail, Key);
+    Result.ImageIndex := ToolsOptionsCommand.ImageIndex;
+    Result.Tag := PageIndex;
+    Result.Data := TObject(Ord(S));
+  end;
+
 begin
-  L := TStringList.Create;
+  Pages := TStringList.Create;
+  Settings := TStringList.Create;
+  Controls := TStringList.Create;
   try
     for S := Low(S) to High(S) do
     begin
-      OptionsPageNames(S, L);
-      for I := 0 to L.Count - 1 do
+      OptionsPageNames(S, Pages, Settings, Controls);
+      for I := 0 to Pages.Count - 1 do
+        if Pages[I] <> '' then
+          Add(ikOption, Pages[I], SectionCaptions[S], 'O:' + SectionCaptions[S] + ':' + Pages[I], I);
+      for I := 0 to Settings.Count - 1 do
       begin
-        if L[I] = '' then Continue;
-        E := AddInsightEntry(Entries, ikOption, L[I], SectionCaptions[S], 'O:' + SectionCaptions[S] + ':' + L[I]);
-        E.ImageIndex := ToolsOptionsCommand.ImageIndex;
-        E.Tag := I;
-        E.Data := TObject(Ord(S));
+        Page := Pages[Integer(Settings.Objects[I])];
+        Add(ikSetting, Settings[I], UIPathText(SectionCaptions[S], Page),
+          'S:' + SectionCaptions[S] + ':' + Page + ':' + Controls[I], Integer(Settings.Objects[I])).Text := Controls[I];
       end;
     end;
   finally
-    L.Free;
+    Controls.Free;
+    Settings.Free;
+    Pages.Free;
   end;
 end;
 
@@ -16568,18 +16869,79 @@ begin
   end;
 end;
 
-{ what an entry of IDE Insight stands for: a command runs, a file opens, the Options dialog opens
-  at the page, the component goes onto the form, the desktop is loaded }
+{ what an entry of IDE Insight stands for: a command runs (its menu item, or its action), a file
+  opens, the Options dialog opens at the page - at the setting's control -, the component goes onto
+  the form, the desktop is loaded }
 procedure TMainForm.RunInsightEntry(E: TInsightEntry);
 begin
   case E.Kind of
-    ikCommand: TMenuItem(E.Data).Click;
+    ikCommand:
+      if E.Data is TMenuItem then TMenuItem(E.Data).Click else TBasicAction(E.Data).Execute;
     ikFile: OpenAny(E.Text);
-    ikOption:
+    ikOption, ikSetting:
+    begin
+      if E.Kind = ikSetting then OptionsFocusControl := E.Text;
       if TOptionsSection(Integer(E.Data)) = osProject then ShowProjectOptions(E.Tag)
       else ShowOptions(TOptionsSection(Integer(E.Data)), E.Tag);
+    end;
     ikComponent: PlaceComponent(TComponentClass(E.ComponentClass));
     ikDesktop: LoadNamedDesktop(E.Text);
+    ikSymbol: FServices.OpenFileAt(E.Text, E.Tag, Integer(E.Data));
+  end;
+end;
+
+{ Search | Go to Symbol (Ctrl+T): the types, routines, constants and variables of the files a
+  refactoring reaches - the project group's units, the packages beside it, the open Pascal files - and
+  the members of their classes, interfaces and records, as the Browser has them (TCodeInsight.Browse),
+  in IDE Insight's pop-up; the one chosen is opened at its declaration and kept first among those chosen
+  before }
+procedure TMainForm.GotoSymbol;
+var
+  Files: TStringList;
+  Model: TCIBrowseModel;
+  Entries: TList;
+  U: TCIBrowseUnit;
+  I, J: Integer;
+
+  procedure Add(S: TCIBrowseSym);
+  var
+    K: Integer;
+    X: TInsightEntry;
+  begin
+    X := AddInsightEntry(Entries, ikSymbol, S.Name, '', 'Y:' + AnsiLowerCase(U.FileName) + ':' + S.QualifiedName);
+    if S.Owner <> nil then X.Detail := S.Owner.Name;
+    X.Shortcut := Format('%s:%d', [ExtractFileName(U.FileName), S.Line]);
+    X.ImageIndex := IconIndex(KindIcon(S.Kind));
+    X.Text := U.FileName;
+    X.Tag := S.Line;
+    X.Data := TObject(S.Col);
+    for K := 0 to S.Members.Count - 1 do Add(TCIBrowseSym(S.Members[K]));
+  end;
+
+begin
+  if FCodeInsight = nil then Exit;
+  Files := TStringList.Create;
+  Entries := TList.Create;
+  Model := nil;
+  try
+    RefactorFiles(Files);
+    Screen.Cursor := crHourGlass;
+    try
+      Model := FCodeInsight.Browse(Files, False);
+    finally
+      Screen.Cursor := crDefault;
+    end;
+    for I := 0 to Model.Units.Count - 1 do
+    begin
+      U := TCIBrowseUnit(Model.Units[I]);
+      if U.InProject then
+        for J := 0 to U.Syms.Count - 1 do Add(TCIBrowseSym(U.Syms[J]));
+    end;
+    ChooseInsightEntry(Entries, GotoSymbolSection, GotoSymbolCue);
+  finally
+    FreeInsightEntries(Entries);
+    Model.Free;
+    Files.Free;
   end;
 end;
 
@@ -16774,13 +17136,8 @@ var
 begin
   P := ActivePage;
   if (P = nil) or not P.CodeView or not P.IsPascal or (FCodeInsight = nil) then Exit;
-  if FCodeInsight.FindDeclaration(P.FileName, P.GetSource, P.Editor.CaretPos, Item) and (Item.Line > 0) then
-  begin
-    if Item.FileName = '' then Item.FileName := P.FileName;
-    ShowBrowsedSymbol(Item);
-  end
-  else
-    MessageBeep(MB_ICONASTERISK);
+  if P.DeclarationAt(P.Editor.CaretPos, Item) then ShowBrowsedSymbol(Item)
+  else MessageBeep(MB_ICONASTERISK);
 end;
 
 { Help in the menus of the Object Inspector and the Object TreeView: Delphi 7's VCL help at the
@@ -16915,6 +17272,11 @@ begin
   if Sender = SearchSymbolCommand then
   begin
     BrowseSymbol;
+    Exit;
+  end;
+  if Sender = aGotoSymbol then
+  begin
+    GotoSymbol;
     Exit;
   end;
   if (P = nil) or not P.CodeView then Exit;

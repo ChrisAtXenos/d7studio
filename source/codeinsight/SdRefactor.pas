@@ -141,6 +141,9 @@ function PlanDeclareVariable(R: TRefactoring; CI: TCodeInsight; const FileName, 
 function PlanDeclareField(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Pos: Integer;
   const Name, TypeName: string; Access: Integer; out Error: string): Boolean;
 
+{ the units Source - FileName's text - uses and its own name, into Used (made sorted: any case is the same), and
+  whether a unit for Pos goes into the implementation's uses clause (InImpl), else the interface's (a program has one) }
+procedure UsedUnits(CI: TCodeInsight; const FileName, Source: string; Pos: Integer; Used: TStringList; out InImpl: Boolean);
 { Find Unit: the name at Pos and the units that declare it, not used yet ('Unit=kind') }
 function FindUnitTarget(CI: TCodeInsight; const FileName, Source: string; Pos: Integer; out Name: string;
   Units: TStrings; out InImpl: Boolean; out Error: string): Boolean;
@@ -1929,12 +1932,31 @@ end;
 { ---------------------------------------------------------------------------- }
 { Find Unit }
 
+procedure UsedUnits(CI: TCodeInsight; const FileName, Source: string; Pos: Integer; Used: TStringList; out InImpl: Boolean);
+var
+  U: TUnitInfo;
+begin
+  Used.Clear;
+  Used.Sorted := True;
+  Used.Duplicates := dupIgnore;
+  U := ParseText(CI, FileName, Source);
+  try
+    { the name in the implementation: its uses clause; in the interface (a program has one) the
+      interface's }
+    InImpl := not U.IsProgram and (Pos >= U.ImplOfs);
+    Used.AddStrings(U.IntfUses);
+    Used.AddStrings(U.ImplUses);
+    Used.Add(U.Name);
+  finally
+    U.Free;
+  end;
+end;
+
 function FindUnitTarget(CI: TCodeInsight; const FileName, Source: string; Pos: Integer; out Name: string;
   Units: TStrings; out InImpl: Boolean; out Error: string): Boolean;
 var
   A, E, I: Integer;
-  U: TUnitInfo;
-  N: string;
+  Used: TStringList;
 begin
   Result := False;
   Error := '';
@@ -1948,18 +1970,13 @@ begin
   end;
   Name := Copy(Source, A + 1, E - A);
   CI.UnitsDeclaring(Name, FileName, Units);
-  U := ParseText(CI, FileName, Source);
+  Used := TStringList.Create;
   try
-    { the name in the implementation: its uses clause; in the interface (a program has one) the
-      interface's }
-    InImpl := not U.IsProgram and (Pos >= U.ImplOfs);
+    UsedUnits(CI, FileName, Source, Pos, Used, InImpl);
     for I := Units.Count - 1 downto 0 do
-    begin
-      N := Units.Names[I];
-      if (U.IntfUses.IndexOf(N) >= 0) or (U.ImplUses.IndexOf(N) >= 0) or SameText(N, U.Name) then Units.Delete(I);
-    end;
+      if Used.IndexOf(Units.Names[I]) >= 0 then Units.Delete(I);
   finally
-    U.Free;
+    Used.Free;
   end;
   if Units.Count = 0 then
   begin

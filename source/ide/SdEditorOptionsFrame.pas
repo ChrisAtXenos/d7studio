@@ -158,6 +158,7 @@ type
     cbFadeUnused: TCheckBox;
     cbCodeLens: TCheckBox;
     cbParamNames: TCheckBox;
+    cbCompleteAllUnits: TCheckBox;
     lbCodeLensPlace: TLabel;
     cbCodeLensPlace: TComboBox;
     lblInsightNote: TLabel;
@@ -585,6 +586,7 @@ begin
   cbCodeLensClick(nil);
   cbParamNames.Checked := FOpts.ParamNames;
   cbParamNames.Enabled := SciInlineHintsSupported;     // a stock Scintilla.dll cannot show them
+  cbCompleteAllUnits.Checked := FOpts.CompleteAllUnits;
     DelayAmount.Position := FOpts.CodeDelay;
     { Highlighting }
     chkBrackets.Checked := FOpts.HighlightBraces;
@@ -664,6 +666,7 @@ begin
   FOpts.CodeLens := cbCodeLens.Checked;
   FOpts.CodeLensPlace := cbCodeLensPlace.ItemIndex;
   FOpts.ParamNames := cbParamNames.Checked;
+  FOpts.CompleteAllUnits := cbCompleteAllUnits.Checked;
   FOpts.CodeDelay := DelayAmount.Position;
   FOpts.HighlightBraces := chkBrackets.Checked;
   FOpts.RainbowBrackets := chkRainbow.Checked;

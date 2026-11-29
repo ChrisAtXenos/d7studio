@@ -22,10 +22,11 @@ interface
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Menus, SdSciDefs, SdSciLexDefs,
   SdEncoding, SdFileNames, SdEditorThemes, SdEditorOptions, SdKeymaps, SdSciScroll, SdSciMinimap,
-  SdSciSticky, SdHints, SdPasBlocks;
+  SdSciSticky, SdHints, SdPasBlocks, SdUI;
 
 const
   WM_SCITRIMUNDO = WM_USER + 401;    // Editor Options | Undo limit: the history is trimmed after the edit
+  WM_SCIINSETDISMISS = WM_USER + 402;  // a control laid into the text is dismissed after the notification
   { margins }
   MARGIN_NUMBERS = 0;
   MARGIN_SYMBOLS = 1;
@@ -227,6 +228,7 @@ type
 
 
   TSciWindow = class;
+  TSciInset = class;
 
   { an editor's view while no window shows its document: the selections (Scintilla's serialized
     form), the first document line in view, the horizontal offset and scroll width, the folded
@@ -334,6 +336,13 @@ type
     FOnViewApplied: TNotifyEvent;
     FDiffView: Boolean;          // a comparison of two texts (DiffView)
     FDiffMarginChars: Integer;   // ... the characters of its margin text
+    FInset: TSciInset;           // the control laid into the text under one of its lines (nil: none)
+    FHideAnnotations: Boolean;   // its window shows no annotation lines (HideAnnotations)
+    function AnnotationOf(Msg: Cardinal; Line: Integer): string;
+    { the control laid into the text, while it lies in the window that shows the editor: placed again /
+      dismissed, as it lies in window W }
+    procedure PlaceInset;
+    procedure DismissInset(W: TSciWindow);
     { the window's side (TSciWindow): the document in a window and out of it }
     function Attach: Boolean;
     procedure Attached;
@@ -705,6 +714,17 @@ type
       Count: Integer);
     { the lens at client X, Y (its text, not the blanks before it): its line, whether at the line's end }
     function LensAt(X, Y: Integer; out Line: Integer; out AtEnd: Boolean): Boolean;
+    { the control laid into the text under one of its lines (TSciInset.Insert; nil: none) }
+    property Inset: TSciInset read FInset;
+    { a second view of Source's document: the text, its undo history, styles, markers and indicators are
+      Source's, the selection and the scrolling this editor's own; its language, file type and encoding
+      Source's. Its document of before goes. The window that shows it makes only its view settings
+      (Source's lexer stays the document's). }
+    procedure ShareDocument(Source: TSciEdit);
+    { its window shows none of the document's annotation lines - a second view, in which the room of a control
+      laid into the first view's text would be blank rows; the notes at the lines' ends stay. Set before a window
+      shows it }
+    property HideAnnotations: Boolean read FHideAnnotations write FHideAnnotations;
     { the parameter names of A .. B (B excluded; A < 0: of the whole text): Texts[K] inside the line before
       Positions[K], in place of those there were (none when the Scintilla.dll cannot show them) }
     procedure ShowParamNames(A, B: Integer; const Positions: array of Integer; const Texts: array of string;
@@ -972,6 +992,55 @@ type
     property ShowBar: Boolean read FShowBar write SetShowBar;
   end;
 
+  { A control laid into the text of a window's editor, under one of its document lines: the text makes
+    room for it there - blank rows at the start of the line's annotation, before the Code Lens line of
+    the next line -, so the lines after it move down. A child of the window (which clips it): it moves
+    with the text at each of the editor's updates (Place), is hidden while its line is folded away or
+    out of view, and keeps its line while lines come and go above it. The editor leaving the window, or
+    the line going, dismisses it (Dismissed, after the notification). One for an editor at a time. }
+  TSciInset = class(TSdControl)
+  private
+    FHost: TSciWindow;          // the window it lies in (nil: none)
+    FEdit: TSciEdit;            // ... the editor shown there, whose line it lies under
+    FLine: Integer;             // the document line (-1: none)
+    FWant: Integer;             // the height it asks for, in pixels
+    FRows: Integer;             // the annotation rows it takes (0: none written)
+    FRowHeight: Integer;        // ... the editor's line height they were counted for
+    FPlacing: Boolean;          // Place runs (a room written anew lays the lines out again)
+    FDismissPosted: Boolean;
+    procedure WriteRoom;
+    procedure EraseRoom;
+    procedure LinesChanged(Position, LinesAdded: Integer; Inserted: Boolean);
+    procedure Dismiss;
+    procedure SetWant(Value: Integer);
+    procedure WMDismiss(var Message: TMessage); message WM_SCIINSETDISMISS;
+  protected
+    { the editor left the window or the line went: the inset is no longer placed (the default
+      takes its room back) }
+    procedure Dismissed; virtual;
+    { the height it takes at the editor's LineHeight (the default: Want) }
+    function Wanted(LineHeight: Integer): Integer; virtual;
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+  public
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+    { under ALine of the editor AHost shows, AHeight pixels high (whole rows of its lines; the room
+      written, the inset placed and shown) - from another line or window too }
+    procedure Insert(AHost: TSciWindow; ALine, AHeight: Integer);
+    { the room taken back, hidden }
+    procedure Remove;
+    { where its line is now in the window (the scrolling, the zoom, the window's size) }
+    procedure Place;
+    { the window scrolled as little as needed to show its line and its rows whole (the line at the top when they
+      do not fit) }
+    procedure Reveal;
+    property Host: TSciWindow read FHost;
+    property Edit: TSciEdit read FEdit;
+    property Line: Integer read FLine;
+    { the height it asks for (pixels): its rows counted again }
+    property Want: Integer read FWant write SetWant;
+  end;
+
 type
   { what a hook did with a key: nothing (it goes on to the key mapping, then the menus), all of it,
     or its part - the key mapping takes it as well, but no menu shortcut (an expert's krNextProc) -,
@@ -1038,7 +1107,7 @@ const
 implementation
 
 uses
-  Math, SdUI, SdIcons, SdPasLex, SdZoom;
+  Math, SdIcons, SdPasLex, SdZoom;
 
 { Sync Edit's (after CaretCount) }
 procedure SyncEditUpdate(E: TSciEdit); forward;
@@ -1794,6 +1863,35 @@ begin
     if W <> nil then W.SetEdit(Self);
   end;
   Result := FDirectPtr <> nil;
+end;
+
+procedure TSciEdit.ShareDocument(Source: TSciEdit);
+var
+  Doc: Integer;
+begin
+  if (Source = nil) or (Source = Self) then Exit;
+  { Source's document made, and referenced once more for this editor }
+  Source.Sci(SCI_GETLENGTH);
+  Doc := Source.FDoc;
+  if Doc = 0 then Exit;
+  Source.Sci(SCI_ADDREFDOCUMENT, 0, Doc);
+  if FWindow <> nil then FWindow.Let(Self, False);
+  if FDoc <> 0 then ReleaseDocument(FDoc);
+  FDoc := Doc;
+  FFresh := False;
+  FLexerPending := False;
+  FOptionsPending := False;
+  FLanguage := Source.FLanguage;
+  FTypeFile := Source.FTypeFile;
+  FFileType := Source.FFileType;
+  FByFile := Source.FByFile;
+  FEncoding := Source.FEncoding;
+  FEolMode := Source.FEolMode;
+  FView.Saved := False;
+  FTextValid := False;
+  FText := '';
+  FBlocksStale := True;
+  FMarksDirty := True;
 end;
 
 { a window took the document: a new one gets Scintilla's settings of a document; then the
@@ -2754,6 +2852,8 @@ begin
         { the sticky lines: the scopes of the lines now in view }
         FWindow.UpdateSticky(N^.updated);
         FWindow.UpdateSelButton;
+        { a control laid into the text moves with it }
+        PlaceInset;
       end;
     SCN_PAINTED:
       begin
@@ -2797,6 +2897,8 @@ begin
         FMarksDirty := True;
         if FFindText <> '' then FFindStale := True;
         ScheduleIdle;
+        if (FInset <> nil) and (N^.linesAdded <> 0) then
+          FInset.LinesChanged(N^.position, N^.linesAdded, N^.modificationType and SC_MOD_INSERTTEXT <> 0);
         if Assigned(FOnModified) then
           FOnModified(Self, N^.modificationType, N^.position, N^.length, N^.linesAdded);
       end;
@@ -2841,6 +2943,7 @@ begin
           EditorOptions.Zoom := L;
           FOnZoom(Self);
         end;
+        PlaceInset;
       end;
   end;
 end;
@@ -6784,25 +6887,51 @@ begin
       SciS(SCI_ANNOTATIONSETTEXT, Lines[I], Texts[I]);
       Sci(SCI_ANNOTATIONSETSTYLE, Lines[I], STYLE_CODE_LENS);
     end;
-  if TopSub >= Sci(SCI_WRAPCOUNT, TopDoc) + Sci(SCI_ANNOTATIONGETLINES, TopDoc) then TopSub := 0;
+  { the room of a control laid into the text went with the annotations: written again before its line's lens }
+  if FInset <> nil then FInset.WriteRoom;
+  if TopSub >=Sci(SCI_WRAPCOUNT, TopDoc) + Sci(SCI_ANNOTATIONGETLINES, TopDoc) then TopSub := 0;
   I := Sci(SCI_VISIBLEFROMDOCLINE, TopDoc) + TopSub;
   if I <> Sci(SCI_GETFIRSTVISIBLELINE) then Sci(SCI_SETFIRSTVISIBLELINE, I);
 end;
 
+{ S without its first N lines (lines end in #10, an annotation's); '' when it has no more }
+function DropLines(const S: string; N: Integer): string;
+var
+  P: Integer;
+begin
+  Result := S;
+  while (N > 0) and (Result <> '') do
+  begin
+    P := System.Pos(#10, Result);
+    if P = 0 then Result := '' else Delete(Result, 1, P);
+    Dec(N);
+  end;
+end;
+
+procedure TSciEdit.PlaceInset;
+begin
+  if (FInset <> nil) and (FWindow <> nil) and (FInset.FHost = FWindow) then FInset.Place;
+end;
+
+procedure TSciEdit.DismissInset(W: TSciWindow);
+begin
+  if (FInset <> nil) and (W <> nil) and (FInset.FHost = W) then FInset.Dismiss;
+end;
+
+{ the text of a line's annotation (SCI_ANNOTATIONGETTEXT) or end-of-line annotation (SCI_EOLANNOTATIONGETTEXT) }
+function TSciEdit.AnnotationOf(Msg: Cardinal; Line: Integer): string;
+var
+  N: Integer;
+begin
+  N := Sci(Msg, Line, 0);
+  SetLength(Result, Max(N, 0));
+  if N > 0 then Sci(Msg, Line, Integer(PChar(Result)));
+end;
+
 function TSciEdit.LensAt(X, Y: Integer; out Line: Integer; out AtEnd: Boolean): Boolean;
 var
-  H, Disp, Sub, Wraps, Lead, XA, XB: Integer;
+  H, Disp, Sub, Wraps, Lead, XA, XB, P: Integer;
   T: string;
-
-  function NoteText(Msg: Integer): string;
-  var
-    N: Integer;
-  begin
-    N := Sci(Msg, Line, 0);
-    SetLength(Result, N);
-    if N > 0 then Sci(Msg, Line, Integer(PChar(Result)));
-  end;
-
 begin
   Result := False;
   Line := -1;
@@ -6816,8 +6945,11 @@ begin
   Wraps := Sci(SCI_WRAPCOUNT, Line);
   if Sub >= Wraps then
   begin
-    { a line of its own below the line: its text after its blanks }
-    T := NoteText(SCI_ANNOTATIONGETTEXT);
+    { a line of its own below the line - the annotation's row under the pointer (rows of a control laid
+      into the text come before it) -: its text after its blanks }
+    T := DropLines(AnnotationOf(SCI_ANNOTATIONGETTEXT, Line), Sub - Wraps);
+    P := System.Pos(#10, T);
+    if P > 0 then T := System.Copy(T, 1, P - 1);
     Lead := 0;
     while (Lead < Length(T)) and (T[Lead + 1] = ' ') do Inc(Lead);
     if Lead >= Length(T) then Exit;
@@ -6827,7 +6959,7 @@ begin
   else if Sub = Wraps - 1 then
   begin
     { a note after the line's end, a blank or two away from it }
-    T := NoteText(SCI_EOLANNOTATIONGETTEXT);
+    T := AnnotationOf(SCI_EOLANNOTATIONGETTEXT, Line);
     if T = '' then Exit;
     AtEnd := True;
     XA := Sci(SCI_POINTXFROMPOSITION, 0, LineEndPos(Line));
@@ -7473,7 +7605,8 @@ begin
   Sci(SCI_INDICSETSTYLE, IND_AUTOCLOSE, INDIC_HIDDEN);
   { Code Lens: the editor's font in the Code lens colour on the text's ground }
   DiffStyle(STYLE_CODE_LENS, ThemeFore(eeCodeLens), ThemeBack(eePlainText));
-  Sci(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_STANDARD);
+  if FHideAnnotations then Sci(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_HIDDEN)
+  else Sci(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_STANDARD);
   Sci(SCI_EOLANNOTATIONSETVISIBLE, EOLANNOTATION_STANDARD);
   { the parameter names: the Code lens colour on a box a little off the text's ground, a point smaller than the text
     (the box inside the line) }
@@ -7875,6 +8008,8 @@ begin
   SetupMarkers;
   SetupMargins;
   FWindow.FViewKey := ViewKey;
+  { another font or other margins: the rows and the place of a control laid into the text follow }
+  PlaceInset;
 end;
 
 { Before a save: trailing blanks go unless the file type keeps them (Delphi takes them off the
@@ -8074,6 +8209,8 @@ begin
   end;
   HadFocus := Focused;
   Old := FEdit;
+  { a control laid into the text of the editor leaving goes with it }
+  if Old <> nil then Old.DismissInset(Self);
   if Old <> nil then
   begin
     KillTimer(Handle, IdleTimerId);
@@ -8122,6 +8259,7 @@ var
   HadFocus: Boolean;
 begin
   if (E = nil) or (E <> FEdit) then Exit;
+  E.DismissInset(Self);
   HadFocus := HandleAllocated and Focused;
   if HandleAllocated then KillTimer(Handle, IdleTimerId);
   if FSelButton <> nil then FSelButton.Visible := False;
@@ -8432,6 +8570,8 @@ begin
     inherited WndProc(Message);
   { the form moved to a monitor of another scale: the minimap takes the room of its DPI }
   if (Message.Msg = WM_DPICHANGED_AFTERPARENT) and (FMap <> nil) then SyncMap;
+  { another width: a control laid into the text takes it }
+  if (Message.Msg = WM_SIZE) and (FEdit <> nil) then FEdit.PlaceInset;
 end;
 
 { The wheel with the zoom key (SdZoom): an editor that takes the editors' zoom (OnZoom) zooms all
@@ -8761,6 +8901,217 @@ end;
 procedure TSciSlot.Changed;
 begin
   if FWindow <> nil then FWindow.Place;
+end;
+
+{ ---------------------------------------------------------------- TSciInset }
+
+constructor TSciInset.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  FLine := -1;
+  Visible := False;
+  ControlStyle := ControlStyle + [csOpaque];
+end;
+
+destructor TSciInset.Destroy;
+begin
+  Remove;
+  inherited Destroy;
+end;
+
+procedure TSciInset.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited Notification(AComponent, Operation);
+  if Operation <> opRemove then Exit;
+  if AComponent = FEdit then
+  begin
+    FEdit := nil;
+    FLine := -1;
+    FRows := 0;
+  end;
+  if AComponent = FHost then FHost := nil;
+end;
+
+procedure TSciInset.Insert(AHost: TSciWindow; ALine, AHeight: Integer);
+var
+  E: TSciEdit;
+begin
+  Remove;
+  E := AHost.FEdit;
+  if (E = nil) or not AHost.HandleAllocated or (ALine < 0) or (ALine >= E.LineCount) then Exit;
+  if (E.FInset <> nil) and (E.FInset <> Self) then E.FInset.Remove;
+  FHost := AHost;
+  FEdit := E;
+  FLine := ALine;
+  FWant := AHeight;
+  FRows := 0;
+  FRowHeight := 0;
+  FDismissPosted := False;
+  AHost.FreeNotification(Self);
+  E.FreeNotification(Self);
+  E.FInset := Self;
+  if Parent <> AHost then Parent := AHost;
+  Place;
+end;
+
+procedure TSciInset.Remove;
+begin
+  EraseRoom;
+  if FEdit <> nil then
+  begin
+    if FEdit.FInset = Self then FEdit.FInset := nil;
+    FEdit.RemoveFreeNotification(Self);
+    FEdit := nil;
+  end;
+  FLine := -1;
+  FDismissPosted := False;
+  if not (csDestroying in ComponentState) then Visible := False;
+end;
+
+procedure TSciInset.SetWant(Value: Integer);
+begin
+  if Value = FWant then Exit;
+  FWant := Value;
+  Place;
+end;
+
+{ the rows at the start of the line's annotation, before what it holds (the next line's lens) }
+procedure TSciInset.WriteRoom;
+var
+  T, Room: string;
+  I: Integer;
+begin
+  if (FRows <= 0) or (FEdit = nil) or (FLine < 0) or (FLine >= FEdit.LineCount) then Exit;
+  T := FEdit.AnnotationOf(SCI_ANNOTATIONGETTEXT, FLine);
+  Room := ' ';
+  for I := 2 to FRows do Room := Room + #10' ';
+  if T <> '' then Room := Room + #10 + T;
+  FEdit.SciS(SCI_ANNOTATIONSETTEXT, FLine, Room);
+  FEdit.Sci(SCI_ANNOTATIONSETSTYLE, FLine, STYLE_CODE_LENS);
+end;
+
+{ ... taken off it again (an annotation of fewer rows has lost them with its line already); what is left of it
+  stays, nothing left is no annotation (an empty text would still be a row) }
+procedure TSciInset.EraseRoom;
+var
+  T: string;
+begin
+  if (FRows > 0) and (FEdit <> nil) and (FLine >= 0) and not (csDestroying in FEdit.ComponentState) and
+    (FLine < FEdit.LineCount) and (FEdit.Sci(SCI_ANNOTATIONGETLINES, FLine) >= FRows) then
+  begin
+    T := DropLines(FEdit.AnnotationOf(SCI_ANNOTATIONGETTEXT, FLine), FRows);
+    if T = '' then FEdit.Sci(SCI_ANNOTATIONSETTEXT, FLine, 0)
+    else FEdit.SciS(SCI_ANNOTATIONSETTEXT, FLine, T);
+  end;
+  FRows := 0;
+end;
+
+{ the rows for the height asked at the editor's line height (written again when either changed), then
+  the place of the first of them in the window: from the text area's left to the window's right }
+procedure TSciInset.Place;
+var
+  E: TSciEdit;
+  H, Rows, X, Y: Integer;
+  Show: Boolean;
+begin
+  E := FEdit;
+  if FPlacing or (E = nil) or (FHost = nil) or (FLine < 0) or (E.FWindow <> FHost) or not FHost.HandleAllocated then
+    Exit;
+  FPlacing := True;
+  try
+    H := E.TextHeight;
+    if H <= 0 then Exit;
+    Rows := Max(1, (Wanted(H) + H - 1) div H);
+    if (Rows <> FRows) or (H <> FRowHeight) then
+    begin
+      EraseRoom;
+      FRows := Rows;
+      FRowHeight := H;
+      WriteRoom;
+    end;
+    Show := E.Sci(SCI_GETLINEVISIBLE, FLine) <> 0;
+    if Show then
+    begin
+      Y := (E.Sci(SCI_VISIBLEFROMDOCLINE, FLine) + E.Sci(SCI_WRAPCOUNT, FLine) - E.Sci(SCI_GETFIRSTVISIBLELINE)) * H;
+      X := E.TextAreaLeft;
+      Show := (Y < FHost.ClientHeight) and (Y + FRows * H > 0) and (X < FHost.ClientWidth);
+      if Show then SetBounds(X, Y, FHost.ClientWidth - X, FRows * H);
+    end;
+    if Show <> Visible then Visible := Show;
+  finally
+    FPlacing := False;
+  end;
+end;
+
+procedure TSciInset.Reveal;
+var
+  E: TSciEdit;
+  Vis, First, OnScreen, Need: Integer;
+begin
+  E := FEdit;
+  if (E = nil) or (FLine < 0) or (E.FWindow <> FHost) then Exit;
+  E.Sci(SCI_ENSUREVISIBLE, FLine);
+  Vis := E.Sci(SCI_VISIBLEFROMDOCLINE, FLine);
+  First := E.Sci(SCI_GETFIRSTVISIBLELINE);
+  OnScreen := E.Sci(SCI_LINESONSCREEN);
+  Need := E.Sci(SCI_WRAPCOUNT, FLine) + FRows;
+  if Vis < First then E.Sci(SCI_SETFIRSTVISIBLELINE, Vis)
+  else if Vis + Need > First + OnScreen then E.Sci(SCI_SETFIRSTVISIBLELINE, Min(Vis, Vis + Need - OnScreen));
+  Place;
+end;
+
+{ lines came or went (Position, LinesAdded; Inserted: text was put in): its line follows its text as Scintilla
+  moves the annotations - an insertion at the line's start pushes it down, a deletion from above that takes its
+  start pulls it up -; the room gone with the line (the line's end joined to the next) dismisses it }
+procedure TSciInset.LinesChanged(Position, LinesAdded: Integer; Inserted: Boolean);
+var
+  L: Integer;
+begin
+  if (FEdit = nil) or (FLine < 0) or (FRows <= 0) then Exit;
+  L := FEdit.LineFromPos(Position);
+  if Inserted then
+  begin
+    if (L < FLine) or ((L = FLine) and (Position = FEdit.PosFromLine(FLine))) then Inc(FLine, LinesAdded);
+  end
+  else if L < FLine then
+    FLine := Max(L, FLine + LinesAdded);
+  if (FLine >= FEdit.LineCount) or (FEdit.Sci(SCI_ANNOTATIONGETLINES, FLine) < FRows) then
+  begin
+    FRows := 0;
+    Dismiss;
+  end;
+end;
+
+{ hidden at once; Dismissed after the notification that dismissed it (a window's change of editor, the text's
+  change: no annotation is written inside them) }
+procedure TSciInset.Dismiss;
+begin
+  if FDismissPosted then Exit;
+  if csDestroying in ComponentState then Exit;
+  Visible := False;
+  if not HandleAllocated and (Parent <> nil) and Parent.HandleAllocated then HandleNeeded;
+  if HandleAllocated then
+  begin
+    FDismissPosted := True;
+    PostMessage(Handle, WM_SCIINSETDISMISS, 0, 0);
+  end;
+end;
+
+procedure TSciInset.WMDismiss(var Message: TMessage);
+begin
+  if not FDismissPosted then Exit;
+  FDismissPosted := False;
+  Dismissed;
+end;
+
+procedure TSciInset.Dismissed;
+begin
+  Remove;
+end;
+
+function TSciInset.Wanted(LineHeight: Integer): Integer;
+begin
+  Result := FWant;
 end;
 
 initialization

@@ -16,8 +16,8 @@ unit SdDiagram;
   stand in layers by their depth of inheritance - the ancestors on top - and a layer that is
   wider than the view goes on in a row below. A box shows its members only when it is open:
   every box starts closed, the box in its head opens and closes it. Zoom: the diagram is laid out again for the
-  zoom (font, sizes and gaps scaled, lines 1 px) - the rows wrap as at 100 %, so the picture
-  scales. The data is TCodeInsight.GetStructure's; a double click or Enter
+  zoom (font, sizes and gaps scaled, lines 1 px) - the rows wrap at the window's width, so zoomed
+  out a row holds more boxes, zoomed in fewer. The data is TCodeInsight.GetStructure's; a double click or Enter
   on a box or a member goes to its declaration (OnGoto). Painted in one pass into a buffer,
   never erased. }
 
@@ -58,7 +58,9 @@ type
     procedure Measure;
     procedure Arrange;
     procedure FreeIconCache;
-    procedure LayoutKeeping(Box: TObject);
+    procedure LayoutKeeping(Box: TObject; const At: TPoint; OldZoom: Integer);
+    function BoxNear(const P: TPoint): TObject;
+    function Middle: TPoint;
     function Place(WrapRight, MaxLayer: Integer): Integer;
     function Route(Rows: Integer): Integer;
     procedure SetZoom(Value: Integer; const Anchor: TPoint);
@@ -585,9 +587,9 @@ var
 begin
   FOrder.Clear;
   if HandleAllocated then FLayoutWidth := Width else FLayoutWidth := 0;
-  { the width of the window at 100 %, scaled: the rows wrap where they wrap at 100 % }
-  if FLayoutWidth > 0 then WrapRight := MulDiv(FLayoutWidth - GetSystemMetrics(SM_CXVSCROLL) - Margin, FZoom, 100)
-  else WrapRight := S(800);
+  { the rows wrap at the window's width at every zoom: zoomed out a row holds more boxes }
+  if FLayoutWidth > 0 then WrapRight := FLayoutWidth - GetSystemMetrics(SM_CXVSCROLL) - S(Margin)
+  else WrapRight := 800;
   { placed twice when lanes are needed: again in the width they leave }
   for Pass := 0 to 1 do
   begin
@@ -597,18 +599,50 @@ begin
   end;
 end;
 
-{ Layout, Box (when it is laid out) staying where it is in the window }
-procedure TSdDiagramView.LayoutKeeping(Box: TObject);
+{ Layout, Box (when it is laid out) staying where it is in the window: its point under At (a
+  client point) under At again, that point's offset in the box scaled from OldZoom, the zoom Box
+  was laid out at, to FZoom }
+procedure TSdDiagramView.LayoutKeeping(Box: TObject; const At: TPoint; OldZoom: Integer);
 var
   B: TDiagramBox;
-  Old: TPoint;
+  Off: TPoint;
 begin
   B := TDiagramBox(Box);
-  if B <> nil then Old := Point(B.R.Left - FOrigin.X, B.R.Top - FOrigin.Y);
+  if B <> nil then
+    Off := Point(MulDiv(FOrigin.X + At.X - B.R.Left, FZoom, OldZoom),
+      MulDiv(FOrigin.Y + At.Y - B.R.Top, FZoom, OldZoom));
   Layout;
-  if B <> nil then FOrigin := Point(B.R.Left - Old.X, B.R.Top - Old.Y);
+  if B <> nil then FOrigin := Point(B.R.Left + Off.X - At.X, B.R.Top + Off.Y - At.Y);
   UpdateScrollBars;
   Invalidate;
+end;
+
+{ the box under P (diagram coordinates), else the nearest one; nil: no box laid out }
+function TSdDiagramView.BoxNear(const P: TPoint): TObject;
+var
+  I, D, Best: Integer;
+  R: TRect;
+begin
+  Result := nil;
+  Best := MaxInt;
+  for I := 0 to FOrder.Count - 1 do
+  begin
+    R := TDiagramBox(FOrder[I]).R;
+    { how far P lies outside R (0: inside), each axis's distance added }
+    D := Max(0, Max(R.Left - P.X, P.X - R.Right)) + Max(0, Max(R.Top - P.Y, P.Y - R.Bottom));
+    if D < Best then
+    begin
+      Best := D;
+      Result := FOrder[I];
+      if D = 0 then Exit;
+    end;
+  end;
+end;
+
+{ the client's middle: the point a zoom without a pointer keeps }
+function TSdDiagramView.Middle: TPoint;
+begin
+  Result := Point(ClientWidth div 2, ClientHeight div 2);
 end;
 
 { the boxes in their places, layer after layer, each as near as it can be under the middle of its
@@ -847,7 +881,7 @@ begin
   if (B = nil) or not B.HasButton or (B.Open = Value) then Exit;
   B.Open := Value;
   if (FSel = B) and not Value then FSelMember := -1;
-  LayoutKeeping(B);
+  LayoutKeeping(B, Point(0, 0), FZoom);
 end;
 
 procedure TSdDiagramView.ExpandAll(Value: Boolean);
@@ -858,7 +892,7 @@ begin
     with TDiagramBox(FBoxes[I]) do
       if HasButton then Open := Value;
   if not Value then FSelMember := -1;
-  LayoutKeeping(FSel);
+  LayoutKeeping(FSel, Point(0, 0), FZoom);
 end;
 
 function TSdDiagramView.CanExpand: Boolean;
@@ -883,22 +917,21 @@ begin
   Result := False;
 end;
 
-{ the zoom; Anchor (a client point) shows the same point of the diagram afterwards }
+{ the zoom, the boxes laid out again for it (the rows wrap at the window's width, so a box may
+  go to another row); the box under Anchor (a client point) - else the nearest one - stays under
+  it, the point of it at Anchor scaled with the box }
 procedure TSdDiagramView.SetZoom(Value: Integer; const Anchor: TPoint);
 var
-  P: TPoint;
+  Keep: TObject;
   Old: Integer;
 begin
   if Value < MinZoom then Value := MinZoom;
   if Value > MaxZoom then Value := MaxZoom;
   if Value = FZoom then Exit;
-  P := Point(FOrigin.X + Anchor.X, FOrigin.Y + Anchor.Y);
+  Keep := BoxNear(Point(FOrigin.X + Anchor.X, FOrigin.Y + Anchor.Y));
   Old := FZoom;
   FZoom := Value;
-  Layout;
-  FOrigin := Point(MulDiv(P.X, FZoom, Old) - Anchor.X, MulDiv(P.Y, FZoom, Old) - Anchor.Y);
-  UpdateScrollBars;
-  Invalidate;
+  LayoutKeeping(Keep, Anchor, Old);
   ZoomChanged(Self);
 end;
 
@@ -910,12 +943,12 @@ end;
 
 procedure TSdDiagramView.ZoomIn;
 begin
-  StepZoom(1, Point(ClientWidth div 2, ClientHeight div 2));
+  StepZoom(1, Middle);
 end;
 
 procedure TSdDiagramView.ZoomOut;
 begin
-  StepZoom(-1, Point(ClientWidth div 2, ClientHeight div 2));
+  StepZoom(-1, Middle);
 end;
 
 function TSdDiagramView.CanZoomIn: Boolean;
@@ -941,12 +974,12 @@ end;
 procedure TSdDiagramView.ZoomStep(Delta: Integer; AtPoint: Boolean; const At: TPoint);
 begin
   if AtPoint then StepZoom(Delta, ScreenToClient(At))
-  else StepZoom(Delta, Point(ClientWidth div 2, ClientHeight div 2));
+  else StepZoom(Delta, Middle);
 end;
 
 procedure TSdDiagramView.ZoomTo(Percent: Integer);
 begin
-  SetZoom(Percent, Point(ClientWidth div 2, ClientHeight div 2));
+  SetZoom(Percent, Middle);
 end;
 
 { a diagram has a Fit (an empty one keeps its zoom) }
@@ -955,23 +988,25 @@ begin
   Result := True;
 end;
 
-{ the whole diagram in the window: the zoom its size at the zoom shown tells, a little less until
-  it fits (sizes are rounded at each zoom), the top left in view }
+{ the whole diagram in the window, the top left in view: the largest zoom at which it fits, found
+  by halving the range - the rows wrap anew at each zoom, so its size does not scale with it. The
+  window without scroll bars: a diagram that fits shows none }
 procedure TSdDiagramView.ZoomFit;
 var
-  Z, CW, CH, N: Integer;
+  Lo, Hi, Mid, CW, CH: Integer;
 begin
   if (FBoxes.Count = 0) or (FSize.X <= 0) or (FSize.Y <= 0) then Exit;
-  CW := ClientWidth;
-  CH := ClientHeight - FTopSpace;
-  Z := FZoom * CW div FSize.X;
-  if FZoom * CH div FSize.Y < Z then Z := FZoom * CH div FSize.Y;
-  N := 0;
-  repeat
-    SetZoom(Z, Point(0, 0));
-    Z := FZoom - Max(1, FZoom div 20);
-    Inc(N);
-  until ((FSize.X <= CW) and (FSize.Y <= CH)) or (FZoom <= MinZoom) or (N > 8);
+  CW := Width;
+  CH := Height;                 // FSize.Y counts FTopSpace
+  Lo := MinZoom;
+  Hi := MaxZoom;
+  while Lo < Hi do
+  begin
+    Mid := (Lo + Hi + 1) div 2;
+    SetZoom(Mid, Point(0, 0));
+    if (FSize.X <= CW) and (FSize.Y <= CH) then Lo := Mid else Hi := Mid - 1;
+  end;
+  SetZoom(Lo, Point(0, 0));
   ScrollTo(0, 0);
 end;
 

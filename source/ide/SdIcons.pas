@@ -118,7 +118,11 @@ type
       have no icon above (a program, an archive, a web page, Markdown) }
     iiFileExplorer, iiRefresh, iiLocateFile, iiPinFolder, iiUnpinFolder, iiPinnedFolder, iiNewFolder,
     iiFilter, iiFollowEditor, iiExeFile, iiArchiveFile, iiHtmlFile, iiMarkdownFile,
-    iiQuickFix);
+    iiQuickFix,
+    { Search | Call Hierarchy and its view: the callers of a routine, the routines it calls }
+    iiCallers, iiCallees,
+    { Search | Go to Symbol }
+    iiGotoSymbol);
 
 const
   { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items.

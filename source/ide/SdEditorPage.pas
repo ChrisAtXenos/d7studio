@@ -17,7 +17,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, SdTabStrip,
-  TypInfo, SdSciDefs, SdSciEdit, SdEncoding, SdCodeInsight, SdDocComment, SdUnused, SdCodeLens, SdFormSrc, SdCompletion, SdDesignHost, SdKeymaps,
+  TypInfo, SdSciDefs, SdSciEdit, SdEncoding, SdCodeInsight, SdDocComment, SdUnused, SdCodeLens, SdSciPeek, SdFormSrc, SdCompletion, SdDesignHost, SdKeymaps,
   SdFormDesigner, SdDesignUndo, SdDiagram, SdFileNames, SdHints, SdDbgEval, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdRichView;
 
@@ -113,9 +113,19 @@ type
       does nothing }
     procedure QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint); virtual;
     { Code Lens: the counts of the project's units (SdCodeLens; nil: none); the places of a lens (TCIPlace,
-      taken: the default frees them) shown as a menu at ScreenPt, a choice going there }
+      taken: the default frees them) shown as a menu at ScreenPt, a choice going there - a routine's lens
+      (Routine: its name's offset in the page's text; -1 none) with its call hierarchy first }
     function LensCache: TLensCache; virtual;
-    procedure ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint); virtual;
+    { Peek Definition: FileName's page, opened without being shown when it is not open (Opened); nil when it
+      cannot be opened (the default: none). ClosePeeked: such a page closed again, unchanged }
+    function PeekPage(const FileName: string; out Opened: Boolean): TEditorPage; virtual;
+    procedure ClosePeeked(Page: TEditorPage); virtual;
+    { completion: the names of the units on the paths Page's text does not use that begin with Prefix, each with its
+      unit (TCIItem.UseUnit), into List (the default: none); UnitUsed - such a name put in at Pos: its unit added to
+      the uses clause }
+    procedure UnitNames(Page: TEditorPage; const Prefix: string; List: TCIItemList); virtual;
+    procedure UnitUsed(Page: TEditorPage; const UnitName: string; Pos: Integer); virtual;
+    procedure ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint; Routine: Integer); virtual;
   end;
 
   TPageBridge = class(TSdSourceBridge)
@@ -276,11 +286,16 @@ type
     FLensVersion: Integer;             // ... the text they were found in (-1: none)
     FLensGen: Integer;                 // ... the texts of every page then (ErrorInsightGen)
     FLensPlace: Integer;               // ... Editor Options' Code Lens position they were shown with
+    FPeek: TSciPeek;                   // Peek Definition: the definition shown under a line of the code (nil: none)
+    FPeekPage: TEditorPage;            // ... the page of its file when that is another one (nil: this file's)
+    FPeekOpened: Boolean;              // ... that page was opened for it, not shown since
     FUnusedGen: Integer;               // ... the texts of every page then (ErrorInsightGen)
     { the text's changes are counted (SCN_MODIFIED): the completion list and the parameter hint
       are refreshed once for each change of the text or the caret, not again for the same state }
     FTextVersion: Integer;
     FListVersion, FListCaret: Integer;     // ... what the completion list saw last
+    FUnitsWanted: Boolean;                 // ... it may take the names of the units not used (OfferUnitNames) ...
+    FUnitsAdded: Boolean;                  // ... and has them
     FHintVersion, FHintCaret: Integer;     // ... what the parameter hint saw last
     FFileStamp: TSdFileStamp;    // the file as it was read or written (an outside change)
     FUndo: TDesignUndo;          // the designer's undo and redo
@@ -359,7 +374,21 @@ type
     procedure IdentCaretMoved;
     procedure EditorZoom(Sender: TObject);
     procedure CompletionTextChanged;
+    { Editor Options | Code Insight | Complete names from all units: into List the names of the units on the paths the
+      text does not use that begin with the prefix at PrefixStart, once it is two characters long (False: not yet) }
+    function OfferUnitNames(PrefixStart: Integer; List: TCIItemList): Boolean;
+    { the text before PrefixStart ends with a dot (blanks between): a member is completed }
+    function AfterDot(PrefixStart: Integer): Boolean;
+    { an item put in by the completion list: one of a unit not used adds the unit to the uses clause }
+    procedure CompletionAccepted(const Item: TCIItem; PrefixStart: Integer);
     procedure ToggleDeclImpl;
+    { Peek Definition: its close box, Esc, the line gone (OnClose); its file's name clicked (OnPromote); Esc in it
+      closes it unless a list or hint of the code takes the key (OnEscape); the other file's page given up -
+      closed when it was opened for the peek and not changed or shown since }
+    procedure PeekClose(Sender: TObject);
+    procedure PeekPromote(Sender: TObject);
+    function PeekEscape(Sender: TObject): Boolean;
+    procedure ReleasePeekPage;
     procedure OpenCompletion(Auto: Boolean);
     function AutoPrefixAtCaret(var StartPos: Integer): string;
     function ChosenEncoding(var E: TSdEncoding): Boolean;
@@ -390,6 +419,7 @@ type
   protected
     procedure CreateParams(var Params: TCreateParams); override;
     procedure SetName(const NewName: TComponentName); override;
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
   public
     { Delphi's bookmarks 0..9 (Toggle / Goto Bookmarks: the main form's actions, Shift+Ctrl+0..9 and Ctrl+0..9) }
     procedure ToggleBookmark(N: Integer);
@@ -565,6 +595,16 @@ type
       finds the next match }
     procedure IncrementalSearch;
     procedure FindDeclarationAtCaret;
+    { the declaration of the name at Pos of the text, as Find Declaration finds it (Item.FileName this file's when
+      code insight leaves it empty); False: none, or no code insight }
+    function DeclarationAt(Pos: Integer; out Item: TCIItem): Boolean;
+    { Peek Definition (Alt+F12): the declaration of the name at the caret - at the peek's caret while it has the
+      keyboard - shown under the caret's line in an editor laid into the code (SdSciPeek), where it is edited;
+      a file that is not open is opened for it without being shown. ClosePeek: it goes (the keyboard back to the
+      code when it had it) }
+    procedure PeekDefinition;
+    procedure ClosePeek;
+    property Peek: TSciPeek read FPeek;
     procedure CloseCodePopups;
     function WordAtCaret: string;       // in the system code page (the IDE's strings)
     { the designator the word at the caret ends (P^.Field, Items[I].Name; no parentheses: the
@@ -986,12 +1026,30 @@ begin
   Result := nil;
 end;
 
-procedure TIDEServices.ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint);
+procedure TIDEServices.ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint; Routine: Integer);
 var
   I: Integer;
 begin
   for I := 0 to Places.Count - 1 do TObject(Places[I]).Free;
   Places.Clear;
+end;
+
+function TIDEServices.PeekPage(const FileName: string; out Opened: Boolean): TEditorPage;
+begin
+  Opened := False;
+  Result := nil;
+end;
+
+procedure TIDEServices.ClosePeeked(Page: TEditorPage);
+begin
+end;
+
+procedure TIDEServices.UnitNames(Page: TEditorPage; const Prefix: string; List: TCIItemList);
+begin
+end;
+
+procedure TIDEServices.UnitUsed(Page: TEditorPage; const UnitName: string; Pos: Integer);
+begin
 end;
 
 { ---------------------------------------------------------------- TPageBridge }
@@ -1335,6 +1393,14 @@ begin
   DetachFormText;
   CloseCodePopups;
   if (CompletionPopup <> nil) and (TMethod(CompletionPopup.OnSelect).Data = Self) then CompletionPopup.OnSelect := nil;
+  { the peek goes with its editor released; the other file's page stays (the IDE is closing it, or keeps it) }
+  if FPeekPage <> nil then FPeekPage.RemoveFreeNotification(Self);
+  FPeekPage := nil;
+  if FPeek <> nil then
+  begin
+    FPeek.ReleaseEdit;
+    FreeAndNil(FPeek);
+  end;
   { the field is nil before the designer goes: what it notifies while it is freed must not
     reach it through the page (as in DropDesigner) }
   FreeAndNil(FDesigner);
@@ -3145,8 +3211,12 @@ begin
   try
     if IDE.CodeInsight.GetCompletions(FFileName, GetSource, FEditor.CaretPos, List, Start) and (List.Count > 0) then
     begin
+      { not after a dot (a member), not in a uses clause (its list is of units) }
+      FUnitsWanted := EditorOptions.CompleteAllUnits and (List[0]^.Kind <> ckUnit) and not AfterDot(Start);
+      FUnitsAdded := FUnitsWanted and OfferUnitNames(Start, List);
       CompletionPopup.OnSelect := CompletionSelected;
       CompletionPopup.Open(FEditor, List, Start, Auto);
+      CompletionPopup.OnAccepted := CompletionAccepted;
       List := nil;      // owned by the popup now
     end;
   finally
@@ -3297,12 +3367,50 @@ end;
 { the completion list follows the text and the caret - once for each change: typing reports it
   twice (SCN_CHARADDED at once, SCN_UPDATEUI when the editor paints) }
 procedure TEditorPage.CompletionTextChanged;
+var
+  L: TCIItemList;
 begin
   if (CompletionPopup = nil) or not CompletionPopup.Active or (CompletionPopup.Editor <> FEditor) then Exit;
   if (FListVersion = FTextVersion) and (FListCaret = FEditor.CaretPos) then Exit;
   FListVersion := FTextVersion;
   FListCaret := FEditor.CaretPos;
   CompletionPopup.TextChanged;
+  { the prefix grown to two characters: the names of the units not used join the list }
+  if FUnitsWanted and not FUnitsAdded and CompletionPopup.Active and Assigned(CompletionPopup.OnAccepted) then
+  begin
+    L := TCIItemList.Create;
+    try
+      FUnitsAdded := OfferUnitNames(CompletionPopup.PrefixStart, L);
+      CompletionPopup.AddItems(L);
+    finally
+      L.Free;
+    end;
+  end;
+end;
+
+function TEditorPage.AfterDot(PrefixStart: Integer): Boolean;
+var
+  P: Integer;
+begin
+  P := PrefixStart;
+  while (P > 0) and (FEditor.CharAt(P - 1) in [' ', #9, #13, #10]) do Dec(P);
+  Result := (P > 0) and (FEditor.CharAt(P - 1) = '.');
+end;
+
+function TEditorPage.OfferUnitNames(PrefixStart: Integer; List: TCIItemList): Boolean;
+var
+  Prefix: string;
+begin
+  Result := False;
+  if (IDE = nil) or (FEditor.CaretPos - PrefixStart < 2) then Exit;
+  Prefix := FEditor.GetRange(PrefixStart, FEditor.CaretPos);
+  IDE.UnitNames(Self, Prefix, List);
+  Result := True;
+end;
+
+procedure TEditorPage.CompletionAccepted(const Item: TCIItem; PrefixStart: Integer);
+begin
+  if (Item.UseUnit <> '') and (IDE <> nil) then IDE.UnitUsed(Self, Item.UseUnit, PrefixStart);
 end;
 
 procedure TEditorPage.FindDeclarationAtCaret;
@@ -3317,13 +3425,172 @@ begin
   { an expert's code insight manager for the file browses itself (the Open Tools API) }
   if (IDE <> nil) and IDE.CIInvoke(Self, #2, Position) then Exit;
   if not IsPascal or (IDE = nil) or (IDE.CodeInsight = nil) then Exit;
-  if IDE.CodeInsight.FindDeclaration(FFileName, GetSource, Position, Item) and (Item.Line > 0) then
+  if DeclarationAt(Position, Item) then IDE.OpenFileAt(Item.FileName, Item.Line, Item.Col)
+  else MessageBeep(MB_ICONASTERISK);
+end;
+
+function TEditorPage.DeclarationAt(Pos: Integer; out Item: TCIItem): Boolean;
+begin
+  Result := (IDE <> nil) and (IDE.CodeInsight <> nil) and
+    IDE.CodeInsight.FindDeclaration(FFileName, GetSource, Pos, Item) and (Item.Line > 0);
+  if Result and (Item.FileName = '') then Item.FileName := FFileName;
+end;
+
+{ ---------------------------------------------------------------- Peek Definition }
+
+procedure TEditorPage.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited Notification(AComponent, Operation);
+  if Operation <> opRemove then Exit;
+  if AComponent = FPeek then
   begin
-    if Item.FileName = '' then Item.FileName := FFileName;
-    IDE.OpenFileAt(Item.FileName, Item.Line, Item.Col);
+    FPeek := nil;
+    ReleasePeekPage;
+  end
+  else if (AComponent = FPeekPage) and (FPeekPage <> nil) then
+  begin
+    { the other file's page closed: the peek of its text goes too }
+    FPeekPage := nil;
+    FPeekOpened := False;
+    ClosePeek;
+  end;
+end;
+
+procedure TEditorPage.PeekDefinition;
+const
+  PeekLines = 12;                    // the lines of code the peek shows at most
+var
+  Src, Target: TEditorPage;
+  E: TSciEdit;
+  Item: TCIItem;
+  InPeek, Opened, Fresh: Boolean;
+  Line, N, Col: Integer;
+begin
+  if (IDE = nil) or (IDE.CodeInsight = nil) or not CodeView or not FEditor.Shown then
+  begin
+    MessageBeep(MB_ICONASTERISK);
+    Exit;
+  end;
+  { the name at the caret of the peek while it has the keyboard: the peek shows its definition instead }
+  InPeek := (FPeek <> nil) and FPeek.View.Focused and (FPeek.ViewEdit <> nil);
+  if InPeek then
+  begin
+    E := FPeek.ViewEdit;
+    if FPeekPage <> nil then Src := FPeekPage else Src := Self;
   end
   else
+  begin
+    E := FEditor;
+    Src := Self;
+  end;
+  if not Src.IsPascal or not IDE.CIOwnAllowed(Src) or not Src.DeclarationAt(E.CaretPos, Item) then
+  begin
     MessageBeep(MB_ICONASTERISK);
+    Exit;
+  end;
+  Target := IDE.PeekPage(Item.FileName, Opened);
+  if Target = nil then
+  begin
+    MessageBeep(MB_ICONASTERISK);
+    Exit;
+  end;
+  { the page shown before, given up when it is another one }
+  if FPeek <> nil then FPeek.ReleaseEdit;
+  Fresh := Target <> FPeekPage;
+  if Fresh then ReleasePeekPage;
+  if FPeek = nil then
+  begin
+    FPeek := TSciPeek.Create(Self);
+    FPeek.OnClose := PeekClose;
+    FPeek.OnPromote := PeekPromote;
+    FPeek.OnEscape := PeekEscape;
+    FPeek.Parent := FEditor.Window;        // its font, for its height, before it is laid in
+  end;
+  { under the caret's line - a peek opened from the peek keeps its line }
+  if not InPeek or (FPeek.Edit <> FEditor) then
+  begin
+    Line := FEditor.CaretLine;
+    { half the window's lines, 4 .. PeekLines }
+    N := FEditor.Sci(SCI_LINESONSCREEN) div 2;
+    if N > PeekLines then N := PeekLines;
+    if N < 4 then N := 4;
+    FPeek.Lines := N;
+    FPeek.Insert(FEditor.Window, Line, 0);
+  end;
+  Col := Item.Col - 1;
+  if Col < 0 then Col := 0;
+  if Target <> Self then
+  begin
+    if Fresh then
+    begin
+      FPeekPage := Target;
+      FPeekOpened := Opened;
+      Target.FreeNotification(Self);
+    end;
+    FPeek.ShowEdit(Target.Editor, False, ExtractFileName(Item.FileName), Format('line %d', [Item.Line]),
+      Item.Line - 1, Col);
+  end
+  else
+    FPeek.ShowEdit(FEditor, True, ExtractFileName(Item.FileName), Format('line %d', [Item.Line]),
+      Item.Line - 1, Col);
+  FPeek.Reveal;
+  if FPeek.View.CanFocus then FPeek.View.SetFocus;
+end;
+
+procedure TEditorPage.ClosePeek;
+var
+  P: TSciPeek;
+  HadFocus: Boolean;
+begin
+  P := FPeek;
+  if P = nil then Exit;
+  FPeek := nil;
+  HadFocus := P.View.Focused;
+  P.ReleaseEdit;
+  ReleasePeekPage;
+  P.Discard;
+  if HadFocus and FEditor.CanFocus then FEditor.SetFocus;
+end;
+
+procedure TEditorPage.ReleasePeekPage;
+var
+  T: TEditorPage;
+begin
+  T := FPeekPage;
+  FPeekPage := nil;
+  if T = nil then Exit;
+  T.RemoveFreeNotification(Self);
+  if FPeekOpened and not T.Visible and not T.Modified and (IDE <> nil) then IDE.ClosePeeked(T);
+  FPeekOpened := False;
+end;
+
+procedure TEditorPage.PeekClose(Sender: TObject);
+begin
+  if Sender = FPeek then ClosePeek;
+end;
+
+{ the file of the peek in its page, at the peek's caret; a page opened for the peek stays open }
+procedure TEditorPage.PeekPromote(Sender: TObject);
+var
+  E: TSciEdit;
+  FileName: string;
+  Line, Col: Integer;
+begin
+  if (Sender <> FPeek) or (FPeek.ViewEdit = nil) or (IDE = nil) then Exit;
+  E := FPeek.ViewEdit;
+  Line := E.CaretLine;
+  Col := E.CaretPos - E.PosFromLine(Line);
+  if FPeekPage <> nil then FileName := FPeekPage.FileName else FileName := FFileName;
+  FPeekOpened := False;
+  ClosePeek;
+  IDE.OpenFileAt(FileName, Line + 1, Col + 1);
+end;
+
+{ Esc closes the peek unless the code's completion list or parameter hint takes it }
+function TEditorPage.PeekEscape(Sender: TObject): Boolean;
+begin
+  Result := not ((CompletionPopup <> nil) and CompletionPopup.Active) and
+    not ((ParamHint <> nil) and ParamHint.Showing);
 end;
 
 procedure TEditorPage.EditorCharAdded(Sender: TObject; Ch: Integer);
@@ -3764,7 +4031,7 @@ var
   Source: string;
   Files: TStringList;
   Places: TList;
-  I, H: Integer;
+  I, H, Routine: Integer;
 begin
   C := IDE.LensCache;
   if (FLenses = nil) or (C = nil) or (IDE.CodeInsight = nil) then Exit;
@@ -3776,10 +4043,14 @@ begin
   Screen.Cursor := crHourGlass;
   try
     C.UserFiles(FFileName, Files);
+    Routine := -1;
     for I := 0 to FLenses.Count - 1 do
     begin
       if (LensAtEnd(I) = AtEnd) and (LensLine(I) = Line) then
+      begin
         LensPlaces(IDE.CodeInsight, FFileName, Source, FLenses.Offsets[I], Files, Places);
+        if FLenses.Routines[I] then Routine := FLenses.Offsets[I];
+      end;
     end;
   finally
     Screen.Cursor := crDefault;
@@ -3787,7 +4058,7 @@ begin
   end;
   H := FEditor.TextHeight;
   if H <= 0 then H := 1;
-  IDE.ShowPlaces(Self, Places, FEditor.ClientToScreen(Point(X, (Y div H + 1) * H)));   // takes them
+  IDE.ShowPlaces(Self, Places, FEditor.ClientToScreen(Point(X, (Y div H + 1) * H)), Routine);   // takes them
   Places.Free;
 end;
 
@@ -3960,6 +4231,14 @@ begin
   if (Key = VK_ESCAPE) and (ParamHint <> nil) and ParamHint.Showing then
   begin
     ParamHint.HideHints;
+    Key := 0;
+    FSwallowChar := True;
+    Exit;
+  end;
+  { Esc in the code closes its peek, as in the peek }
+  if (Key = VK_ESCAPE) and (Shift = []) and (FPeek <> nil) then
+  begin
+    ClosePeek;
     Key := 0;
     FSwallowChar := True;
     Exit;

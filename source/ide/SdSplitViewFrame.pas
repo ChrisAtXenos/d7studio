@@ -49,6 +49,7 @@ type
     procedure SetFlat(Value: Boolean);
     procedure SplitCancelled(Sender: TObject);
   protected
+    FLast: TWinControl;               // the list or tree a command acts on: the one last entered, clicked, chosen
     procedure CreateWnd; override;
     procedure PaintBuffer(C: TCanvas); override;
     procedure Resize; override;
@@ -74,13 +75,24 @@ type
       TListColumn.Width keeps the value and sends nothing when it is the same again: set while
       the list was empty or hidden, the column stayed 0 px wide. }
     procedure FitColumn(V: TListView);
+    { a tree's nodes as text, '>' per level, at most Max (the test mode's state) }
+    function TreeText(Tree: TTreeView; Max: Integer): string;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    { a double click or Enter on a list or a tree of the view (FLast): what the view does with its row }
+    procedure Choose; virtual;
     property Details: Boolean read FDetails write SetDetails;
     property Flat: Boolean read FFlat write SetFlat;
     { the first side's share of the view, per mille (100 .. 900): the gap's place }
     property Split: Integer read FSplit write FSplit;
+  published
+    { the events of the lists and trees of an inherited view's .dfm: FLast follows the one entered or
+      pressed; a double click or Enter chooses (Choose) }
+    procedure ViewDblClick(Sender: TObject);
+    procedure ViewKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure ViewEnter(Sender: TObject);
+    procedure ViewMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
   end;
 
 implementation
@@ -178,6 +190,52 @@ end;
 procedure TSdSplitView.FitColumn(V: TListView);
 begin
   if V.HandleAllocated then ListView_SetColumnWidth(V.Handle, 0, LVSCW_AUTOSIZE_USEHEADER);
+end;
+
+function TSdSplitView.TreeText(Tree: TTreeView; Max: Integer): string;
+var
+  N: TTreeNode;
+  K: Integer;
+begin
+  Result := '';
+  N := Tree.Items.GetFirstNode;
+  K := 0;
+  while (N <> nil) and (K < Max) do
+  begin
+    Result := Result + StringOfChar('>', N.Level) + N.Text + ';';
+    N := N.GetNext;
+    Inc(K);
+  end;
+end;
+
+procedure TSdSplitView.Choose;
+begin
+end;
+
+procedure TSdSplitView.ViewDblClick(Sender: TObject);
+begin
+  FLast := TWinControl(Sender);
+  Choose;
+end;
+
+procedure TSdSplitView.ViewKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if Key = VK_RETURN then
+  begin
+    FLast := TWinControl(Sender);
+    Choose;
+    Key := 0;
+  end;
+end;
+
+procedure TSdSplitView.ViewEnter(Sender: TObject);
+begin
+  FLast := TWinControl(Sender);
+end;
+
+procedure TSdSplitView.ViewMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  FLast := TWinControl(Sender);
 end;
 
 function TSdSplitView.SideBySide: Boolean;

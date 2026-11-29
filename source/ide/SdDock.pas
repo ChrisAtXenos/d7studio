@@ -646,9 +646,6 @@ const
   NoRect: TRect = (Left: 0; Top: 0; Right: 0; Bottom: 0);
   TabSideNames: array[TUITabSide] of string = ('Bottom', 'Top', 'Left', 'Right');
 
-type
-  TWinControlAccess = class(TWinControl);
-
 { the smallest group: a caption, a strip of tabs and 1 px of the view - they follow the UI font }
 function MinGroup: Integer;
 begin
@@ -3124,7 +3121,7 @@ begin
   A := FocusIn(V);
   if (A <> nil) and (A <> V) then Exit;
   F := P.FFocusControl;
-  if (F = nil) or not F.CanFocus then F := TWinControlAccess(V).FindNextControl(nil, True, True, False);
+  if (F = nil) or not F.CanFocus then F := UIFirstControl(V);
   if F = nil then F := V;
   F.SetFocus;
 end;

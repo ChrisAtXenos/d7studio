@@ -54,12 +54,21 @@ type
     FText: string;
     FIsMask: Boolean;
     FMask: TMask;
+    FLetters: string;             // the text without its spaces, in capitals (Score) ...
+    FCased: string;               // ... and as typed
   public
     constructor Create(const Text: string);
     destructor Destroy; override;
     { 1: the name starts with the text (or matches the mask; also for no text); > 1: it holds
       the text further on; 0: no match }
     function Match(const Name: string): Integer;
+    { how well a name matches the text: 0 not at all, else twice its rank, plus 1 when the text's own
+      case matches as well at rank 3 and above (MF: MainForm before miFold). The ranks, any case: 6 the name is the text,
+      5 it starts with it, 4 the text's parts start the name's words in order from its first one -
+      CamelCase, 'TMF' and 'TMaFo' find TMainForm -, 3 the same from a later word ('MF', 'Form'), 2
+      the name holds the text, 1 it holds its letters in order. A mask: 4 when it matches, else 0;
+      no text: 2 }
+    function Score(const Name: string): Integer;
   end;
 
   { the view: a form made once (its category box, its list and their events in the .dfm), docked by
@@ -183,6 +192,9 @@ function ForwardListKey(List: TWinControl; var Key: Word): Boolean;
 { Into: the names of All that the filter Text keeps, with their objects - those that start with
   it, then (unless PrefixOnly) those that hold it further on, each in All's order }
 procedure FillFiltered(const Text: string; All, Into: TStrings; PrefixOnly: Boolean = False);
+{ Into: the names of All that match Text (TSdNameFilter.Score), with their objects - the best match
+  first, then the shorter name, then All's order }
+procedure FillFuzzy(const Text: string; All, Into: TStrings);
 
 const
   { the height of a list's row with a component's palette icon: its 24 px, 2 px above and below }
@@ -222,6 +234,8 @@ constructor TSdNameFilter.Create(const Text: string);
 begin
   inherited Create;
   FText := AnsiUpperCase(Trim(Text));
+  FCased := StringReplace(Trim(Text), ' ', '', [rfReplaceAll]);
+  FLetters := AnsiUpperCase(FCased);
   FIsMask := (Pos('*', FText) > 0) or (Pos('?', FText) > 0);
   if FIsMask then
     try
@@ -242,6 +256,106 @@ begin
   if FText = '' then Result := 1
   else if FIsMask then Result := Ord((FMask <> nil) and FMask.Matches(Name))
   else Result := Pos(FText, AnsiUpperCase(Name));
+end;
+
+{ a word of a name begins at I: its first character, one after "_", a capital after a small letter or a
+  digit, the last capital of a run before a small letter (HTMLParser: H, P), the first digit of a run }
+function WordStart(const Name: string; I: Integer): Boolean;
+begin
+  if I = 1 then Result := True
+  else if Name[I - 1] = '_' then Result := Name[I] <> '_'
+  else if Name[I] in ['A'..'Z'] then
+    Result := not (Name[I - 1] in ['A'..'Z']) or ((I < Length(Name)) and (Name[I + 1] in ['a'..'z']))
+  else if Name[I] in ['0'..'9'] then Result := not (Name[I - 1] in ['0'..'9'])
+  else Result := False;
+end;
+
+{ Q from QI on as parts that each start a word of Name (Upper: Name in capitals) at or after NI, in
+  order - the first one exactly at NI when AtStart; a part as long as it can be first, then shorter }
+function WordsMatch(const Q, Name, Upper: string; QI, NI: Integer; AtStart: Boolean): Boolean;
+var
+  H, K, Last: Integer;
+begin
+  Result := QI > Length(Q);
+  if Result then Exit;
+  if AtStart then Last := NI else Last := Length(Name);
+  for H := NI to Last do
+    if (H <= Length(Name)) and (Upper[H] = Q[QI]) and WordStart(Name, H) then
+    begin
+      K := 1;
+      while (QI + K <= Length(Q)) and (H + K <= Length(Name)) and (Upper[H + K] = Q[QI + K]) do Inc(K);
+      while K >= 1 do
+      begin
+        if WordsMatch(Q, Name, Upper, QI + K, H + K, False) then
+        begin
+          Result := True;
+          Exit;
+        end;
+        Dec(K);
+      end;
+    end;
+end;
+
+{ the rank of Score: Q matched in Text, Name as Text in its own case (Text: Name, or Name in capitals) }
+function NameRank(const Q, Name, Text: string): Integer;
+var
+  P, I: Integer;
+begin
+  P := Pos(Q, Text);
+  if Text = Q then Result := 6
+  else if P = 1 then Result := 5
+  else if WordsMatch(Q, Name, Text, 1, 1, True) then Result := 4
+  else if WordsMatch(Q, Name, Text, 1, 1, False) then Result := 3
+  else if P > 0 then Result := 2
+  else
+  begin
+    { the letters in order, anywhere }
+    P := 1;
+    for I := 1 to Length(Text) do
+      if (P <= Length(Q)) and (Text[I] = Q[P]) then Inc(P);
+    Result := Ord(P > Length(Q));
+  end;
+end;
+
+function TSdNameFilter.Score(const Name: string): Integer;
+begin
+  if FLetters = '' then Result := 2
+  else if FIsMask then Result := 4 * Ord((FMask <> nil) and FMask.Matches(Name))
+  else
+  begin
+    Result := NameRank(FLetters, Name, AnsiUpperCase(Name));
+    { the case counts where the text's parts are the name's words or its start: among names that only
+      hold the letters, a name in capitals would have them in any text's case }
+    if Result > 0 then Result := 2 * Result + Ord((Result >= 3) and (NameRank(FCased, Name, Name) = Result));
+  end;
+end;
+
+procedure FillFuzzy(const Text: string; All, Into: TStrings);
+var
+  F: TSdNameFilter;
+  Keys: TStringList;
+  I, S, N: Integer;
+begin
+  F := TSdNameFilter.Create(Text);
+  Keys := TStringList.Create;
+  Into.BeginUpdate;
+  try
+    for I := 0 to All.Count - 1 do
+    begin
+      S := F.Score(All[I]);
+      N := Length(All[I]);
+      if N > 9999 then N := 9999;
+      if S > 0 then Keys.AddObject(Format('%.2d%.4d%.7d', [99 - S, N, I]), TObject(I));
+    end;
+    Keys.Sort;
+    Into.Clear;
+    for I := 0 to Keys.Count - 1 do
+      Into.AddObject(All[Integer(Keys.Objects[I])], All.Objects[Integer(Keys.Objects[I])]);
+  finally
+    Into.EndUpdate;
+    Keys.Free;
+    F.Free;
+  end;
 end;
 
 procedure FillFiltered(const Text: string; All, Into: TStrings; PrefixOnly: Boolean = False);

@@ -1020,7 +1020,7 @@ object EditorOptionsFrame: TEditorOptionsFrame
         Left = 9
         Top = 9
         Width = 620
-        Height = 205
+        Height = 225
         Caption = ' Automatic features '
         TabOrder = 0
         object ciLabel13: TLabel
@@ -1157,10 +1157,18 @@ object EditorOptionsFrame: TEditorOptionsFrame
           Caption = 'Show parameter &names'
           TabOrder = 9
         end
+        object cbCompleteAllUnits: TCheckBox
+          Left = 9
+          Top = 198
+          Width = 385
+          Height = 19
+          Caption = 'Complete names from &all units (adds the unit to uses)'
+          TabOrder = 10
+        end
       end
       object lblInsightNote: TLabel
         Left = 9
-        Top = 222
+        Top = 242
         Width = 620
         Height = 30
         AutoSize = False

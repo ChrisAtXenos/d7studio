@@ -518,6 +518,11 @@ procedure UIListSortArrow(List: TCustomListView; Column: Integer; Ascending: Boo
   of its children) it goes to Shown, which is visible already - once Hidden is hidden, the VCL
   would give it to the form (and an auto-hidden dock group that is out would go in) }
 procedure UIPassKeyboard(Hidden, Shown: TWinControl);
+{ the first control in Parent's tab order that can take the keyboard (its children's too); nil: none }
+function UIFirstControl(Parent: TWinControl): TWinControl;
+{ a name under the path above it - menus, a section -, joined by a right-pointing angle quotation
+  mark: "Edit › Folding"; Path '' gives Name }
+function UIPathText(const Path, Name: string): string;
 
 { --- the clipboard ------------------------------------------------------------------------------
   UIOpenClipboard: OpenClipboard for Wnd, tried again for a moment while another program holds
@@ -5167,6 +5172,16 @@ begin
   A := Screen.ActiveControl;
   if (Hidden = nil) or (Shown = nil) or (Hidden = Shown) or (A = nil) then Exit;
   if ((A = Hidden) or Hidden.ContainsControl(A)) and Shown.CanFocus then Shown.SetFocus;
+end;
+
+function UIFirstControl(Parent: TWinControl): TWinControl;
+begin
+  Result := TWinControlAccess(Parent).FindNextControl(nil, True, True, False);
+end;
+
+function UIPathText(const Path, Name: string): string;
+begin
+  if Path = '' then Result := Name else Result := Path + ' ' + WideToIde(WideChar($203A)) + ' ' + Name;
 end;
 
 procedure UIRestoreTreePlace(Tree: TTreeView; const Place: TUITreePlace);

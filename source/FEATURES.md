@@ -77,11 +77,14 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   _Tools ▸ Environment Options ▸ Components_ chooses Delphi 7's tiles or icons beside the names,
   the order (by name, last used, most used or palette order) and a shortcut key for the view.
 - **IDE Insight** (_View ▸ IDE Insight_, Ctrl+.): type part of a name and one list finds it among the menu
-  commands (with their menu and shortcut; experts' commands too), the open, project and recent files, the pages of
-  every Options dialog, the palette's components while you design a form, and your desktops. Enter or a click runs
-  the command, opens the file, opens Options at that page, puts the component on the form or loads the desktop;
-  Esc or a click elsewhere closes it. What you chose before comes first, and an empty box lists it. While the
-  status bar has nothing else to say, it reminds you of the key.
+  commands (with their menu and shortcut; experts' commands too), the commands of the code editor's right-click menu
+  and of the bar at the top of the code editor, the form designer and the _Diagram_ and _History_ tabs, the open,
+  project and recent files, the pages of every Options dialog and each setting on them, the palette's components
+  while you design a form, and your desktops. Enter or a click runs the command, opens the file, opens Options at
+  that page (on the setting's control), puts the component on the form or loads the desktop;
+  Esc or a click elsewhere closes it. What you chose before comes first, and an empty box lists it under
+  _Recently Used_, each entry with its kind; Delete removes one, _Clear Recently Used_ all of them. Its window is as
+  high as its list. While the status bar has nothing else to say, it reminds you of the key.
 - **Filter the lists you choose from.** _View ▸ Units_ (Ctrl+F12), _View ▸ Forms_ (Shift+F12), _Remove From
   Project_ and the other dialogs that list names have a filter box above the list: type part of a name (or a mask
   with `*` and `?`) and only the names that hold it remain, those that start with it first. The arrow keys move in
@@ -262,6 +265,25 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   property, constant and variable (_Code Lens position_: all above, or all at the line's end, instead). The
   count takes the unit and the project's units that use it; it follows your edits after a pause. Click it for the
   list of the places, each as _File(line): text_, and choose one to go there. Its colour is the theme's _Code lens_.
+  A routine's list begins with _Call Hierarchy_.
+- **Call Hierarchy** (_Search ▸ Call Hierarchy_, Shift+Ctrl+Alt+H, or the code editor's right-click menu): the
+  routine at the caret in a view of its own, as a tree - the routines that call it, the routines that call those,
+  and so on (_Callers_), or the routines it calls and the routines they call (_Callees_), one button to switch. Each
+  level is looked for when you open it, in the project group's units. A virtual method's callers include the calls
+  through its ancestor's declaration or an override, marked _(through ...)_. Beside the tree, the chosen routine's
+  calls, each as _(line) text_; a double click goes to the routine or the call.
+- **Go to Symbol** (_Search ▸ Go to Symbol_, Ctrl+T): type part of a name and go to the declaration of any type,
+  routine, method, field, property, constant or variable of the project group, the packages beside it and the open
+  files. It matches the way names are written - `TMF` or `TMaFo` find `TMainForm`, `MF` finds `MainForm` - and puts
+  the best matches first, those in the case you typed before the others. Each row has the kind's icon, the class a
+  member belongs to, and the file and line; an empty box lists the symbols you went to before. In the _Default_ key
+  mapping Ctrl+Del deletes the word at the right, Delphi 7's Ctrl+T.
+- **Peek Definition** (_Search ▸ Peek Definition_, Alt+F12, or the code editor's right-click menu): the declaration of
+  the name at the caret in a window laid into the code under its line - the lines below move down, the window
+  scrolls with them, and the declaration is edited there as in its own file. A file that is not open is opened in
+  the background and closed again unless you changed it. Esc or the window's close box closes it; its file name
+  opens the file at that place; Alt+F12 inside it peeks again. On a form, Alt+F12 stays _View as Text_ / _View as
+  Form_.
 - **Parameter names** (_Tools ▸ Editor Options ▸ Code Insight ▸ Show parameter names_, off by default): before each
   argument of a call the name of the parameter it is given, inside the line: `Copy(S, Index: 1, Count: 5)`. An
   argument that already says the name - `Count`, `FCount` or `ACount` for `Count` - gets none; of overloads, the one
@@ -269,6 +291,11 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **Completion while you type.** With _Code completion_ on, the list also opens two characters
   into a name, after the _Delay_, and it changes nothing you type unless you press Enter or Tab.
   Delphi 7 opens it by itself only after a dot.
+- **Completion adds the uses** (_Tools ▸ Editor Options ▸ Code Insight ▸ Complete names from all units_, on by
+  default): once two characters of a name are typed, the list also offers the types, routines and constants of the
+  units the file does not use - the project's, Delphi's own and those on the library path -, each with its unit at
+  the row's right. Choosing one adds its unit to the uses clause of the part you are in. The units are read in the
+  background when a project opens.
 - **Tips that look like code.** The tip of a name shows its declaration coloured as code, with its
   unit and line; the parameter hint marks the current parameter on a highlighted box.
 - **Comments as documentation.** The tip of a name, a tip beside the completion list's chosen item and

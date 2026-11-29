@@ -11,6 +11,48 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.0.9.1] - 2026-11-29
+
+### Added
+
+- **Code editor**: *Search ▸ Call Hierarchy* (Shift+Ctrl+Alt+H, also in the editor's menu and first in a routine's
+  Code Lens list) shows the routine at the caret in the new *Call Hierarchy* view: a tree of the routines that call
+  it and those that call them, or of the routines it calls and those they call, opened level by level. A virtual
+  method's callers include the calls through its ancestor or an override, marked as such. The other side lists the
+  chosen routine's calls; a double click goes to the routine or the call.
+- **Code editor**: *Search ▸ Peek Definition* (Alt+F12, also in the editor's menu) shows the declaration of the name at
+  the caret in a window under its line, without leaving the file: the code below moves down, and the declaration can
+  be edited there. A file that is not open opens in the background and closes again if you did not change it. Esc
+  or the close box closes the window; its file name opens the file. On a form, Alt+F12 is still *View as Text* /
+  *View as Form*.
+- **Code editor**: The completion list also offers the types, routines and constants of the units the file does not
+  use - the project's, Delphi's and those on the library path -, each marked with its unit, once two characters of
+  the name are typed; choosing one adds its unit to the uses clause. *Editor Options ▸ Code Insight ▸ Complete names
+  from all units* turns it off.
+- **Code editor**: *Search ▸ Go to Symbol* (Ctrl+T) finds any type, routine, method, field, property, constant or
+  variable of the project group, the packages beside it and the open files by a part of its name and goes to its
+  declaration. It matches the way names are written: `TMF` or `TMaFo` find `TMainForm`, `MF` finds `MainForm`; the best
+  matches come first, those in the case you typed before the others. Each row shows the kind's icon, the class a
+  member belongs to, and the file and line. With an empty search box it lists the symbols you went to before.
+
+### Changed
+
+- **IDE**: *IDE Insight* finds more: the commands of the code editor's right-click menu (*Complete Class at Cursor*,
+  *Add To-Do Item*, *Open File at Cursor* ...), of the buttons and drop-downs at the top of the code editor, the form
+  designer, the *Diagram* and the *History* tab (the minimap's switches, the designer's alignments ...), the
+  *Diagram* and *History* tabs themselves, and, in a new *Settings* group, every setting of the Options dialogs -
+  choosing one opens its page with the keyboard on it. A command found in several places is listed once. With an
+  empty search box it lists what you chose before under one heading, *Recently Used*, newest first, each entry with
+  its kind (command, file, option ...) at the right. Delete removes the selected entry, and *Clear Recently Used* at
+  the end of the list empties it. Its window is only as high as its list needs, up to its full height.
+- **IDE**: The *Diagram* tab lays its boxes out again at each zoom: the rows wrap at the window's width, so zooming
+  out puts more boxes on a row and zooming in fewer, while the box under the pointer (or in the middle) stays where it
+  is. *Zoom to Fit* finds the largest zoom at which the whole diagram fits.
+- **Code editor**: In the *Default* key mapping Ctrl+T is *Go to Symbol*; Ctrl+Del deletes the word at the right of
+  the caret, as before.
+- **Demos**: The OTA demo's self-test checks an expert's binding that leaves its key unhandled on Ctrl+N, and the IDE's
+  own binding it looks up on Ctrl+Backspace, as Ctrl+T is now a menu shortcut.
+
 ## [1.0.9.0] - 2026-11-29
 
 ### Added
@@ -590,7 +632,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.0...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.1...HEAD
+[1.0.9.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.0...v1.0.9.1
 [1.0.9.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.8.0...v1.0.9.0
 [1.0.8.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.7.0...v1.0.8.0
 [1.0.7.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.4...v1.0.7.0

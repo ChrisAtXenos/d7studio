@@ -35,7 +35,7 @@ object InsightForm: TInsightForm
     Width = 584
     Height = 375
     Style = lbOwnerDrawVariable
-    Anchors = [akLeft, akTop, akRight, akBottom]
+    Anchors = [akLeft, akTop, akRight]
     ItemHeight = 23
     TabOrder = 1
     TabStop = False

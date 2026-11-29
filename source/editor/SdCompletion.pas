@@ -21,6 +21,8 @@ uses
 type
   { an item was chosen: True when the handler put it in (the list then only closes) }
   TCompletionAcceptEvent = function(const Item: TCIItem; PrefixStart: Integer): Boolean of object;
+  { an item of the list put in, its name at PrefixStart }
+  TCompletionAcceptedEvent = procedure(const Item: TCIItem; PrefixStart: Integer) of object;
 
   TCompletionPopup = class;
 
@@ -43,6 +45,7 @@ type
   private
     FEditor: TSciEdit;
     FOnAcceptItem: TCompletionAcceptEvent;
+    FOnAccepted: TCompletionAcceptedEvent;
     FItems: TCIItemList;
     FFiltered: TList;            // of PCIItem
     FPrefixStart: Integer;
@@ -101,8 +104,13 @@ type
     function DebugText: string;                 // the visible state as text (automated tests)
     { for the list just opened (Open clears it): code templates insert their code }
     property OnAcceptItem: TCompletionAcceptEvent read FOnAcceptItem write FOnAcceptItem;
+    { after the name of the item chosen was put in (not an item OnAcceptItem put in itself); Open resets it }
+    property OnAccepted: TCompletionAcceptedEvent read FOnAccepted write FOnAccepted;
+    { more items for the open list (it takes them over, AItems is emptied): sorted in, filtered as typed }
+    procedure AddItems(AItems: TCIItemList);
     property Active: Boolean read FActive;
     property Editor: TSciEdit read FEditor;
+    property PrefixStart: Integer read FPrefixStart;    // where the word being completed begins
     property Source: TCompletionSource read FSource;
     property TextLeft: Integer read FTextLeft;
     property Font;                              // the rows' fonts (a source draws with them)
@@ -156,9 +164,11 @@ function KindColor(Kind: TCIKind): TColor;
 function StyledFont(Base: TFont; const C: TEditorColor): HFONT;
 { A row of the completion list, on Back: the kind's word in KindFore and KindFont in a column
   KindWidth px wide, the name bold in TextFore, the rest (parameters, type) after it, cut with an
-  ellipsis. The list draws its rows with it, the Color page's sample of the list as well. }
+  ellipsis; Note (where it comes from: a unit not used) at the row's right in NoteFore, the rest cut before it.
+  The list draws its rows with it, the Color page's sample of the list as well. }
 procedure DrawCompletionRow(DC: HDC; const Rect: TRect; const Kind, Name, Rest: string;
-  KindFore, TextFore, Back: TColor; KindFont, Font, BoldFont: HFONT; KindWidth: Integer);
+  KindFore, TextFore, Back: TColor; KindFont, Font, BoldFont: HFONT; KindWidth: Integer;
+  const Note: string = ''; NoteFore: TColor = clNone);
 
 const
   KindColWidth = 62;
@@ -166,7 +176,7 @@ const
 implementation
 
 uses
-  UxTheme, SdSciDefs, SdEditorOptions;
+  Math, UxTheme, SdSciDefs, SdEditorOptions;
 
 const
   VisibleRows = 8;
@@ -250,9 +260,10 @@ begin
 end;
 
 procedure DrawCompletionRow(DC: HDC; const Rect: TRect; const Kind, Name, Rest: string;
-  KindFore, TextFore, Back: TColor; KindFont, Font, BoldFont: HFONT; KindWidth: Integer);
+  KindFore, TextFore, Back: TColor; KindFont, Font, BoldFont: HFONT; KindWidth: Integer;
+  const Note: string; NoteFore: TColor);
 var
-  R: TRect;
+  R, NR: TRect;
   X: Integer;
 begin
   UIFill(DC, Rect, Back);
@@ -264,7 +275,13 @@ begin
   X := R.Left + UITextWidth(DC, Name);
   UIText(DC, Name, R, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX, TextFore);
   SelectObject(DC, Font);
-  if Rest <> '' then
+  if Note <> '' then
+  begin
+    NR := Classes.Rect(Max(X + 2, R.Right - 6 - UITextWidth(DC, Note)), R.Top, R.Right - 6, R.Bottom);
+    UIText(DC, Note, NR, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS, NoteFore);
+    R.Right := NR.Left - 8;
+  end;
+  if (Rest <> '') and (R.Right > X + 2) then
   begin
     R.Left := X + 2;
     UIText(DC, Rest, R, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS, TextFore);
@@ -459,6 +476,7 @@ procedure TCompletionPopup.Open(AEditor: TSciEdit; AItems: TCIItemList; APrefixS
 begin
   CloseUp;
   FOnAcceptItem := nil;
+  FOnAccepted := nil;
   FSource := nil;
   FItems.Free;
   FItems := AItems;
@@ -481,6 +499,7 @@ procedure TCompletionPopup.OpenSource(AEditor: TSciEdit; ASource: TCompletionSou
 begin
   CloseUp;
   FOnAcceptItem := nil;
+  FOnAccepted := nil;
   FreeAndNil(FItems);
   FFiltered.Clear;
   FSource := ASource;
@@ -611,7 +630,10 @@ procedure TCompletionPopup.Accept;
 var
   It: PCIItem;
   P: Integer;
+  Put: TCIItem;
+  Done: TCompletionAcceptedEvent;
 begin
+  Done := nil;
   if not FActive or (FSource <> nil) then Exit;
   if (ItemIndex >= 0) and (ItemIndex < FFiltered.Count) then
   begin
@@ -629,8 +651,23 @@ begin
     FEditor.Sci(SCI_SETTARGETEND, P);
     FEditor.SciS(SCI_REPLACETARGET, Length(It^.Name), It^.Name);
     FEditor.GotoPos(FPrefixStart + Length(It^.Name));
+    Put := It^;
+    Done := FOnAccepted;
   end;
   CloseUp;
+  if Assigned(Done) then Done(Put, FPrefixStart);
+end;
+
+procedure TCompletionPopup.AddItems(AItems: TCIItemList);
+var
+  I: Integer;
+begin
+  if not FActive or (FSource <> nil) or (FItems = nil) or (AItems = nil) or (AItems.Count = 0) then Exit;
+  for I := 0 to AItems.Count - 1 do FItems.Add^ := AItems[I]^;
+  AItems.Clear;
+  FItems.Sort;
+  ApplyFilter;
+  FitHeight;
 end;
 
 { D7 Studio's own list (an expert's takes its keys through its owner) }
@@ -727,8 +764,10 @@ begin
     S := '  ' + It^.TypeName                 // its description
   else if It^.TypeName <> '' then
     S := ': ' + It^.TypeName;
+  { a name of a unit not used: its unit, dimmed as a template's kind }
   DrawCompletionRow(Canvas.Handle, Rect, KindWord(It^.Kind), It^.Name, S, KindFore, TextFore, Back,
-    StyledFont(Font, EditorOptions.Colors[KindElement(It^.Kind)]), Font.Handle, FBold.Handle, KindColWidth);
+    StyledFont(Font, EditorOptions.Colors[KindElement(It^.Kind)]), Font.Handle, FBold.Handle, KindColWidth,
+    It^.UseUnit, UIBlend(TextFore, Back, 55));
 end;
 
 procedure TCompletionPopup.DblClick;

@@ -40,6 +40,7 @@ type
     Visibility: TCIVisibility;
     FileName: string;
     Line, Col: Integer;
+    UseUnit: string;            // a unit the text does not use that declares it ('' none): put in, it is used
   end;
 
   TCIItemList = class
@@ -238,6 +239,7 @@ type
     Hierarchy: Boolean;        // a virtual method: the methods that override it, and those it overrides, too
     Outside: string;           // the declaration of the hierarchy outside the files ('Unit.TClass.Name'; '': none)
   end;
+  PCISymbolInfo = ^TCISymbolInfo;
 
   { a name of a range of a file's text (TCodeInsight.NameUses): what it names and how it is used
     there }
@@ -378,6 +380,12 @@ type
     { the units on the search path (and beside FromFile) whose interface declares Name: 'Unit=kind'
       (kind: 'type', 'routine', 'variable', 'constant'), sorted }
     procedure UnitsDeclaring(const Name, FromFile: string; Units: TStrings);
+    { the Pascal units on the search path and beside FromFile but FromFile's own, as UnitsDeclaring searches
+      them: 'Name=File', sorted by name }
+    procedure PathUnits(const FromFile: string; Units: TStrings);
+    { the types, routines and constants (enumeration values too) of the unit FileName's interface as completion
+      items, into List; False: it cannot be read, or is a program }
+    function UnitItems(const FileName: string; List: TCIItemList): Boolean;
     { the class declared around Pos, or whose method is implemented around it (ClassName), and the
       methods it can be given (TCIMethodItem, the caller frees them): those of the interfaces it
       implements that neither it nor an ancestor has - with the others too, Implemented, when All -,
@@ -423,6 +431,8 @@ type
 function KnownAssigns(const Name: string; ArgIdx: Integer): Integer;
 { a kind of routine (its documentation may stand above its implementation) }
 function IsRoutineKind(Kind: TCIKind): Boolean;
+{ the text of the line around offset Ofs (0-based), without the blanks around it }
+function LineAround(const S: string; Ofs: Integer): string;
 
 var
   { diagnostics: exceptions swallowed by the public API (should stay 0) }
@@ -461,6 +471,11 @@ begin
     Inc(PB);
   until False;
   Result := Ord(CA) - Ord(CB);
+  { a name in scope before the same name of a unit not used }
+  if Result = 0 then
+    Result := Ord(PCIItem(Item1)^.UseUnit <> '') - Ord(PCIItem(Item2)^.UseUnit <> '');
+  if Result = 0 then
+    Result := CompareText(PCIItem(Item1)^.UseUnit, PCIItem(Item2)^.UseUnit);
   if Result = 0 then
     Result := Ord(PCIItem(Item1)^.Kind) - Ord(PCIItem(Item2)^.Kind);
   if Result = 0 then
@@ -817,7 +832,6 @@ type
     function ApplyDeref(const R0: TResolved): TResolved;
     function DefaultPropOf(D: TTypeDesc): TSymbol;
     function InUsesClause(N: Integer): Boolean;
-    function ScopeOf(S: TSymbol): string;
     procedure AddItem(List: TCIItemList; S: TSymbol);
     procedure AddPseudo(List: TCIItemList; const AName: string; AKind: TCIKind; const ADecl, AType: string);
     procedure AddTable(Tab: TSymTable; List: TCIItemList; HideUnderscore: Boolean);
@@ -2153,7 +2167,8 @@ begin
   end;
 end;
 
-function TCIContext.ScopeOf(S: TSymbol): string;
+{ where S is declared: its type, routine or unit by name }
+function SymScope(S: TSymbol): string;
 begin
   if S.Owner is TTypeDesc then
   begin
@@ -2168,14 +2183,15 @@ begin
     Result := '';
 end;
 
-procedure TCIContext.MakeItem(S: TSymbol; var Item: TCIItem);
+{ S as a completion item: its name, kind, declaration, type, parameters, scope, visibility and place }
+procedure MakeSymItem(Eng: TCIEngine; S: TSymbol; var Item: TCIItem);
 begin
   Item.Name := S.Name;
   Item.Kind := SymKind(S);
   Item.Decl := Eng.DeclText(S);
   Item.TypeName := Eng.TypeText(S);
   if S is TRoutineSym then Item.Params := Eng.ParamsText(S) else Item.Params := '';
-  Item.Scope := ScopeOf(S);
+  Item.Scope := SymScope(S);
   Item.Visibility := TCIVisibility(Ord(S.Visibility));
   if S.UnitInfo <> nil then Item.FileName := S.UnitInfo.FileName else Item.FileName := '';
   if (Item.FileName <> '') and (Item.FileName[1] = '<') then Item.FileName := '';
@@ -2186,6 +2202,11 @@ begin
     Item.Line := 0;
     Item.Col := 0;
   end;
+end;
+
+procedure TCIContext.MakeItem(S: TSymbol; var Item: TCIItem);
+begin
+  MakeSymItem(Eng, S, Item);
 end;
 
 procedure TCIContext.AddItem(List: TCIItemList; S: TSymbol);
@@ -4688,7 +4709,6 @@ begin
   end;
 end;
 
-{ the text of the line around offset Ofs (0-based) }
 function LineAround(const S: string; Ofs: Integer): string;
 var
   A: Integer;
@@ -6079,17 +6099,80 @@ begin
   end;
 end;
 
+procedure TCodeInsight.PathUnits(const FromFile: string; Units: TStrings);
+var
+  Names: TStringList;
+  I: Integer;
+  F: string;
+begin
+  Units.Clear;
+  Names := TStringList.Create;
+  EnterCriticalSection(FLock);
+  try
+    try
+      FEng.GetUnitNames(Names, FromFile);
+      for I := 0 to Names.Count - 1 do
+      begin
+        F := FEng.FindUnitFile(Names[I], FromFile);
+        if (F = '') or SameText(FEng.NormFileName(F), FEng.NormFileName(FromFile)) then Continue;
+        if SameText(ExtractFileExt(F), '.pas') then Units.Add(Names[I] + '=' + F);
+      end;
+    except
+      NoteExc;
+    end;
+  finally
+    LeaveCriticalSection(FLock);
+    Names.Free;
+  end;
+end;
+
+function TCodeInsight.UnitItems(const FileName: string; List: TCIItemList): Boolean;
+var
+  U: TUnitInfo;
+  S: TSymbol;
+  I: Integer;
+  Seen: TStringList;
+begin
+  Result := False;
+  Seen := TStringList.Create;
+  EnterCriticalSection(FLock);
+  try
+    try
+      FEng.BeginCall;
+      U := FEng.LoadFile(FileName);
+      if (U = nil) or U.IsProgram or (U.IntfSyms = nil) then Exit;
+      Seen.Sorted := True;
+      for I := 0 to U.IntfSyms.Count - 1 do
+      begin
+        S := U.IntfSyms[I];
+        if not (S.Kind in [skType, skRoutine, skConst, skResStr, skEnumValue]) or (S.Name = '') or
+          (S.Name[1] = '_') then Continue;
+        { a routine's overloads once: the list shows a name, its parameters come with the hint }
+        if Seen.IndexOf(S.Name) >= 0 then Continue;
+        Seen.Add(S.Name);
+        MakeSymItem(FEng, S, List.Add^);
+      end;
+      Result := True;
+    except
+      NoteExc;
+    end;
+  finally
+    LeaveCriticalSection(FLock);
+    Seen.Free;
+  end;
+end;
+
 procedure TCodeInsight.UnitsDeclaring(const Name, FromFile: string; Units: TStrings);
 var
-  Names, Found: TStringList;
+  Files, Found: TStringList;
   I: Integer;
-  F, K: string;
+  K: string;
   U: TUnitInfo;
   S: TSymbol;
 begin
   Units.Clear;
   if Name = '' then Exit;
-  Names := TStringList.Create;
+  Files := TStringList.Create;
   Found := TStringList.Create;
   EnterCriticalSection(FLock);
   try
@@ -6097,13 +6180,10 @@ begin
       FEng.BeginCall;
       Found.Sorted := True;
       Found.Duplicates := dupIgnore;
-      FEng.GetUnitNames(Names, FromFile);
-      for I := 0 to Names.Count - 1 do
+      PathUnits(FromFile, Files);
+      for I := 0 to Files.Count - 1 do
       begin
-        F := FEng.FindUnitFile(Names[I], FromFile);
-        if (F = '') or SameText(FEng.NormFileName(F), FEng.NormFileName(FromFile)) then Continue;
-        if not SameText(ExtractFileExt(F), '.pas') then Continue;
-        U := FEng.LoadFile(F);
+        U := FEng.LoadFile(Files.ValueFromIndex[I]);
         if (U = nil) or U.IsProgram then Continue;
         S := U.IntfSyms.Find(Name);
         if S = nil then Continue;
@@ -6123,7 +6203,7 @@ begin
   finally
     LeaveCriticalSection(FLock);
     Found.Free;
-    Names.Free;
+    Files.Free;
   end;
 end;
 
