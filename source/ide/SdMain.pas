@@ -29,7 +29,7 @@ uses
   SdPackageAddDlg, SdNavHistory, SdOptionsDlg, SdOtaCore, SdMessageView, SdResourceViewFrame, SdResources,
   SdResImage, SdResPage, SdOtaPalette, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView,
-  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight;
+  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight, SdCodeLens;
 
 const
   WM_SDTESTKEY = WM_APP + 76;          // test mode: the postkey command's key, from the message loop (CMTestKey)
@@ -121,6 +121,8 @@ type
     procedure OpenLink(Page: TEditorPage; const FileName: string; const Anchor: WideString); override;
     procedure PreviewViewMade(View: TSdRichView); override;
     procedure QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint); override;
+    function LensCache: TLensCache; override;
+    procedure ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint); override;
   end;
 
   TMainForm = class(TForm)
@@ -266,6 +268,7 @@ type
     aHideNonVisual: TAction;
     SearchFindCommand: TAction;
     SearchFileFindCommand: TAction;
+    aReplaceInFiles: TAction;
     SearchReplaceCommand: TAction;
     SearchAgainCommand: TAction;
     SearchGoToCommand: TAction;
@@ -461,6 +464,8 @@ type
     WizardActions: TActionList;
     QuickFixActions: TActionList;
     QuickFixPopup: TPopupMenu;
+    LensActions: TActionList;
+    LensPopup: TPopupMenu;
     MainMenu: TMainMenu;
     FileMenu: TMenuItem;
     New1: TMenuItem;
@@ -558,6 +563,7 @@ type
     SearchMenu: TMenuItem;
     SearchFindItem: TMenuItem;
     SearchFileFindItem: TMenuItem;
+    miReplaceInFiles: TMenuItem;
     SearchReplaceItem: TMenuItem;
     SearchAgainItem: TMenuItem;
     SearchIncrementalItem: TMenuItem;
@@ -1213,6 +1219,9 @@ type
     FDocs: TList;                    // every page of the file area in its tabs' order: the files' and the resources' (TSdResPage)
     FDesignWinHost: ISdDesignHost;
     FProject: TSdProject;            // the active project: one of FGroup's (the group owns it)
+    FMatchEdit: TSciEdit;            // Find / Replace in Files: the search's own text, shown in no window
+    FLensCache: TLensCache;          // Code Lens: the counts of the project's units (SdCodeLens)
+    FLensPlaces: TList;              // ... the places LensPopup offers (TCIPlace)
     FQuickFixes: TList;              // Quick Fix: the fixes of the menu last filled (TQuickFix) ...
     FQuickFixPage: TEditorPage;      // ... of an error of this page ...
     FQuickFixError: TCIError;        // ... this one
@@ -1426,6 +1435,8 @@ type
     function NewAction(List: TActionList; const ACaption, AHint: string; ATag: Integer;
       AOnExecute: TNotifyEvent): TAction;
     function NewActionItem(Menu: TMenuItem; A: TAction; Index: Integer = -1): TMenuItem;
+    { ... a disabled one that only says something (nothing to choose, how many more) }
+    procedure NewNoteItem(Menu: TMenuItem; List: TActionList; const ACaption: string; AOnExecute: TNotifyEvent);
     procedure ClearActions(List: TActionList);
     { File | Close All (an expert's too): the project with its group, else every page }
     function CloseAllFiles: Boolean;
@@ -1529,6 +1540,9 @@ type
     procedure RefApply(Sender: TObject);
     procedure RefEditPage(P: TEditorPage; R: TRefactoring; const F: string);
     procedure ShowQuickFixMenu(P: TEditorPage; const ScreenPt: TPoint);
+    function LensStamp(const FileName: string): string;
+    procedure ShowLensPlaces(Places: TList; const ScreenPt: TPoint);
+    procedure LensPlaceExecute(Sender: TObject);
     procedure QuickFixFill(Menu: TMenuItem; P: TEditorPage; const E: TCIError; GoToError: Boolean);
     procedure QuickFixExecute(Sender: TObject);
     procedure QuickFixClear;
@@ -1892,6 +1906,9 @@ type
     procedure DoReplace;
     function MenuList: TListBox;
     procedure DoFindInFiles;
+    procedure DoReplaceInFiles;
+    procedure FindFilesOf(Files: TStrings);
+    function MatchText(const Text: string; const E: TSdEncoding; Replace: Boolean; Matches: TList): Integer;
     procedure LoadState;
     procedure SaveState(Quiet: Boolean = False);
     procedure WMDropFiles(var Message: TWMDropFiles); message WM_DROPFILES;
@@ -3098,6 +3115,16 @@ begin
   FMain.ShowQuickFixMenu(Page, ScreenPt);
 end;
 
+function TMainServices.LensCache: TLensCache;
+begin
+  Result := FMain.FLensCache;
+end;
+
+procedure TMainServices.ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint);
+begin
+  FMain.ShowLensPlaces(Places, ScreenPt);
+end;
+
 { a Markdown file opens in its Preview tab at the heading, any other file as File | Open opens it }
 procedure TMainServices.OpenLink(Page: TEditorPage; const FileName: string; const Anchor: WideString);
 var
@@ -3235,6 +3262,10 @@ begin
   FCompiler := TSdCompiler.Create;
   FScratch := TSdScratchBuild.Create;
   FCodeInsight := TCodeInsight.Create;
+  FLensCache := TLensCache.Create(FCodeInsight);
+  FLensCache.OnFiles := RefactorFiles;
+  FLensCache.OnStamp := LensStamp;
+  FLensPlaces := TList.Create;
   FGroup := TSdProjectGroup.Create;
   FNewProjectMode := omOpen;
   FCodeInsight.OnGetSource := CIGetSource;
@@ -4332,7 +4363,7 @@ begin
     for K := 0 to M.Items.Count - 1 do
       if M.Items[K].Action = aPaneHide then HasHide := True;
     if M.Items.Count > 0 then NewItem(M.Items, nil, cLineCaption, 0, False);
-    Dock := NewItem(M.Items, nil, 'Doc&k', 0, False);
+    Dock := NewItem(M.Items, nil, 'Doc&king', 0, False);
     NewItem(Dock, aPaneLeft, '', 0, True);
     NewItem(Dock, aPaneRight, '', 0, True);
     NewItem(Dock, aPaneBottom, '', 0, True);
@@ -4657,6 +4688,15 @@ begin
   if Index < 0 then Menu.Add(Result) else Menu.Insert(Index, Result);
 end;
 
+procedure TMainForm.NewNoteItem(Menu: TMenuItem; List: TActionList; const ACaption: string; AOnExecute: TNotifyEvent);
+var
+  A: TAction;
+begin
+  A := NewAction(List, ACaption, '', -1, AOnExecute);
+  A.Enabled := False;
+  NewActionItem(Menu, A);
+end;
+
 procedure TMainForm.ClearActions(List: TActionList);
 begin
   while List.ActionCount > 0 do List.Actions[List.ActionCount - 1].Free;
@@ -4824,6 +4864,9 @@ begin
   FMsgHints.Free;
   FSourceCache.Free;
   IDE := nil;
+  FLensCache.Free;
+  FreeObjects(FLensPlaces);
+  FLensPlaces.Free;
   FCodeInsight.Free;
   FCompiler.Free;
   FScratch.Free;
@@ -5532,6 +5575,22 @@ begin
       for I := 0 to ActivePage.ErrorCount - 1 do
         S := S + Format('%d:%d %s;', [ActivePage.Errors[I].Line, ActivePage.Errors[I].Col, ActivePage.Errors[I].Msg]);
     L.Add('errors=' + S);
+    { ... its hints of code nothing uses }
+    S := '';
+    if ActivePage <> nil then
+      for I := ActivePage.ErrorCount to ActivePage.ErrorCount + ActivePage.HintCount - 1 do
+        S := S + Format('%d:%d %s;', [ActivePage.Problem(I).Line, ActivePage.Problem(I).Col, ActivePage.Problem(I).Msg]);
+    L.Add('hints=' + S);
+    { ... its lenses (name:line:references; the first 40), how many }
+    S := '';
+    if (ActivePage <> nil) and (ActivePage.Lenses <> nil) then
+    begin
+      for I := 0 to ActivePage.Lenses.Count - 1 do
+        if I < 40 then S := S + Format('%s:%d:%d;', [ActivePage.Lenses.Names[I], ActivePage.Lenses.Lines[I] + 1,
+          ActivePage.Lenses.Refs[I]]);
+      S := IntToStr(ActivePage.Lenses.Count) + ' ' + S;
+    end;
+    L.Add('lenses=' + S);
     L.Add('errorlist=' + IntToStr(ErrorList.Items.Count));
     S := '';
     for I := 0 to FDocs.Count - 1 do S := S + FPageTabs.DebugTitle(I) + ';';
@@ -5812,14 +5871,16 @@ begin
       OptInt('SnapMargin', SnapMargin)]);
 end;
 
-{ the switches of the History tabs (SdHistoryFrame) in [Layout], for reading and for writing }
+{ the switches of the History tabs (SdHistoryFrame) and of the Refactorings view's comparison
+  (SdRefactorView) in [Layout], for reading and for writing }
 function HistorySwitchTable: TSdOptions;
 begin
   Result := nil;
   AddOptions(Result, [
     OptFlag('HistorySideBySide', HistorySideBySide, -1),
     OptFlag('HistoryIgnoreBlanks', HistoryIgnoreBlanks, -1),
-    OptFlag('HistoryComparePrevious', HistoryComparePrevious, -1)]);
+    OptFlag('HistoryComparePrevious', HistoryComparePrevious, -1),
+    OptFlag('RefactorSideBySide', RefactorSideBySide, -1)]);
 end;
 
 procedure TMainForm.LoadState;
@@ -6568,8 +6629,11 @@ end;
 { Error Insight's errors of the page shown: their number in the status bar, their list in the
   Error List (made again only for another page or another list of errors), which comes to the
   front of its group when the page shown gets errors - it does not slide out of a hidden edge -
-  and its tab's title is red while there are any }
+  and its tab's title is red while there are any. Its hints (code nothing uses) follow the errors in
+  the list; they are not counted, nor do they colour the tab or bring the list to the front }
 procedure TMainForm.UpdateErrorInsight;
+const
+  Kinds: array[Boolean] of string = ('Error', 'Hint');
 var
   P: TEditorPage;
   I: Integer;
@@ -6595,10 +6659,10 @@ begin
   try
     ErrorList.Items.Clear;
     if P <> nil then
-      for I := 0 to P.ErrorCount - 1 do
+      for I := 0 to P.ErrorCount + P.HintCount - 1 do
       begin
-        E := P.Errors[I];
-        ErrorList.Items.AddObject(Format('[Error] %s(%d): %s', [ExtractFileName(P.FileName), E.Line,
+        E := P.Problem(I);
+        ErrorList.Items.AddObject(Format('[%s] %s(%d): %s', [Kinds[P.IsHint(I)], ExtractFileName(P.FileName), E.Line,
           EditorToAnsi(E.Msg, P.Encoding)]), TObject(I));
       end;
   finally
@@ -6654,7 +6718,7 @@ begin
   ShowPageLine(P, E.Line, E.Col);
 end;
 
-{ the error chosen in the Error List and its page (the page shown, whose errors the list holds) }
+{ the error or hint chosen in the Error List and its page (the page shown, whose errors the list holds) }
 function TMainForm.ErrorListError(out P: TEditorPage; out E: TCIError): Boolean;
 var
   I: Integer;
@@ -6664,8 +6728,8 @@ begin
   Result := (P <> nil) and (P = FErrorListPage) and (I >= 0);
   if not Result then Exit;
   I := Integer(ErrorList.Items.Objects[I]);
-  Result := (I >= 0) and (I < P.ErrorCount);
-  if Result then E := P.Errors[I];
+  Result := (I >= 0) and (I < P.ErrorCount + P.HintCount);
+  if Result then E := P.Problem(I);
 end;
 
 procedure TMainForm.UpdateCaption;
@@ -8062,7 +8126,7 @@ end;
 procedure TMainForm.QuickFixFill(Menu: TMenuItem; P: TEditorPage; const E: TCIError; GoToError: Boolean);
 var
   I: Integer;
-  A: TAction;
+  Units: TStringList;
 begin
   Menu.Clear;
   ClearActions(QuickFixActions);
@@ -8074,20 +8138,18 @@ begin
   if P.IsPascal and not P.Editor.ReadOnly and P.ErrorsCurrent then
   begin
     Screen.Cursor := crHourGlass;
+    Units := TStringList.Create;
     try
-      QuickFixes(FCodeInsight, P.FileName, P.GetSource, E, FQuickFixes);
+      P.UnusedUnitNames(Units);      // Remove all unused units
+      QuickFixes(FCodeInsight, P.FileName, P.GetSource, E, FQuickFixes, Units);
     finally
+      Units.Free;
       Screen.Cursor := crDefault;
     end;
   end;
   for I := 0 to FQuickFixes.Count - 1 do
     NewActionItem(Menu, NewAction(QuickFixActions, NoAccel(TQuickFix(FQuickFixes[I]).Caption), '', I, QuickFixExecute));
-  if FQuickFixes.Count = 0 then
-  begin
-    A := NewAction(QuickFixActions, 'No quick fix for this error', '', -1, QuickFixExecute);
-    A.Enabled := False;
-    NewActionItem(Menu, A);
-  end;
+  if FQuickFixes.Count = 0 then NewNoteItem(Menu, QuickFixActions, 'No quick fix for this error', QuickFixExecute);
 end;
 
 { a fix of the menu made at once in its page, one undo step - as a refactoring's changes are made, without
@@ -8119,6 +8181,63 @@ begin
   end;
 end;
 
+{ Code Lens: a file's stamp - its page's text version while it is open, else the file's age }
+function TMainForm.LensStamp(const FileName: string): string;
+var
+  P: TEditorPage;
+begin
+  P := FindPage(FileName);
+  if P <> nil then Result := 'P' + IntToStr(Integer(P)) + '.' + IntToStr(P.TextVersion)
+  else Result := 'F' + IntToStr(FileAgeU(FileName));
+end;
+
+{ the places of a lens (TCIPlace; the menu takes them) as LensPopup at ScreenPt: an action each
+  (LensActions), "File(line): text", at most MaxLensItems }
+procedure TMainForm.ShowLensPlaces(Places: TList; const ScreenPt: TPoint);
+const
+  MaxLensItems = 40;
+var
+  I: Integer;
+  P: TCIPlace;
+  S: string;
+  A: TAction;
+begin
+  LensPopup.Items.Clear;
+  ClearActions(LensActions);
+  FreeObjects(FLensPlaces);
+  FLensPlaces.Clear;
+  for I := 0 to Places.Count - 1 do FLensPlaces.Add(Places[I]);
+  Places.Clear;
+  for I := 0 to FLensPlaces.Count - 1 do
+  begin
+    if I = MaxLensItems then Break;
+    P := TCIPlace(FLensPlaces[I]);
+    S := Trim(StringReplace(P.LineText, #9, ' ', [rfReplaceAll]));
+    if Length(S) > 80 then S := Copy(S, 1, 77) + '...';
+    A := NewAction(LensActions, NoAccel(Format('%s(%d): %s', [ExtractFileName(P.FileName), P.Line, S])), P.FileName, I,
+      LensPlaceExecute);
+    A.ImageIndex := IconIndex(iiGotoLine);     // a place, as the Browser's References show one
+    NewActionItem(LensPopup.Items, A);
+  end;
+  if FLensPlaces.Count > MaxLensItems then
+    NewNoteItem(LensPopup.Items, LensActions, Format('%d more', [FLensPlaces.Count - MaxLensItems]), LensPlaceExecute)
+  else if FLensPlaces.Count = 0 then
+    NewNoteItem(LensPopup.Items, LensActions, 'No references', LensPlaceExecute);
+  LensPopup.Popup(ScreenPt.X, ScreenPt.Y);
+end;
+
+procedure TMainForm.LensPlaceExecute(Sender: TObject);
+var
+  I: Integer;
+  P: TCIPlace;
+begin
+  I := TAction(Sender).Tag;
+  if (I < 0) or (I >= FLensPlaces.Count) then Exit;
+  P := TCIPlace(FLensPlaces[I]);
+  NavMark;
+  ShowFileLine(P.FileName, P.Line, P.Col);
+end;
+
 { the changes of a refactoring to file F made in its open page P, the last first (the places before them
   stay where they are), as one undo step }
 procedure TMainForm.RefEditPage(P: TEditorPage; R: TRefactoring; const F: string);
@@ -8131,7 +8250,7 @@ begin
   try
     for K := R.Edits.Count - 1 downto 0 do
       with TRefEdit(R.Edits[K]) do
-        if SameText(FileName, F) then Ed.ReplaceRange(Start, Len, Text, True);
+        if SameText(FileName, F) and not Excluded then Ed.ReplaceRange(Start, Len, Text, True);
   finally
     Ed.EndUndo;
   end;
@@ -8170,6 +8289,8 @@ begin
       for I := 0 to Files.Count - 1 do
       begin
         F := Files[I];
+        { every change of the file left out (the Refactorings view's boxes) }
+        if not R.FileChanged(F) then Continue;
         try
           if SameText(ExtractFileExt(F), '.dfm') then
           begin
@@ -9254,13 +9375,8 @@ begin
       A.Checked := SameText(L[I], Current);
       NewActionItem(DesktopsMenu.Items, A);
     end;
-    if L.Count = 0 then
-    begin
-      { as Run's drop-down says it: nothing to choose }
-      A := NewAction(DesktopActions, '(none)', '', -1, DesktopExecute);
-      A.Enabled := False;
-      NewActionItem(DesktopsMenu.Items, A);
-    end;
+    { as Run's drop-down says it: nothing to choose }
+    if L.Count = 0 then NewNoteItem(DesktopsMenu.Items, DesktopActions, '(none)', DesktopExecute);
   finally
     L.Free;
   end;
@@ -12058,6 +12174,8 @@ var
   Defines: string;
 begin
   P := CodeInsightProject;
+  { another project: its units resolve names otherwise }
+  if (P <> FCIProject) and (FLensCache <> nil) then FLensCache.Clear;
   FCIProject := P;
   { the project's conditional defines (Project | Options | Directories/Conditionals), as dcc32 gets
     them: the code they make active is the code that is read and checked (Error Insight). Set
@@ -14501,13 +14619,10 @@ begin
   Result := (C = '_') or IsCharAlphaNumericW(C);
 end;
 
-procedure TMainForm.DoFindInFiles;
+{ the files of Find / Replace in Files (FFindFiles): the project's, the open ones, or a folder's by its masks }
+procedure TMainForm.FindFilesOf(Files: TStrings);
 var
-  Files, Unread: TStringList;
-  I, Hits: Integer;
-  E: TSdEncoding;
-  Text: string;
-  Needle: WideString;
+  I: Integer;
 
   { the files of a folder through the Unicode API: every name becomes a usable one }
   procedure AddDir(const Dir: WideString);
@@ -14552,25 +14667,39 @@ var
     end;
   end;
 
-  { the needle in a line (both in Unicode, the case folded for any script unless Case
-    sensitive); Whole word: any of its places in the line that is one }
-  function LineMatches(const Line: WideString): Boolean;
-  var
-    Hay: WideString;
-    P, From: Integer;
-  begin
-    if FFindFiles.MatchCase then Hay := Line else Hay := WideLowerCase(Line);
-    From := 0;
-    repeat
-      if From = 0 then P := Pos(Needle, Hay) else P := Pos(Needle, Copy(Hay, From + 1, MaxInt));
-      Result := P > 0;
-      if not Result or not FFindFiles.WholeWord then Exit;
-      Inc(P, From);
-      Result := ((P = 1) or not IsWordCharW(Hay[P - 1])) and
-        ((P + Length(Needle) > Length(Hay)) or not IsWordCharW(Hay[P + Length(Needle)]));
-      From := P;
-    until Result;
+begin
+  case FFindFiles.Where of
+    0: AddProjectFiles(FProject, Files);
+    1:
+      for I := 0 to FPages.Count - 1 do Files.Add(Pages[I].FileName);
+    2:
+      if DirectoryExists(FFindFiles.Directory) then
+        AddDir(WidePath(ExcludeTrailingPathDelimiter(FFindFiles.Directory)));
   end;
+end;
+
+{ the matches of Find / Replace in Files (FFindFiles) in Text, editor text of encoding E: a TSciMatch each in Matches -
+  Replace: with its replacement. The code editor's search does it (case, whole words, regular expressions as the
+  Replace dialog's), on a text of its own that no window shows }
+function TMainForm.MatchText(const Text: string; const E: TSdEncoding; Replace: Boolean; Matches: TList): Integer;
+var
+  Hi: Integer;
+begin
+  if FMatchEdit = nil then FMatchEdit := TSciEdit.Create(Self);
+  FMatchEdit.LoadFromStringAs(Text, E);
+  Hi := -1;
+  Result := FMatchEdit.FindMatches(FFindFiles.FindText, FFindFiles.ReplaceText, FFindFiles.MatchCase,
+    FFindFiles.WholeWord, FFindFiles.RegExp, Replace, 0, Hi, Matches);
+end;
+
+procedure TMainForm.DoFindInFiles;
+var
+  Files, Unread: TStringList;
+  Found: TList;
+  I, K, Hits, Line, Last, LS, LE: Integer;
+  E: TSdEncoding;
+  Text, S: string;
+  Shown: WideString;
 
   { a line of Search Results: the item keeps the usable name (the view's double click opens it),
     its Unicode form is shown }
@@ -14579,72 +14708,50 @@ var
     FSearchView.AddResult(Item, Shown);
   end;
 
-  { Text is editor text of encoding E, its lines are compared and shown in Unicode; a text that
-    has the needle nowhere (it has no line break) is not taken apart into lines }
-  procedure SearchText(const FileName, Text: string; const E: TSdEncoding);
-  var
-    L: TStringList;
-    K: Integer;
-    W, Shown: WideString;
-    Named: Boolean;
-  begin
-    W := EditorToWide(Text, E);
-    if not FFindFiles.MatchCase then W := WideLowerCase(W);
-    if Pos(Needle, W) = 0 then Exit;
-    W := '';
-    Named := False;
-    L := TStringList.Create;
-    try
-      L.Text := Text;
-      for K := 0 to L.Count - 1 do
-        if LineMatches(EditorToWide(L[K], E)) then
-        begin
-          { the file's real name (a lookup on the disk): once for all its lines }
-          if not Named then
-          begin
-            Shown := DisplayPath(FileName);
-            Named := True;
-          end;
-          AddResult(Format('%s(%d): %s', [FileName, K + 1, EditorToAnsi(Trim(L[K]), E)]),
-            Shown + WideString(Format('(%d): ', [K + 1])) + EditorToWide(Trim(L[K]), E));
-          Inc(Hits);
-        end;
-    finally
-      L.Free;
-    end;
-  end;
-
 begin
   InitialFindText(FFindFiles.FindText);
   if (FFindFiles.Directory = '') and (FProject <> nil) then
     FFindFiles.Directory := ExcludeTrailingPathDelimiter(FProject.Dir);
+  FFindFiles.Replace := False;
   if not FindInFilesDialog(Self, FFindFiles) then Exit;
   Files := TStringList.Create;
   Unread := TStringList.Create;
+  Found := TList.Create;
   Screen.Cursor := crHourGlass;
   try
-    case FFindFiles.Where of
-      0: AddProjectFiles(FProject, Files);
-      1:
-        for I := 0 to FPages.Count - 1 do Files.Add(Pages[I].FileName);
-      2:
-        if DirectoryExists(FFindFiles.Directory) then
-          AddDir(WidePath(ExcludeTrailingPathDelimiter(FFindFiles.Directory)));
-    end;
-    Needle := ToWide(FFindFiles.FindText, CP_ACP);
-    if not FFindFiles.MatchCase then Needle := WideLowerCase(Needle);
+    FindFilesOf(Files);
     FSearchView.BeginResults;
     try
       Hits := 0;
       for I := 0 to Files.Count - 1 do
+      begin
         try
           { an open file as the editor has it, any other as the editor would open it }
           Text := SourceAndEncoding(Files[I], E);
-          SearchText(Files[I], Text, E);
+          MatchText(Text, E, False, Found);
         except
           { a file that is missing or cannot be read (locked, no access) is named, not skipped }
           Unread.Add(Files[I]);
+          Continue;
         end;
+        { a line each that has a match; the file's real name (a lookup on the disk) once for all of them }
+        Last := -1;
+        if Found.Count > 0 then Shown := DisplayPath(Files[I]);
+        for K := 0 to Found.Count - 1 do
+        begin
+          Line := FMatchEdit.LineFromPos(TSciMatch(Found[K]).Start);
+          if Line = Last then Continue;
+          Last := Line;
+          LS := LineStartOf(Text, TSciMatch(Found[K]).Start);
+          LE := LineEndOf(Text, LS);
+          S := Trim(Copy(Text, LS + 1, LE - LS));
+          AddResult(Format('%s(%d): %s', [Files[I], Line + 1, EditorToAnsi(S, E)]),
+            Shown + WideString(Format('(%d): ', [Line + 1])) + EditorToWide(S, E));
+          Inc(Hits);
+        end;
+        for K := 0 to Found.Count - 1 do TObject(Found[K]).Free;
+        Found.Clear;
+      end;
       for I := 0 to Unread.Count - 1 do
         AddResult(Unread[I] + ': could not be read', DisplayPath(Unread[I]) + ': could not be read');
     finally
@@ -14656,10 +14763,70 @@ begin
     StatusBar.Panels[spMessage].Text := Text;
   finally
     Screen.Cursor := crDefault;
+    Found.Free;
     Unread.Free;
     Files.Free;
   end;
   ShowBottom(BT_SEARCH);
+end;
+
+{ Search | Replace in Files: every match a change of a refactoring, shown in the Refactorings view - each with its
+  box, nothing changed before Apply (open files then as one undo step each, the others written in their encodings,
+  their texts before in the History tab) }
+procedure TMainForm.DoReplaceInFiles;
+var
+  Files: TStringList;
+  Found: TList;
+  R: TRefactoring;
+  I, K: Integer;
+  Text: string;
+begin
+  InitialFindText(FFindFiles.FindText);
+  if (FFindFiles.Directory = '') and (FProject <> nil) then
+    FFindFiles.Directory := ExcludeTrailingPathDelimiter(FProject.Dir);
+  FFindFiles.Replace := True;
+  if not FindInFilesDialog(Self, FFindFiles) then Exit;
+  Files := TStringList.Create;
+  Found := TList.Create;
+  R := nil;
+  Screen.Cursor := crHourGlass;
+  try
+    R := TRefactoring.Create(RefGetSource);
+    R.Title := Format('Replace ''%s'' with ''%s''', [FFindFiles.FindText, FFindFiles.ReplaceText]);
+    FindFilesOf(Files);
+    for I := 0 to Files.Count - 1 do
+    begin
+      { the text Apply checks again (a form file's as text) }
+      if not RefCurrentText(Files[I], Text) then
+      begin
+        R.Notes.Add(DisplayPath(Files[I]) + ': could not be read');
+        Continue;
+      end;
+      R.SetSource(Files[I], Text);
+      MatchText(Text, SourceEncoding(Files[I]), True, Found);
+      for K := 0 to Found.Count - 1 do
+      begin
+        with TSciMatch(Found[K]) do R.AddEdit(Files[I], Start, Len, Text);
+        TObject(Found[K]).Free;
+      end;
+      Found.Clear;
+    end;
+    R.Finish;
+    Screen.Cursor := crDefault;
+    if R.EditCount = 0 then
+      MessageBox(Handle, PChar(Format('''%s'' was not found.', [FFindFiles.FindText])), 'Replace in Files',
+        MB_OK or MB_ICONINFORMATION)
+    else
+    begin
+      RefShow(R);
+      R := nil;                     // the view's now
+    end;
+  finally
+    Screen.Cursor := crDefault;
+    R.Free;
+    Found.Free;
+    Files.Free;
+  end;
 end;
 
 { ---------------------------------------------------------------- action handlers: file }
@@ -16733,6 +16900,11 @@ begin
   if Sender = SearchFileFindCommand then
   begin
     DoFindInFiles;
+    Exit;
+  end;
+  if Sender = aReplaceInFiles then
+  begin
+    DoReplaceInFiles;
     Exit;
   end;
   if Sender = SearchFindErrCommand then

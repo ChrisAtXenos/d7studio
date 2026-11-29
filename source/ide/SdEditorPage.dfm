@@ -31,6 +31,13 @@ object EditorPage: TEditorPage
     Left = 40
     Top = 8
   end
+  object DocTimer: TTimer
+    Enabled = False
+    Interval = 300
+    OnTimer = DocTimerTick
+    Left = 168
+    Top = 8
+  end
   object IdentTimer: TTimer
     Enabled = False
     Interval = 250
@@ -49,6 +56,20 @@ object EditorPage: TEditorPage
     Enabled = False
     OnTimer = ErrorTimerTick
     Left = 136
+    Top = 8
+  end
+  object UnusedTimer: TTimer
+    Enabled = False
+    Interval = 1500
+    OnTimer = UnusedTimerTick
+    Left = 200
+    Top = 8
+  end
+  object LensTimer: TTimer
+    Enabled = False
+    Interval = 2000
+    OnTimer = LensTimerTick
+    Left = 232
     Top = 8
   end
 end

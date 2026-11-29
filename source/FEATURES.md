@@ -48,7 +48,7 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **Docking inside the editor area.** The guides over the editor dock a view inside the editor
   area, under the file tabs, at the left, top, right or bottom of the page. The page keeps the rest;
   these areas have tabbed groups, splitters and auto hide like the others, and desktops keep them.
-- **The dock's commands in every view's menu** (right-click its caption or its tab): _Dock_ (_Dock Left_,
+- **The dock's commands in every view's menu** (right-click its caption or its tab): _Docking_ (_Dock Left_,
   _Dock Right_, _Dock Bottom_, _Dock Bottom (Full Width)_, _Dock in Editor Area_ - left, top, right or
   bottom -, _Floating_), _Tabs_ (top, bottom, left or right), _Auto Hide_ and _Close_.
 - **Auto hide.** The pin on a caption collapses its group into tabs along the window's edge. Click
@@ -96,7 +96,11 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   Ctrl+Num /) and with the mouse wheel
   while you hold the zoom key: Ctrl by default, or Ctrl+Shift, or Alt, or none (_Tools ▸ Environment
   Options ▸ Preferences ▸ Zoom key_). The wheel never zooms while a mouse button is down.
-- **Search results** have a view of their own beside Messages, with the found text in Unicode.
+- **Search results** have a view of their own beside Messages, with the found text in Unicode. _Find in
+  Files_ takes regular expressions too.
+- **Replace in Files** (_Search ▸ Replace in Files_, Shift+Ctrl+H): a text or a regular expression replaced in the
+  project's files, the open files or a folder. The changes show first in the _Refactorings_ view, each with a check
+  box to leave it out, and nothing changes before _Apply_; an open file's changes are undone in one step.
 - **The Browser works without a compile.** _View ▸ Browser_ reads the units as the editor has them,
   unsaved changes included; Delphi 7's needs a compiled project. It is brought up to date when you
   save a unit of the project, as well as after a compile. It docks like every view.
@@ -245,12 +249,33 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   the uses clause, a local variable or a field of the class. A method or routine without a body: its
   body; a method implemented but not declared: its declaration. A heading that differs from its
   declaration: the declaration's. A missing `;`, `then`, `do`, `of`, `)`, `end` inserted, `=` and `:=`
-  exchanged, a `;` before `else` removed.
+  exchanged, a `;` before `else` removed. Unused code: removed.
+- **Unused code faded** (_Tools ▸ Editor Options ▸ Code Insight ▸ Fade unused code_, on by default): in a unit
+  without errors, what nothing uses is drawn faded - units of the uses clauses that nothing needs (not Delphi's own: its RTL, VCL and packages), local
+  variables never used or only assigned, private fields, methods and properties, and routines of the
+  implementation that nothing calls. Point at it for the reason, in the compiler's words where it has them; the
+  _Error List_ lists them as hints, which are not counted as errors. A quick fix removes one, or every unused
+  unit at once. Only code that is certainly unused is faded. Its colour is the theme's _Unused code_.
+- **Code Lens** (_Tools ▸ Editor Options ▸ Code Insight ▸ Show references (Code Lens)_, on by default): how many places
+  of the project name each declaration of a unit - "3 references" on a line above each routine's and method's
+  implementation and above each class, record and interface, and at the end of the line of each other type, field,
+  property, constant and variable (_Code Lens position_: all above, or all at the line's end, instead). The
+  count takes the unit and the project's units that use it; it follows your edits after a pause. Click it for the
+  list of the places, each as _File(line): text_, and choose one to go there. Its colour is the theme's _Code lens_.
+- **Parameter names** (_Tools ▸ Editor Options ▸ Code Insight ▸ Show parameter names_, off by default): before each
+  argument of a call the name of the parameter it is given, inside the line: `Copy(S, Index: 1, Count: 5)`. An
+  argument that already says the name - `Count`, `FCount` or `ACount` for `Count` - gets none; of overloads, the one
+  the number of arguments fits.
 - **Completion while you type.** With _Code completion_ on, the list also opens two characters
   into a name, after the _Delay_, and it changes nothing you type unless you press Enter or Tab.
   Delphi 7 opens it by itself only after a dot.
 - **Tips that look like code.** The tip of a name shows its declaration coloured as code, with its
   unit and line; the parameter hint marks the current parameter on a highlighted box.
+- **Comments as documentation.** The tip of a name, a tip beside the completion list's chosen item and
+  the parameter hint show the comment that describes the declaration: the comment just above it (Delphi
+  7's own units included), one after it on its line, or a `///` XML doc comment - its summary, the
+  result, and the parameters, the parameter hint the current one's (_Editor Options ▸ Code Insight ▸
+  Show comments in tips_).
 - **Value tips as trees.** While the program is stopped, the tip shows the value of the whole
   expression under the pointer, with records, arrays and objects to open in place. Delphi 7 shows
   one line.
@@ -259,8 +284,8 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 
 _Edit ▸ Refactor_, the _Refactor_ button on the code editor's bar, and _Refactoring_ in the code editor's menu. Each
 refactoring shows its changes first
-in the _Refactorings_ view - every file and line it changes, and the file before and after compared as in the History
-tab - and makes them when you
+in the _Refactorings_ view - every file and line it changes, each with a check box to leave it out, and the file before
+and after compared as in the History tab, inline or side by side - and makes them when you
 click _Apply_; an open file's changes are undone in one step, a closed file keeps its text before in its History.
 Delphi 7 has none of them.
 

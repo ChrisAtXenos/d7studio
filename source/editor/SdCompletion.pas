@@ -16,7 +16,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, StdCtrls,
-  SdUI, SdSciEdit, SdCodeInsight, SdHints, SdEditorThemes;
+  SdUI, SdSciEdit, SdCodeInsight, SdHints, SdEditorThemes, SdDocComment;
 
 type
   { an item was chosen: True when the handler put it in (the list then only closes) }
@@ -53,6 +53,7 @@ type
     FSource: TCompletionSource;  // an expert's rows (nil: D7 Studio's own list, FItems)
     FTextLeft: Integer;          // ... where a row's text starts (px)
     FLinkRow: Integer;           // ... the row under the pointer that is a link (-1: none)
+    FOnSelect: TNotifyEvent;
     procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure WMMouseMove(var Message: TWMMouseMove); message WM_MOUSEMOVE;
     procedure WMLButtonDown(var Message: TWMLButtonDown); message WM_LBUTTONDOWN;
@@ -64,6 +65,7 @@ type
     procedure Place(W: Integer);
     procedure FitHeight;
     function RowAt(Y: Integer): Integer;
+    procedure SelectionChanged;
   protected
     procedure CreateParams(var Params: TCreateParams); override;
     procedure DrawItem(Index: Integer; Rect: TRect; State: TOwnerDrawState); override;
@@ -105,6 +107,13 @@ type
     property TextLeft: Integer read FTextLeft;
     property Font;                              // the rows' fonts (a source draws with them)
     property BoldFont: TFont read FBold;
+    { D7 Studio's own list: the chosen row's item (nil: none, or an expert's list) }
+    function SelectedItem: PCIItem;
+    { the list's place on the screen }
+    function ScreenRect: TRect;
+    { the chosen row changed, or the list closed (Active False): kept over Open and CloseUp - the code
+      editor's page sets it before it opens the list }
+    property OnSelect: TNotifyEvent read FOnSelect write FOnSelect;
   end;
 
   { the parameter hints: a code tip (SdHints) with one line per overload, its
@@ -116,7 +125,10 @@ type
     FDelimiter: string;          // between two parameters of a line
     FPoint: TPoint;              // where it was shown last (ShowHints), and the line's space there
     FLineSpace: Integer;
+    FDoc: TDocComment;
+    FDocHint: Integer;
     function GetShowing: Boolean;
+    function DocLines: TTipLines;
   public
     constructor Create(AOwner: TComponent); override;
     { at ScreenPt (the caret's x, below its line), its text starting at the caret; above the line
@@ -128,6 +140,9 @@ type
     { another parameter bold, the hints as they are }
     procedure SetActive(AActiveParam: Integer);
     procedure HideHints;
+    { the documentation of the routine of hint DocHint (SdDocComment), shown under the hints with the text
+      of the parameter at the caret; set before ShowHints (empty: none) }
+    procedure SetDoc(const ADoc: TDocComment; ADocHint: Integer);
     property Showing: Boolean read GetShowing;
   end;
 
@@ -333,6 +348,7 @@ begin
     else ItemIndex := 0;
   end;
   Invalidate;
+  SelectionChanged;
 end;
 
 { the list shows VisibleRows rows, fewer when fewer entries match }
@@ -457,6 +473,7 @@ begin
   FTextLeft := KindColWidth + 4;
   Place(420);
   FActive := True;
+  SelectionChanged;
 end;
 
 procedure TCompletionPopup.OpenSource(AEditor: TSciEdit; ASource: TCompletionSource; APrefixStart, ACount,
@@ -517,6 +534,7 @@ begin
   if I < 0 then I := 0;
   if I >= Count then I := Count - 1;
   ItemIndex := I;
+  SelectionChanged;
   Result := True;
 end;
 
@@ -541,6 +559,25 @@ begin
   if not FActive then Exit;
   FActive := False;
   HideList;
+  SelectionChanged;
+end;
+
+procedure TCompletionPopup.SelectionChanged;
+begin
+  if Assigned(FOnSelect) then FOnSelect(Self);
+end;
+
+function TCompletionPopup.SelectedItem: PCIItem;
+begin
+  if FActive and (FSource = nil) and (ItemIndex >= 0) and (ItemIndex < FFiltered.Count) then
+    Result := PCIItem(FFiltered[ItemIndex])
+  else
+    Result := nil;
+end;
+
+function TCompletionPopup.ScreenRect: TRect;
+begin
+  GetWindowRect(Handle, Result);
 end;
 
 procedure TCompletionPopup.TextChanged;
@@ -749,6 +786,7 @@ begin
     end;
   end;
   inherited;
+  SelectionChanged;
 end;
 
 procedure TCompletionPopup.WMSetCursor(var Message: TWMSetCursor);
@@ -811,6 +849,7 @@ begin
       end;
     AddTipLine(Lines, Runs);
   end;
+  AppendTipLines(Lines, DocLines);
   { the caret's line ends LineSpace above ScreenPt: below it, above it where the work area ends }
   ShowLines(Lines, Rect(ScreenPt.X, ScreenPt.Y - LineSpace, ScreenPt.X + 1, ScreenPt.Y), nil);
 end;
@@ -820,6 +859,31 @@ procedure TParamHintWindow.SetActive(AActiveParam: Integer);
 begin
   if Showing and (AActiveParam <> FActiveParam) then
     ShowHints(FPoint, FHints, AActiveParam, FLineSpace, FDelimiter);
+end;
+
+procedure TParamHintWindow.SetDoc(const ADoc: TDocComment; ADocHint: Integer);
+begin
+  FDoc := ADoc;
+  FDocHint := ADocHint;
+end;
+
+{ the routine's documentation, its text and the parameter at the caret's (an XML doc comment's <param>) }
+function TParamHintWindow.DocLines: TTipLines;
+var
+  D: TDocComment;
+  Name, T: string;
+begin
+  Result := nil;
+  if DocEmpty(FDoc) or (FDocHint < 0) or (FDocHint > High(FHints)) then Exit;
+  D.Text := FDoc.Text;
+  D.Params := '';
+  if (FActiveParam >= 0) and (FActiveParam <= High(FHints[FDocHint].Names)) then
+  begin
+    Name := FHints[FDocHint].Names[FActiveParam];
+    T := DocParamText(FDoc, Name);
+    if T <> '' then D.Params := Name + '=' + T;
+  end;
+  if not DocEmpty(D) then Result := DocTipLines(DocCommentText(D));
 end;
 
 procedure TParamHintWindow.HideHints;

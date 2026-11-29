@@ -11,15 +11,17 @@ unit SdRefactorView;
 
 { D7 Studio - the Refactorings view: what a refactoring will change, before it changes it. A row
   per file with its changes below it (the line and what it becomes), what to know about them first;
+  each file and each change with a check box - a change unchecked is left out, a file's box follows its
+  changes';
   beside the tree the chosen file before and after the refactoring, compared in the code editor as the
-  History tab compares (SdDiffPane), the chosen change in view. Apply makes the changes, Discard drops
-  them. A form made once (its controls in the .dfm), docked by the IDE. }
+  History tab compares (SdDiffPane) - inline or side by side (Side by Side) -, the chosen change in
+  view. Apply makes the changes, Discard drops them. A form made once (its controls in the .dfm), docked by the IDE. }
 
 interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls,
-  ToolWin, Menus, ActnList,
+  ToolWin, Menus, ActnList, ImgList,
   SdUI, SdIcons, SdRefactor, SdDiffPane, SdTextDiff, SdEncoding;
 
 type
@@ -32,21 +34,29 @@ type
     Bar: TToolBar;
     tbApply: TToolButton;
     tbDiscard: TToolButton;
+    tbSep1: TToolButton;
+    tbSideBySide: TToolButton;
     Tree: TTreeView;
     Splitter: TSplitter;
     DiffHost: TPanel;
     Actions: TActionList;
     aApply: TAction;
     aDiscard: TAction;
+    aSideBySide: TAction;
     RefPopup: TPopupMenu;
     pmApply: TMenuItem;
     pmDiscard: TMenuItem;
+    Checks: TImageList;
     procedure aApplyExecute(Sender: TObject);
     procedure aDiscardExecute(Sender: TObject);
+    procedure aSideBySideExecute(Sender: TObject);
     procedure ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
     procedure TreeChange(Sender: TObject; Node: TTreeNode);
     procedure TreeDblClick(Sender: TObject);
     procedure RefPopupPopup(Sender: TObject);
+    procedure TreeMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+    procedure TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure TreeKeyPress(Sender: TObject; var Key: Char);
   private
     FPlan: TRefactoring;
     FOnApply: TNotifyEvent;
@@ -60,6 +70,7 @@ type
     procedure ShowChange(Node: TTreeNode);
     procedure PaneOpenLine(Sender: TObject);
     procedure PaneZoomed(Sender: TObject);
+    procedure Toggle(Node: TTreeNode);
   protected
     procedure CreateParams(var Params: TCreateParams); override;
     procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
@@ -86,7 +97,14 @@ type
     property OnMenuPopup: TNotifyEvent read FOnMenuPopup write FOnMenuPopup;
   end;
 
+var
+  { the comparison's two texts side by side, else inline (Side by Side; kept in the settings) }
+  RefactorSideBySide: Boolean = False;
+
 implementation
+
+uses
+  SdCheckImages;
 
 {$R *.dfm}
 
@@ -109,6 +127,7 @@ begin
   FPane.OnZoom := PaneZoomed;
   FPane.LeftWindow.PopupMenu := RefPopup;
   FPane.RightWindow.PopupMenu := RefPopup;
+  MakeCheckImages(Checks);
 end;
 
 destructor TRefactoringsView.Destroy;
@@ -186,11 +205,14 @@ begin
         if N = 1 then S := S + '  (1 change)' else S := S + Format('  (%d changes)', [N]);
         FN := Tree.Items.AddChildObject(nil, S, nil);
         SetTreeIcon(FN, FileIcons[SameText(ExtractFileExt(Files[I]), '.dfm')]);
+        FN.StateIndex := ciChecked;
         for J := 0 to R.Lines.Count - 1 do
         begin
           L := TRefLine(R.Lines[J]);
           if not SameText(L.FileName, Files[I]) then Continue;
-          SetTreeIcon(Tree.Items.AddChildObject(FN, Format('%d:  %s', [L.Line, FirstLine(L.After)]), L), iiGotoLine);
+          NN := Tree.Items.AddChildObject(FN, Format('%d:  %s', [L.Line, FirstLine(L.After)]), L);
+          SetTreeIcon(NN, iiGotoLine);
+          NN.StateIndex := ciChecked;
         end;
         FN.Expand(False);
       end;
@@ -252,6 +274,12 @@ begin
     Exit;
   end;
   F := L.FileName;
+  { the layout switched: the file shown is laid out again, a new one is laid out by Compare }
+  if FPane.SideBySide <> RefactorSideBySide then
+  begin
+    FPane.SideBySide := RefactorSideBySide;
+    if SameText(F, FShownFile) then FPane.Render;
+  end;
   if not SameText(F, FShownFile) then
   begin
     FPane.FileName := F;
@@ -300,11 +328,52 @@ begin
   if Assigned(FOnDiscard) then FOnDiscard(Self);
 end;
 
+{ inline <-> side by side; the comparison shown is laid out again, the chosen change in view }
+procedure TRefactoringsView.aSideBySideExecute(Sender: TObject);
+begin
+  RefactorSideBySide := not RefactorSideBySide;
+  ShowChange(Tree.Selected);
+end;
+
 procedure TRefactoringsView.ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
 begin
   aApply.Enabled := (FPlan <> nil) and (FPlan.EditCount > 0);
   aDiscard.Enabled := FPlan <> nil;
+  aSideBySide.Checked := RefactorSideBySide;
   Handled := True;
+end;
+
+{ a box of a file or a change: the changes below it made or left out; the comparison shows the file as it will be }
+procedure TRefactoringsView.Toggle(Node: TTreeNode);
+var
+  N: TTreeNode;
+begin
+  if (Node = nil) or (FPlan = nil) or (Node.StateIndex < ciUnchecked) then Exit;
+  ToggleCheck(Node);
+  N := Tree.Items.GetFirstNode;
+  while N <> nil do
+  begin
+    if N.Data <> nil then FPlan.SetIncluded(TRefLine(N.Data), N.StateIndex = ciChecked);
+    N := N.GetNext;
+  end;
+  FShownFile := '';
+  ShowChange(Tree.Selected);
+end;
+
+procedure TRefactoringsView.TreeMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+begin
+  Toggle(CheckBoxAt(Tree, Button, X, Y));
+end;
+
+procedure TRefactoringsView.TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  Toggle(CheckBoxKey(Tree, Key, Shift));
+end;
+
+procedure TRefactoringsView.TreeKeyPress(Sender: TObject; var Key: Char);
+begin
+  CheckBoxKeyPress(Key);
 end;
 
 procedure TRefactoringsView.RefPopupPopup(Sender: TObject);

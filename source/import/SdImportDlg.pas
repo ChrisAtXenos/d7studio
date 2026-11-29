@@ -200,23 +200,17 @@ end;
 
 procedure TImportDelphiDlg.tvPartsMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 begin
-  if (Button = mbLeft) and (htOnStateIcon in tvParts.GetHitTestInfoAt(X, Y)) then
-    Toggle(tvParts.GetNodeAt(X, Y));
+  Toggle(CheckBoxAt(tvParts, Button, X, Y));
 end;
 
 procedure TImportDelphiDlg.tvPartsKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
-  if (Key = VK_SPACE) and (Shift = []) then
-  begin
-    Toggle(tvParts.Selected);
-    Key := 0;
-  end;
+  Toggle(CheckBoxKey(tvParts, Key, Shift));
 end;
 
-{ the Space that toggled a box does not go on to the tree's incremental search (which beeps) }
 procedure TImportDelphiDlg.tvPartsKeyPress(Sender: TObject; var Key: Char);
 begin
-  if Key = ' ' then Key := #0;
+  CheckBoxKeyPress(Key);
 end;
 
 procedure TImportDelphiDlg.AddLine(const Line: string);

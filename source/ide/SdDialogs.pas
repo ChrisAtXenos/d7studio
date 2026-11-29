@@ -94,7 +94,9 @@ type
 
   TFindInFilesRec = record
     FindText: string;
-    MatchCase, WholeWord: Boolean;
+    Replace: Boolean;                      // Replace in Files: the dialog asks for ReplaceText too
+    ReplaceText: string;
+    MatchCase, WholeWord, RegExp: Boolean;
     Where: Integer;                        // 0 project files, 1 open files, 2 directory
     Directory, Mask: string;
     Recurse: Boolean;
@@ -254,6 +256,10 @@ function BrowseFile(Box: TControl; const ACaption, Filter: string; Mode: TBrowse
 { Box (an edit or a combo box) holds a file's name (Folder: a folder's): Windows completes the name as it is
   typed, and a file or folder dropped from Explorer on it becomes its text (the first one dropped) }
 procedure PathBox(Box: TControl; Folder: Boolean);
+{ Box (an edit or a combo box) holds a ';' list of folders, relative ones from BaseDir: Windows completes the folder
+  typed after the last ';', and folders dropped from Explorer on it (a file: its folder) are added at its end.
+  Called again, it takes the new BaseDir }
+procedure PathListBox(Box: TControl; const BaseDir: string);
 { the files and folders dropped from Explorer on Control go to OnDrop (full, usable names) }
 type
   TFilesDropEvent = procedure(Control: TControl; Files: TStrings) of object;
@@ -334,7 +340,7 @@ function ResPropsDialog(AOwner: TComponent; const ACaption: string; TypeEditable
 implementation
 
 uses
-  Messages, ShellAPI, ShLwApi, {$WARN UNIT_PLATFORM OFF} FileCtrl, {$WARN UNIT_PLATFORM ON}
+  Messages, ShellAPI, ShLwApi, ActiveX, ShlObj, SdEncoding, {$WARN UNIT_PLATFORM OFF} FileCtrl, {$WARN UNIT_PLATFORM ON}
   Dialogs, ComCtrls, SdFileNames,
   SdFindDlg, SdReplaceDlg, SdFindInFilesDlg, SdListDlg,
   SdInstallCompDlg, SdAboutDlg, SdCompileDlg, SdVarEntryDlg, SdListEditDlg, SdUI,
@@ -346,13 +352,40 @@ uses
   SdNewImageDlg, SdImageSizeDlg, SdImageTextDlg, SdColorEditDlg;
 
 type
-  { the drop of files on a control (AcceptFileDrops: to OnDrop; PathBox: its text) and Windows' completion
-    of names in it (Complete: SHAutoComplete's flags, 0 none), given again when its window is made again }
+  { the list behind Windows' auto-complete that it asks to expand below a folder (shldisp.h) }
+  IACList = interface(IUnknown)
+    ['{77A130B0-94FD-11D0-A544-00C04FD7D062}']
+    function Expand(pszExpand: PWideChar): HResult; stdcall;
+  end;
+
+  { the suggestions of a ';' list of folders (PathListBox): auto-complete expands the text up to its last '\';
+    the suggestions are that text with each of the folder's subfolders after it, so the entries before the last
+    ';' stay as they are. Auto-complete reads them in a thread of its own }
+  TFolderListSource = class(TInterfacedObject, IEnumString, IACList)
+  private
+    FBase: string;                      // where relative entries start (BaseFolder: with its '\', or '')
+    FItems: array of WideString;
+    FIndex: Integer;
+  protected
+    function Next(celt: Longint; out elt; pceltFetched: PLongint): HResult; stdcall;
+    function Skip(celt: Longint): HResult; stdcall;
+    function Reset: HResult; stdcall;
+    function Clone(out enm: IEnumString): HResult; stdcall;
+    function Expand(pszExpand: PWideChar): HResult; stdcall;
+  end;
+
+  { the drop of files on a control (AcceptFileDrops: to OnDrop; PathBox: its text; PathListBox: added to its
+    list) and Windows' completion of names in it (Complete: SHAutoComplete's flags, 0 none; List: the
+    suggestions of a ';' list), given again when its window is made again }
   TFileDropHook = class(TUIWindowHook)
   private
     FComplete: DWORD;
     FOnDrop: TFilesDropEvent;
+    FList: TFolderListSource;
+    FListIntf: IUnknown;                // keeps FList
+    FAuto: IAutoComplete2;
     procedure Prepare;
+    procedure AddDropped(Files: TStrings);
   protected
     procedure Hook(var Message: TMessage); override;
   end;
@@ -730,17 +763,141 @@ begin
   if Result then TBoxText(Box).Text := S;
 end;
 
+function TFolderListSource.Next(celt: Longint; out elt; pceltFetched: PLongint): HResult;
+type
+  TWideChars = array[0..$FFFFFF] of PWideChar;
+var
+  N, Size: Integer;
+  P: PWideChar;
+begin
+  N := 0;
+  while (N < celt) and (FIndex < Length(FItems)) do
+  begin
+    Size := (Length(FItems[FIndex]) + 1) * SizeOf(WideChar);
+    P := CoTaskMemAlloc(Size);
+    if P = nil then Break;
+    Move(PWideChar(FItems[FIndex])^, P^, Size);
+    TWideChars(elt)[N] := P;
+    Inc(N);
+    Inc(FIndex);
+  end;
+  if pceltFetched <> nil then pceltFetched^ := N;
+  if N = celt then Result := S_OK else Result := S_FALSE;
+end;
+
+function TFolderListSource.Skip(celt: Longint): HResult;
+begin
+  Inc(FIndex, celt);
+  Result := S_OK;
+  if FIndex > Length(FItems) then
+  begin
+    FIndex := Length(FItems);
+    Result := S_FALSE;
+  end;
+end;
+
+function TFolderListSource.Reset: HResult;
+begin
+  FIndex := 0;
+  Result := S_OK;
+end;
+
+function TFolderListSource.Clone(out enm: IEnumString): HResult;
+var
+  C: TFolderListSource;
+begin
+  C := TFolderListSource.Create;
+  C.FBase := FBase;
+  C.FItems := Copy(FItems, 0, Length(FItems));
+  C.FIndex := FIndex;
+  enm := C;
+  Result := S_OK;
+end;
+
+function TFolderListSource.Expand(pszExpand: PWideChar): HResult;
+var
+  S, Entry, Name: WideString;
+  P, N: Integer;
+  Lost: Boolean;
+  FD: TWin32FindDataW;
+  H: THandle;
+begin
+  Result := S_OK;
+  FItems := nil;
+  FIndex := 0;
+  S := pszExpand;
+  if (S = '') or ((S[Length(S)] <> '\') and (S[Length(S)] <> '/')) then S := S + '\';
+  P := Length(S);
+  while (P > 0) and (S[P] <> ';') do Dec(P);
+  Entry := Trim(Copy(S, P + 1, MaxInt));
+  if Entry = '\' then Exit;
+  H := FindFirstFileW(PWideChar(WidePath(FullOptionPath(FromWide(Entry, CP_ACP, Lost), FBase)) + '*'), FD);
+  if H = INVALID_HANDLE_VALUE then Exit;
+  N := 0;
+  repeat
+    Name := FD.cFileName;
+    if (FD.dwFileAttributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and
+      (FD.dwFileAttributes and (FILE_ATTRIBUTE_HIDDEN or FILE_ATTRIBUTE_SYSTEM) = 0) and
+      (Name <> '.') and (Name <> '..') then
+    begin
+      if N = Length(FItems) then SetLength(FItems, N * 2 + 16);
+      FItems[N] := S + Name;
+      Inc(N);
+    end;
+  until not FindNextFileW(H, FD);
+  Windows.FindClose(H);
+  SetLength(FItems, N);
+end;
+
 procedure TFileDropHook.Prepare;
 var
   Edit: HWND;
 begin
   if not FControl.HandleAllocated then Exit;
   DragAcceptFiles(FControl.Handle, True);
-  if FComplete = 0 then Exit;
+  if (FComplete = 0) and (FList = nil) then Exit;
   { a combo box's own edit window (none: a drop-down list, nothing to complete) }
   Edit := FControl.Handle;
   if FControl is TCustomComboBox then Edit := GetWindow(Edit, GW_CHILD);
-  if Edit <> 0 then SHAutoComplete(Edit, FComplete);
+  if Edit = 0 then Exit;
+  if FList = nil then
+    SHAutoComplete(Edit, FComplete)
+  else
+  begin
+    { the window is new: the auto-complete of the one before went with it }
+    FAuto := nil;
+    if Succeeded(CoCreateInstance(CLSID_AutoComplete, nil, CLSCTX_INPROC_SERVER, IAutoComplete2, FAuto)) then
+    begin
+      FAuto.Init(Edit, FListIntf, nil, nil);
+      FAuto.SetOptions(ACO_AUTOSUGGEST);
+    end;
+  end;
+end;
+
+{ a ';' list of folders takes each folder dropped (a file: its folder) at its end, relative to its base as Delphi
+  writes it, unless the list has it already (the list split at ';' only: a folder name may hold blanks) }
+procedure TFileDropHook.AddDropped(Files: TStrings);
+var
+  L: TStringList;
+  I: Integer;
+  S: string;
+  A: DWORD;
+begin
+  L := TStringList.Create;
+  try
+    L.Text := StringReplace(TBoxText(FControl).Text, ';', #13#10, [rfReplaceAll]);
+    for I := 0 to Files.Count - 1 do
+    begin
+      S := Files[I];
+      A := GetFileAttributesW(PWideChar(WidePath(S)));
+      if (A = $FFFFFFFF) or (A and FILE_ATTRIBUTE_DIRECTORY = 0) then S := ExtractFileDir(S);
+      S := OptionPath(S, FList.FBase);
+      if (S <> '') and (L.IndexOf(S) < 0) then L.Add(S);
+    end;
+    TBoxText(FControl).Text := StringReplace(TrimRight(L.Text), #13#10, ';', [rfReplaceAll]);
+  finally
+    L.Free;
+  end;
 end;
 
 procedure TFileDropHook.Hook(var Message: TMessage);
@@ -754,6 +911,7 @@ begin
       DroppedFiles(HDROP(Message.WParam), L);
       DragFinish(HDROP(Message.WParam));
       if Assigned(FOnDrop) then FOnDrop(FControl, L)
+      else if FList <> nil then AddDropped(L)
       else if L.Count > 0 then TBoxText(FControl).Text := L[0];
     finally
       L.Free;
@@ -780,6 +938,25 @@ begin
   if not (Box is TWinControl) then Exit;
   H := FileDropHook(TWinControl(Box));
   H.FComplete := Kinds[Folder] or SHACF_AUTOSUGGEST_FORCE_ON;
+  H.Prepare;
+end;
+
+procedure PathListBox(Box: TControl; const BaseDir: string);
+var
+  H: TFileDropHook;
+begin
+  if not (Box is TWinControl) then Exit;
+  H := FileDropHook(TWinControl(Box));
+  if H.FList <> nil then
+  begin
+    H.FList.FBase := BaseFolder(BaseDir);
+    Exit;
+  end;
+  { auto-complete reads the suggestions in a thread of its own: the memory manager must lock }
+  IsMultiThread := True;
+  H.FList := TFolderListSource.Create;
+  H.FListIntf := H.FList;
+  H.FList.FBase := BaseFolder(BaseDir);
   H.Prepare;
 end;
 

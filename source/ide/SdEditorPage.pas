@@ -17,7 +17,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, SdTabStrip,
-  TypInfo, SdSciDefs, SdSciEdit, SdEncoding, SdCodeInsight, SdFormSrc, SdCompletion, SdDesignHost, SdKeymaps,
+  TypInfo, SdSciDefs, SdSciEdit, SdEncoding, SdCodeInsight, SdDocComment, SdUnused, SdCodeLens, SdFormSrc, SdCompletion, SdDesignHost, SdKeymaps,
   SdFormDesigner, SdDesignUndo, SdDiagram, SdFileNames, SdHints, SdDbgEval, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdRichView;
 
@@ -29,6 +29,14 @@ type
   TEditorPage = class;
 
   { Services the main form provides to its pages }
+  { a pass over the lines in view and around them (TEditorPage.FollowView): the text it was made for (-1: none), the
+    part of that text done }
+  TViewPass = record
+    Version, FromPos, ToPos: Integer;
+  end;
+  TViewRangeProc = procedure(FromPos, ToPos: Integer) of object;
+  TViewClearProc = procedure of object;
+
   TIDEServices = class
   public
     function CodeInsight: TCodeInsight; virtual; abstract;
@@ -104,6 +112,10 @@ type
     { the quick fixes of the error at Page's caret, as a menu at ScreenPt (the light bulb clicked); the default
       does nothing }
     procedure QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint); virtual;
+    { Code Lens: the counts of the project's units (SdCodeLens; nil: none); the places of a lens (TCIPlace,
+      taken: the default frees them) shown as a menu at ScreenPt, a choice going there }
+    function LensCache: TLensCache; virtual;
+    procedure ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint); virtual;
   end;
 
   TPageBridge = class(TSdSourceBridge)
@@ -195,13 +207,19 @@ type
     DesignPanel: TPanel;
     AutoTimer: TTimer;
     HintTimer: TTimer;           // the parameter hint follows a caret that stopped moving (100 ms)
+    DocTimer: TTimer;            // the completion list's chosen item: its comment beside the list after a pause
     IdentTimer: TTimer;          // Identifier matching after the caret stopped in a word (250 ms)
     NameTimer: TTimer;           // names by kind after a pause of the text and the scrolling (250 ms)
     ErrorTimer: TTimer;          // Error Insight after a pause of the text (1 s)
+    UnusedTimer: TTimer;         // ... its hints of code nothing uses, after a longer one (1.5 s more)
+    LensTimer: TTimer;           // Code Lens after a text without errors (2 s more), then step by step
     procedure HintTimerTick(Sender: TObject);
+    procedure DocTimerTick(Sender: TObject);
     procedure IdentTimerTick(Sender: TObject);
     procedure NameTimerTick(Sender: TObject);
     procedure ErrorTimerTick(Sender: TObject);
+    procedure UnusedTimerTick(Sender: TObject);
+    procedure LensTimerTick(Sender: TObject);
     procedure AutoTimerTick(Sender: TObject);
   private
     FFileName: string;
@@ -242,14 +260,23 @@ type
     FAutoDismissed: Integer;     // start of the word whose automatic list was closed with Esc
     FIdentAt, FIdentVersion: Integer;  // ... the word and the text they were found for (-1 none)
     FNames: TSciNames;                 // names by kind: the names of the last pass (NameTimerTick)
-    FNamesVersion: Integer;            // ... the text they were coloured for (-1: none coloured)
-    FNamesFrom, FNamesTo: Integer;     // ... the part of that text coloured
+    FNamesPass: TViewPass;             // ... the text and the part of it coloured
+    FParamsPass: TViewPass;            // the parameter names before the arguments: the text and the part of it done
     FErrors: TCIErrors;                // Error Insight: the errors of the last check (ErrorTimerTick)
     FQuickFixLine: Integer;            // the line of the quick fixes' light bulb (-1: none)
+    FDocKey: string;                   // the declaration of the documentation last read (CachedDoc) ...
+    FDoc: TDocComment;                 // ... and it
     FErrorCount: Integer;
     FErrorsVersion: Integer;           // ... the text they were found in (-1: none)
     FErrorsGen: Integer;               // ... the texts of every page then (ErrorInsightGen)
     FErrorsStamp: Integer;             // a new number for every new list of errors (ErrorsStampGen)
+    FUnused: TUnusedResult;            // Error Insight's hints: code nothing uses (SdUnused; nil none)
+    FUnusedVersion: Integer;           // ... the text they were found in (-1: none)
+    FLenses: TLensResult;              // Code Lens: the lenses shown (SdCodeLens; nil none)
+    FLensVersion: Integer;             // ... the text they were found in (-1: none)
+    FLensGen: Integer;                 // ... the texts of every page then (ErrorInsightGen)
+    FLensPlace: Integer;               // ... Editor Options' Code Lens position they were shown with
+    FUnusedGen: Integer;               // ... the texts of every page then (ErrorInsightGen)
     { the text's changes are counted (SCN_MODIFIED): the completion list and the parameter hint
       are refreshed once for each change of the text or the caret, not again for the same state }
     FTextVersion: Integer;
@@ -287,9 +314,24 @@ type
     procedure EditorViewApplied(Sender: TObject);
     procedure NamesChanged;
     function NamesWanted: Boolean;
+    procedure FollowView(var Pass: TViewPass; Wanted: Boolean; Fill: TViewRangeProc; Clear: TViewClearProc);
+    function ParamNamesWanted: Boolean;
+    function CodeInsightOn: Boolean;
+    procedure ShowParamNames(FromPos, ToPos: Integer);
+    procedure ClearParamNames;
     procedure ErrorsChanged;
     function ErrorsWanted: Boolean;
     procedure TakeErrors(const Source: string);
+    procedure UnusedWanted(Notify: Boolean);
+    procedure ProblemsChanged;
+    procedure ClearUnused;
+    procedure ShowUnused;
+    procedure LensWanted;
+    function TakeLenses(const Source: string): Boolean;
+    function LensLine(I: Integer): Integer;
+    function LensAtEnd(I: Integer): Boolean;
+    procedure ShowLenses;
+    procedure EditorLensClick(Sender: TObject; Line: Integer; AtEnd: Boolean; X, Y: Integer);
     procedure ColourNames(FromPos, ToPos: Integer);
     procedure EditorModified(Sender: TObject; ModType, Position, Len, LinesAdded: Integer);
     procedure EditorSavePoint(Sender: TObject);
@@ -307,6 +349,13 @@ type
     procedure EditorFocusChange(Sender: TObject);
     procedure EditorMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure UpdateParamHint(Force: Boolean);
+    { the documentation of the declaration on Line of FileName (TCodeInsight.DeclarationDoc), read again only for
+      another declaration - or this page's text changed }
+    function CachedDoc(const FileName: string; Line: Integer; Routine: Boolean): TDocComment;
+    { the completion list's chosen item changed (or it closed): its tip follows after a pause (DocTimer) }
+    procedure CompletionSelected(Sender: TObject);
+    { a parameter hint's: of the first of its routines that has some (Index: its hint; -1 none) }
+    procedure ParamHintDoc(const Hints: TCIParamHintArray; out Doc: TDocComment; out Index: Integer);
     procedure IdentCaretMoved;
     procedure EditorZoom(Sender: TObject);
     procedure CompletionTextChanged;
@@ -539,6 +588,16 @@ type
     function ErrorAtCaret(out E: TCIError): Boolean;
     { the errors (Errors) are of the text as it is: their places are its places }
     function ErrorsCurrent: Boolean;
+    { Error Insight's hints - code nothing uses, faded (SdUnused) -, found when the text had no errors and
+      still its own (none when Editor Options' Fade unused code is off) }
+    function HintCount: Integer;
+    { the errors, then the hints: Index 0 .. ErrorCount + HintCount - 1 (the Error List's rows) }
+    function Problem(Index: Integer): TCIError;
+    function IsHint(Index: Integer): Boolean;
+    { the units the hints say the text does not use, into Units }
+    procedure UnusedUnitNames(Units: TStrings);
+    { Code Lens: the lenses shown (nil: none) }
+    property Lenses: TLensResult read FLenses;
     { the quick fixes' light bulb (MK_QUICKFIX) on the caret's line while it has an error that may have
       fixes (SdQuickFix.HasQuickFixes) }
     procedure UpdateQuickFixMark;
@@ -601,7 +660,8 @@ implementation
 
 uses
   Proxies, Graphics, ShellAPI, SdUI, SdProject, SdSettings, SdPasParser, SdEditorThemes, SdEditorOptions,
-  SdCodeTemplates, SdFormatter, SdFormatterOptions, SdPageFileSystem, SdRichDoc, SdMarkdown, SdQuickFix;
+  SdCodeTemplates, SdFormatter, SdFormatterOptions, SdPageFileSystem, SdRichDoc, SdMarkdown, SdQuickFix, SdDelphiDir,
+  SdParamNames;
 
 const
   MaxIdentText = 1024 * 1024;      // a larger text: the word's places by text, not by code insight
@@ -921,6 +981,19 @@ procedure TIDEServices.QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint);
 begin
 end;
 
+function TIDEServices.LensCache: TLensCache;
+begin
+  Result := nil;
+end;
+
+procedure TIDEServices.ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint);
+var
+  I: Integer;
+begin
+  for I := 0 to Places.Count - 1 do TObject(Places[I]).Free;
+  Places.Clear;
+end;
+
 { ---------------------------------------------------------------- TPageBridge }
 
 function TPageBridge.GetUnitName: string;
@@ -1205,8 +1278,11 @@ begin
   FRootExtra := TStringList.Create;
   FAutoDismissed := -1;
   FIdentAt := -1;
-  FNamesVersion := -1;
+  FNamesPass.Version := -1;
+  FParamsPass.Version := -1;
   FErrorsVersion := -1;
+  FUnusedVersion := -1;
+  FLensVersion := -1;
   FQuickFixLine := -1;
   for K := Low(TPageViewKind) to High(TPageViewKind) do FViews[K] := PageViewClasses[K].Create(Self);
   FViewTabs := TSdTabStrip.Create(Self);
@@ -1244,6 +1320,7 @@ begin
   FEditor.OnMarginClick := EditorMarginClick;
   FEditor.OnCommand := EditorCommand;
   FEditor.OnCtrlClick := EditorCtrlClick;
+  FEditor.OnLensClick := EditorLensClick;
   FEditor.OnDwellStart := EditorDwellStart;
   FEditor.OnDwellEnd := EditorDwellEnd;
   FEditor.OnFocusChange := EditorFocusChange;
@@ -1257,6 +1334,7 @@ var
 begin
   DetachFormText;
   CloseCodePopups;
+  if (CompletionPopup <> nil) and (TMethod(CompletionPopup.OnSelect).Data = Self) then CompletionPopup.OnSelect := nil;
   { the field is nil before the designer goes: what it notifies while it is freed must not
     reach it through the page (as in DropDesigner) }
   FreeAndNil(FDesigner);
@@ -1264,6 +1342,8 @@ begin
   FUndo.Free;
   FRootExtra.Free;
   FPlacedUnits.Free;
+  FUnused.Free;
+  FLenses.Free;
   { the views first, each with its control: the History tab must ask its host nothing then }
   for K := Low(TPageViewKind) to High(TPageViewKind) do FreeAndNil(FViews[K]);
   inherited;
@@ -3042,6 +3122,7 @@ begin
       Exit;
     end;
     List.Sort;
+    CompletionPopup.OnSelect := CompletionSelected;
     CompletionPopup.Open(FEditor, List, S);
     CompletionPopup.OnAcceptItem := TemplateAccepted;
     List := nil;          // owned by the popup now
@@ -3064,6 +3145,7 @@ begin
   try
     if IDE.CodeInsight.GetCompletions(FFileName, GetSource, FEditor.CaretPos, List, Start) and (List.Count > 0) then
     begin
+      CompletionPopup.OnSelect := CompletionSelected;
       CompletionPopup.Open(FEditor, List, Start, Auto);
       List := nil;      // owned by the popup now
     end;
@@ -3115,11 +3197,71 @@ end;
 { Force: shown (after '(', Ctrl+Shift+Space), else refreshed while it shows - once for a state of
   the text and the caret: asking code insight copies the whole text and parses it again when it
   changed }
+function TEditorPage.CachedDoc(const FileName: string; Line: Integer; Routine: Boolean): TDocComment;
+var
+  Key: string;
+begin
+  Key := FileName + '|' + IntToStr(Line);
+  if SameText(FileName, FFileName) then Key := Key + '|' + IntToStr(FTextVersion);
+  if Key <> FDocKey then
+  begin
+    FDoc := IDE.CodeInsight.DeclarationDoc(FileName, Line, Routine);
+    FDocKey := Key;
+  end;
+  Result := FDoc;
+end;
+
+procedure TEditorPage.CompletionSelected(Sender: TObject);
+begin
+  DocTimer.Enabled := False;
+  { the tip of the item chosen before goes at once }
+  if (CodeTip <> nil) and CodeTip.TipShown and (CodeTip.Source = CompletionPopup) then CodeTip.HideTip;
+  if CompletionPopup.Active and (CompletionPopup.Editor = FEditor) and EditorOptions.DocComments then
+    DocTimer.Enabled := True;
+end;
+
+{ the chosen item's declaration and comment beside the list, when it has a comment (not a keyword or a code
+  template: they have no declaration in a file) }
+procedure TEditorPage.DocTimerTick(Sender: TObject);
+var
+  It: PCIItem;
+  Doc: TDocComment;
+begin
+  DocTimer.Enabled := False;
+  if (CodeTip = nil) or not CompletionPopup.Active or (CompletionPopup.Editor <> FEditor) then Exit;
+  It := CompletionPopup.SelectedItem;
+  if (It = nil) or (It^.FileName = '') then Exit;
+  Doc := CachedDoc(It^.FileName, It^.Line, IsRoutineKind(It^.Kind));
+  if DocEmpty(Doc) then Exit;
+  CodeTip.ShowLinesBeside(DeclTipLines(EditorToAnsi(It^.Decl, Encoding), EditorToAnsi(DocCommentText(Doc), Encoding)),
+    CompletionPopup.ScreenRect, CompletionPopup);
+end;
+
+procedure TEditorPage.ParamHintDoc(const Hints: TCIParamHintArray; out Doc: TDocComment; out Index: Integer);
+var
+  I: Integer;
+begin
+  Doc := NoDocComment;
+  Index := -1;
+  if not EditorOptions.DocComments then Exit;
+  for I := 0 to High(Hints) do
+    if Hints[I].FileName <> '' then
+    begin
+      Doc := CachedDoc(Hints[I].FileName, Hints[I].Line, True);
+      if not DocEmpty(Doc) then
+      begin
+        Index := I;
+        Exit;
+      end;
+    end;
+end;
+
 procedure TEditorPage.UpdateParamHint(Force: Boolean);
 var
   Hints: TCIParamHintArray;
-  Active: Integer;
+  Active, K: Integer;
   P: TPoint;
+  Doc: TDocComment;
 begin
   HintTimer.Enabled := False;
   if ParamHint = nil then Exit;
@@ -3134,6 +3276,8 @@ begin
   if IDE.CodeInsight.GetParamHints(FFileName, GetSource, FEditor.CaretPos, Hints, Active) and (Length(Hints) > 0) then
   begin
     P := FEditor.ScreenPointBelow(FEditor.CaretPos);
+    ParamHintDoc(Hints, Doc, K);
+    ParamHint.SetDoc(Doc, K);
     ParamHint.ShowHints(P, Hints, Active, FEditor.TextHeight + 4);
   end
   else
@@ -3267,7 +3411,7 @@ var
   Ident: TColor;
   C: TEditorColors;
 begin
-  Result := IsPascal and (FEditor.TextLength <= MaxNamesText) and (IDE <> nil) and (IDE.CodeInsight <> nil);
+  Result := CodeInsightOn;
   if not Result then Exit;
   C := EditorOptions.Colors;
   Ident := ElementFore(C, eeIdentifier);
@@ -3296,48 +3440,81 @@ begin
   FEditor.ShowNameKinds(FromPos, ToPos, FNames, N);
 end;
 
-{ the lines in view and NameViewMargin lines around them; of the same text only the lines not
-  coloured yet }
+{ the names by kind and the parameter names of the lines in view and around them }
 procedure TEditorPage.NameTimerTick(Sender: TObject);
-var
-  A, B: Integer;
 begin
   NameTimer.Enabled := False;
   if not FEditor.Shown then Exit;
-  if not NamesWanted then
+  FollowView(FNamesPass, NamesWanted, ColourNames, FEditor.ClearNameKinds);
+  FollowView(FParamsPass, ParamNamesWanted, ShowParamNames, ClearParamNames);
+end;
+
+{ a pass over the lines in view and NameViewMargin lines around them: Fill of them - of the same text only the lines
+  not done yet -; not Wanted: Clear of what it did }
+procedure TEditorPage.FollowView(var Pass: TViewPass; Wanted: Boolean; Fill: TViewRangeProc; Clear: TViewClearProc);
+var
+  A, B: Integer;
+begin
+  if not Wanted then
   begin
-    if FNamesVersion >= 0 then FEditor.ClearNameKinds;
-    FNamesVersion := -1;
+    if Pass.Version >= 0 then Clear;
+    Pass.Version := -1;
     Exit;
   end;
   if not FEditor.ViewRange(NameViewMargin, A, B) then Exit;
-  if (FNamesVersion <> FTextVersion) or (B < FNamesFrom) or (A > FNamesTo) then
+  if (Pass.Version <> FTextVersion) or (B < Pass.FromPos) or (A > Pass.ToPos) then
   begin
-    { another text, or far from what was coloured: this part alone }
-    ColourNames(A, B);
-    FNamesFrom := A;
-    FNamesTo := B;
-    FNamesVersion := FTextVersion;
+    { another text, or far from what was done: this part alone }
+    Fill(A, B);
+    Pass.FromPos := A;
+    Pass.ToPos := B;
+    Pass.Version := FTextVersion;
   end
   else
   begin
     { next to it: the lines it adds }
-    if A < FNamesFrom then
+    if A < Pass.FromPos then
     begin
-      ColourNames(A, FNamesFrom);
-      FNamesFrom := A;
+      Fill(A, Pass.FromPos);
+      Pass.FromPos := A;
     end;
-    if B > FNamesTo then
+    if B > Pass.ToPos then
     begin
-      ColourNames(FNamesTo, B);
-      FNamesTo := B;
+      Fill(Pass.ToPos, B);
+      Pass.ToPos := B;
     end;
   end;
+end;
+
+{ Editor Options | Code Insight | Show parameter names, in a Pascal text code insight reads, with a Scintilla.dll that
+  shows them }
+function TEditorPage.ParamNamesWanted: Boolean;
+begin
+  Result := EditorOptions.ParamNames and CodeInsightOn and SciInlineHintsSupported;
+end;
+
+{ the names of the parameters that the arguments in FromPos .. ToPos are given (SdParamNames) }
+procedure TEditorPage.ShowParamNames(FromPos, ToPos: Integer);
+var
+  H: TParamNameHints;
+begin
+  FindParamNames(IDE.CodeInsight, FFileName, GetSource, FromPos, ToPos, H);
+  FEditor.ShowParamNames(FromPos, ToPos, H.Positions, H.Names, H.Count);
+end;
+
+procedure TEditorPage.ClearParamNames;
+var
+  None: array of Integer;
+  NoText: array of string;
+begin
+  FEditor.ShowParamNames(-1, 0, None, NoText, 0);
 end;
 
 { Error Insight: checked again after a pause of the text (the text, the page shown, the options) }
 procedure TEditorPage.ErrorsChanged;
 begin
+  UnusedTimer.Enabled := False;
+  LensTimer.Enabled := False;
   ErrorTimer.Enabled := False;
   ErrorTimer.Enabled := True;
 end;
@@ -3346,8 +3523,13 @@ end;
   checked alone), while Error Insight is on }
 function TEditorPage.ErrorsWanted: Boolean;
 begin
-  Result := EditorOptions.ErrorInsight and IsPascal and IsUnitFile and (FEditor.TextLength <= MaxNamesText) and
-    (IDE <> nil) and (IDE.CodeInsight <> nil);
+  Result := EditorOptions.ErrorInsight and IsUnitFile and CodeInsightOn;
+end;
+
+{ a Pascal text code insight reads: not larger than its passes over the lines in view take (MaxNamesText) }
+function TEditorPage.CodeInsightOn: Boolean;
+begin
+  Result := IsPascal and (FEditor.TextLength <= MaxNamesText) and (IDE <> nil) and (IDE.CodeInsight <> nil);
 end;
 
 { the page shown: its errors, when its text or another page's changed since its last check - every
@@ -3359,7 +3541,13 @@ begin
   ErrorTimer.Enabled := False;
   if ErrorsWanted then
   begin
-    if not FEditor.Shown or (FErrorsVersion = FTextVersion) and (FErrorsGen = ErrorInsightGen) then Exit;
+    if not FEditor.Shown then Exit;
+    if (FErrorsVersion = FTextVersion) and (FErrorsGen = ErrorInsightGen) then
+    begin
+      UnusedWanted(True);      // the options may have changed
+      LensWanted;
+      Exit;
+    end;
     Source := GetSource;
     IDE.CodeInsight.Diagnose(FFileName, Source, FErrors, FErrorCount);   // none when it cannot check
     FErrorsVersion := FTextVersion;
@@ -3373,10 +3561,234 @@ begin
     FErrorsVersion := -1;
   end;
   TakeErrors(Source);
+  UnusedWanted(False);
+  LensWanted;
+  ProblemsChanged;
+end;
+
+{ the errors or the hints changed: the light bulb, a new stamp (the Error List's), the IDE told }
+procedure TEditorPage.ProblemsChanged;
+begin
   UpdateQuickFixMark;
   Inc(ErrorsStampGen);
   FErrorsStamp := ErrorsStampGen;
   if IDE <> nil then IDE.ErrorsChanged(Self);
+end;
+
+{ Error Insight's hints: looked for after a longer pause (UnusedTimer) while the text has no errors and
+  Fade unused code is on - not again for the same texts -, else they go (Notify: ProblemsChanged then;
+  else the caller does it) }
+procedure TEditorPage.UnusedWanted(Notify: Boolean);
+begin
+  UnusedTimer.Enabled := False;
+  if ErrorsWanted and EditorOptions.FadeUnused and (FErrorsVersion = FTextVersion) and (FErrorCount = 0) then
+  begin
+    if (FUnusedVersion <> FTextVersion) or (FUnusedGen <> ErrorInsightGen) then UnusedTimer.Enabled := True;
+  end
+  else if FUnused <> nil then
+  begin
+    ClearUnused;
+    if Notify then ProblemsChanged;
+  end;
+end;
+
+procedure TEditorPage.UnusedTimerTick(Sender: TObject);
+var
+  Source: string;
+  R: TUnusedResult;
+begin
+  UnusedTimer.Enabled := False;
+  if not ErrorsWanted or not EditorOptions.FadeUnused or not FEditor.Shown or (FErrorsVersion <> FTextVersion) or
+    (FErrorCount > 0) then Exit;
+  Source := GetSource;
+  { Delphi's own units are left alone: nil when code insight cannot read it }
+  R := FindUnused(IDE.CodeInsight, FFileName, Source, nil, DelphiRoot);
+  FUnused.Free;
+  FUnused := R;
+  FUnusedVersion := FTextVersion;
+  FUnusedGen := ErrorInsightGen;
+  ShowUnused;
+  ProblemsChanged;
+end;
+
+procedure TEditorPage.ClearUnused;
+begin
+  FreeAndNil(FUnused);
+  FUnusedVersion := -1;
+  ShowUnused;
+end;
+
+{ the hints' code faded in the editor (none: nothing faded) }
+procedure TEditorPage.ShowUnused;
+var
+  None: array of Integer;
+begin
+  if FUnused <> nil then
+    FEditor.ShowUnused(FUnused.FadeStarts, FUnused.FadeLens, FUnused.FadeHints, FUnused.FadeCount)
+  else
+    FEditor.ShowUnused(None, None, None, 0);
+end;
+
+{ Code Lens: counted after a longer pause (LensTimer) while the text has no errors and Editor Options' Show
+  references is on - not again for the same texts -; the lenses shown stay while the text has errors and go
+  when the option is off }
+procedure TEditorPage.LensWanted;
+begin
+  LensTimer.Enabled := False;
+  if ErrorsWanted and EditorOptions.CodeLens and (IDE.LensCache <> nil) then
+  begin
+    { another position for them: the lenses shown again in it }
+    if (FLenses <> nil) and (FLensPlace <> EditorOptions.CodeLensPlace) then ShowLenses;
+    if (FErrorsVersion = FTextVersion) and (FErrorCount = 0) and
+      ((FLensVersion <> FTextVersion) or (FLensGen <> ErrorInsightGen)) then
+    begin
+      LensTimer.Interval := 2000;
+      LensTimer.Enabled := True;
+    end;
+  end
+  else if FLenses <> nil then
+  begin
+    FreeAndNil(FLenses);
+    FLensVersion := -1;
+    ShowLenses;
+  end;
+end;
+
+{ a step of the counts of the units that use the file (a few ms each, LensTimer again at once), then the
+  lenses of its text }
+procedure TEditorPage.LensTimerTick(Sender: TObject);
+var
+  C: TLensCache;
+begin
+  LensTimer.Enabled := False;
+  if not ErrorsWanted or not EditorOptions.CodeLens or not FEditor.Shown or (FErrorsVersion <> FTextVersion) or
+    (FErrorCount > 0) then Exit;
+  C := IDE.LensCache;
+  if C = nil then Exit;
+  if not C.Step(FFileName, 50) then
+  begin
+    LensTimer.Interval := 20;
+    LensTimer.Enabled := True;
+    Exit;
+  end;
+  FLensGen := ErrorInsightGen;
+  if not TakeLenses(GetSource) then FLensVersion := FTextVersion;   // not read: the lenses of before stay
+end;
+
+{ the lenses of the text Source (the page's now) shown in place of those of before; False: it could not be read }
+function TEditorPage.TakeLenses(const Source: string): Boolean;
+var
+  R: TLensResult;
+begin
+  R := IDE.LensCache.Lenses(FFileName, Source);
+  Result := R <> nil;
+  if not Result then Exit;
+  FLenses.Free;
+  FLenses := R;
+  FLensVersion := FTextVersion;
+  ShowLenses;
+end;
+
+{ the editor's line of lens I: a member's or a value's its own, a routine's or a type's the line above it (the
+  lens's line of its own is below that one) }
+function TEditorPage.LensLine(I: Integer): Integer;
+begin
+  Result := FLenses.Lines[I];
+  if not LensAtEnd(I) then Dec(Result);
+end;
+
+{ lens I goes at the end of its declaration's line, not on a line above it: its own place, or Editor Options' Code Lens
+  position for every lens }
+function TEditorPage.LensAtEnd(I: Integer): Boolean;
+begin
+  case EditorOptions.CodeLensPlace of
+    CodeLensAbove: Result := False;
+    CodeLensLineEnd: Result := True;
+  else
+    Result := FLenses.Kinds[I] = lkEnd;
+  end;
+end;
+
+{ the lenses in the editor: a routine's or a type's on a line of its own above its first line, indented as
+  it is; a member's or a value's at the end of its line - several of one line each with its name }
+procedure TEditorPage.ShowLenses;
+var
+  Lines, First: array of Integer;
+  Texts: array of string;
+  AtEnd: array of Boolean;
+  N, I, K, L: Integer;
+  E: Boolean;
+begin
+  N := 0;
+  FLensPlace := EditorOptions.CodeLensPlace;
+  if FLenses <> nil then
+  begin
+    SetLength(Lines, FLenses.Count);
+    SetLength(First, FLenses.Count);
+    SetLength(Texts, FLenses.Count);
+    SetLength(AtEnd, FLenses.Count);
+    for I := 0 to FLenses.Count - 1 do
+    begin
+      E := LensAtEnd(I);
+      L := LensLine(I);
+      if L < 0 then Continue;
+      { the lenses are in the text's order: one of the same line is among the last two }
+      K := N - 1;
+      while (K >= 0) and (K >= N - 2) and not ((Lines[K] = L) and (AtEnd[K] = E)) do Dec(K);
+      if (K >= 0) and (K >= N - 2) then
+      begin
+        if First[K] >= 0 then
+          Texts[K] := FLenses.Names[First[K]] + ': ' + LensText(FLenses.Refs[First[K]]);
+        First[K] := -1;
+        Texts[K] := Texts[K] + '   ' + FLenses.Names[I] + ': ' + LensText(FLenses.Refs[I]);
+        Continue;
+      end;
+      Lines[N] := L;
+      Texts[N] := LensText(FLenses.Refs[I]);
+      AtEnd[N] := E;
+      First[N] := I;
+      Inc(N);
+    end;
+    { a line of its own indented as the line below it }
+    for K := 0 to N - 1 do
+      if not AtEnd[K] then
+        Texts[K] := StringOfChar(' ', FEditor.Sci(SCI_GETLINEINDENTATION, Lines[K] + 1)) + Texts[K];
+  end;
+  FEditor.ShowLenses(Lines, Texts, AtEnd, N);
+end;
+
+{ a lens clicked: the places that name its declarations, as a menu under it }
+procedure TEditorPage.EditorLensClick(Sender: TObject; Line: Integer; AtEnd: Boolean; X, Y: Integer);
+var
+  C: TLensCache;
+  Source: string;
+  Files: TStringList;
+  Places: TList;
+  I, H: Integer;
+begin
+  C := IDE.LensCache;
+  if (FLenses = nil) or (C = nil) or (IDE.CodeInsight = nil) then Exit;
+  Source := GetSource;
+  { the text changed since: its declarations' places now }
+  if (FLensVersion <> FTextVersion) and not TakeLenses(Source) then Exit;
+  Files := TStringList.Create;
+  Places := TList.Create;
+  Screen.Cursor := crHourGlass;
+  try
+    C.UserFiles(FFileName, Files);
+    for I := 0 to FLenses.Count - 1 do
+    begin
+      if (LensAtEnd(I) = AtEnd) and (LensLine(I) = Line) then
+        LensPlaces(IDE.CodeInsight, FFileName, Source, FLenses.Offsets[I], Files, Places);
+    end;
+  finally
+    Screen.Cursor := crDefault;
+    Files.Free;
+  end;
+  H := FEditor.TextHeight;
+  if H <= 0 then H := 1;
+  IDE.ShowPlaces(Self, Places, FEditor.ClientToScreen(Point(X, (Y div H + 1) * H)));   // takes them
+  Places.Free;
 end;
 
 { the errors marked in the editor: an error without a token of its own (the end of the text, an
@@ -3753,30 +4165,56 @@ begin
     IDE.ToggleBreakpoint(Self, Line + 1);
 end;
 
-function TEditorPage.ErrorAtCaret(out E: TCIError): Boolean;
+{ an error of List at the caret: the one the caret is in or at the end of, else the first of its line }
+function ProblemAtCaret(Editor: TSciEdit; const List: TCIErrors; Count: Integer; out E: TCIError): Boolean;
 var
   I, Caret, Line, Found: Integer;
 begin
-  Result := False;
-  if (FErrorCount = 0) or not ErrorsCurrent then Exit;
-  Caret := FEditor.CaretPos;
-  Line := FEditor.CaretLine + 1;
+  Caret := Editor.CaretPos;
+  Line := Editor.CaretLine + 1;
   Found := -1;
-  for I := 0 to FErrorCount - 1 do
-    if (Caret >= FErrors[I].Start) and (Caret <= FErrors[I].Start + FErrors[I].Len) then
+  for I := 0 to Count - 1 do
+    if (Caret >= List[I].Start) and (Caret <= List[I].Start + List[I].Len) then
     begin
       Found := I;
       Break;
     end
-    else if (Found < 0) and (FErrors[I].Line = Line) then
+    else if (Found < 0) and (List[I].Line = Line) then
       Found := I;
   Result := Found >= 0;
-  if Result then E := FErrors[Found];
+  if Result then E := List[Found];
+end;
+
+{ an error at the caret, else a hint (both only while they are the text's) }
+function TEditorPage.ErrorAtCaret(out E: TCIError): Boolean;
+begin
+  Result := ErrorsCurrent and (ProblemAtCaret(FEditor, FErrors, FErrorCount, E) or
+    (FUnused <> nil) and (FUnusedVersion = FTextVersion) and ProblemAtCaret(FEditor, FUnused.Hints, FUnused.Count, E));
 end;
 
 function TEditorPage.ErrorsCurrent: Boolean;
 begin
   Result := FErrorsVersion = FTextVersion;
+end;
+
+function TEditorPage.HintCount: Integer;
+begin
+  if FUnused <> nil then Result := FUnused.Count else Result := 0;
+end;
+
+function TEditorPage.Problem(Index: Integer): TCIError;
+begin
+  if Index < FErrorCount then Result := FErrors[Index] else Result := FUnused.Hints[Index - FErrorCount];
+end;
+
+function TEditorPage.IsHint(Index: Integer): Boolean;
+begin
+  Result := Index >= FErrorCount;
+end;
+
+procedure TEditorPage.UnusedUnitNames(Units: TStrings);
+begin
+  if FUnused <> nil then FUnused.UnitNames(Units);
 end;
 
 procedure TEditorPage.UpdateQuickFixMark;
@@ -3797,6 +4235,7 @@ procedure TEditorPage.EditorDwellStart(Sender: TObject; Position, X, Y: Integer)
 var
   S, E, K, ES, EE: Integer;
   W, Expr, Hint: string;
+  Doc: TDocComment;
   V: TDbgVar;
   Lines: TTipLines;
   R: TRect;
@@ -3853,11 +4292,17 @@ begin
   begin
     Lines := ErrorTipLines([EditorToAnsi(FErrors[K].Msg, Encoding)]);
     S := ES;
+  end
+  else if FUnused <> nil then
+  begin
+    { ... or of the hint of the faded code under it }
+    K := FEditor.UnusedAt(Position);
+    if (K >= 0) and (K < FUnused.Count) then Lines := HintTipLines([EditorToAnsi(FUnused.Hints[K].Msg, Encoding)]);
   end;
   { ... and D7 Studio's own symbol insight: the declaration and its place (below the error's) }
   if EditorOptions.TooltipDecl and (W <> '') and (IDE.CodeInsight <> nil) and
-    IDE.CodeInsight.GetHint(FFileName, GetSource, Position, Hint) and (Hint <> '') then
-    AppendTipLines(Lines, DeclTipLines(EditorToAnsi(Hint, Encoding)));
+    IDE.CodeInsight.GetHintDoc(FFileName, GetSource, Position, Hint, Doc, EditorOptions.DocComments) and (Hint <> '') then
+    AppendTipLines(Lines, DeclTipLines(EditorToAnsi(Hint, Encoding), EditorToAnsi(DocCommentText(Doc), Encoding)));
   if Lines <> nil then CodeTip.ShowLines(Lines, FEditor.ScreenTextRect(S, S), FEditor);
 end;
 

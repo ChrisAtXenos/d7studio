@@ -904,6 +904,8 @@ end;
 procedure TProjOptionsFrame.LoadOptions(Project: TSdProject; const DprSource: string);
 begin
   FProject := Project;
+  PathListBox(ddSearchPath, ProjectBase);
+  PathListBox(ddDebugSourcePath, ProjectBase);
   FillLists;
   LoadValues(DprSource);
 end;

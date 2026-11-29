@@ -393,31 +393,6 @@ object EditorOptionsFrame: TEditorOptionsFrame
     object tsDisplay: TTabSheet
       Caption = 'Display'
       TabVisible = False
-      object dpLabel4: TLabel
-        Left = 81
-        Top = 285
-        Width = 59
-        Height = 15
-        Caption = 'Editor &font:'
-        FocusControl = FontName
-        Transparent = True
-      end
-      object dpLabel7: TLabel
-        Left = 314
-        Top = 285
-        Width = 23
-        Height = 15
-        Caption = '&Size:'
-        FocusControl = FontSize
-      end
-      object dpLabel16: TLabel
-        Left = 9
-        Top = 329
-        Width = 42
-        Height = 15
-        Caption = 'Sample:'
-        Transparent = True
-      end
       object dpGroupBox11: TGroupBox
         Left = 9
         Top = 107
@@ -718,57 +693,83 @@ object EditorOptionsFrame: TEditorOptionsFrame
           TabOrder = 2
         end
       end
-      object FontName: TComboBox
-        Left = 81
-        Top = 305
-        Width = 217
-        Height = 24
-        Style = csDropDownList
-        ItemHeight = 0
-        TabOrder = 3
-        OnChange = FontChanged
-      end
-      object FontSize: TComboBox
-        Left = 314
-        Top = 305
-        Width = 74
-        Height = 24
-        ItemHeight = 0
-        TabOrder = 4
-        Items.Strings = (
-          '6'
-          '7'
-          '8'
-          '9'
-          '10'
-          '11'
-          '12'
-          '13'
-          '14'
-          '16'
-          '18'
-          '20'
-          '24')
-        OnChange = FontChanged
-      end
-      object FontSample: TPanel
+      object gbEditorFont: TGroupBox
         Left = 9
-        Top = 352
+        Top = 284
         Width = 620
-        Height = 52
-        BevelOuter = bvNone
-        Caption = 'AaBbYyZz'
-        ParentColor = True
-        TabOrder = 5
-        ParentBackground = False
-        object shpFontSample: TShape
-          Left = 0
-          Top = 0
-          Width = 620
-          Height = 52
-          Align = alClient
-          Brush.Style = bsClear
-          Pen.Color = clBtnShadow
+        Height = 69
+        Caption = ' Editor font '
+        TabOrder = 3
+        object dpLabel4: TLabel
+          Left = 9
+          Top = 18
+          Width = 34
+          Height = 15
+          Caption = '&Font:'
+          FocusControl = FontName
+          Transparent = True
+        end
+        object dpLabel7: TLabel
+          Left = 238
+          Top = 18
+          Width = 23
+          Height = 15
+          Caption = '&Size:'
+          FocusControl = FontSize
+          Transparent = True
+        end
+        object FontName: TComboBox
+          Left = 9
+          Top = 36
+          Width = 217
+          Height = 24
+          Style = csDropDownList
+          ItemHeight = 0
+          TabOrder = 0
+          OnChange = FontChanged
+        end
+        object FontSize: TComboBox
+          Left = 238
+          Top = 36
+          Width = 74
+          Height = 24
+          ItemHeight = 0
+          TabOrder = 1
+          Items.Strings = (
+            '6'
+            '7'
+            '8'
+            '9'
+            '10'
+            '11'
+            '12'
+            '13'
+            '14'
+            '16'
+            '18'
+            '20'
+            '24')
+          OnChange = FontChanged
+        end
+        object FontSample: TPanel
+          Left = 330
+          Top = 18
+          Width = 281
+          Height = 42
+          BevelOuter = bvNone
+          Caption = 'AaBbYyZz'
+          ParentColor = True
+          TabOrder = 2
+          ParentBackground = False
+          object shpFontSample: TShape
+            Left = 0
+            Top = 0
+            Width = 281
+            Height = 42
+            Align = alClient
+            Brush.Style = bsClear
+            Pen.Color = clBtnShadow
+          end
         end
       end
     end
@@ -1019,7 +1020,7 @@ object EditorOptionsFrame: TEditorOptionsFrame
         Left = 9
         Top = 9
         Width = 620
-        Height = 125
+        Height = 205
         Caption = ' Automatic features '
         TabOrder = 0
         object ciLabel13: TLabel
@@ -1101,10 +1102,65 @@ object EditorOptionsFrame: TEditorOptionsFrame
           Caption = '&Error Insight'
           TabOrder = 5
         end
+        object cbDocComments: TCheckBox
+          Left = 9
+          Top = 118
+          Width = 385
+          Height = 19
+          Caption = 'Show c&omments in tips'
+          TabOrder = 6
+        end
+        object cbFadeUnused: TCheckBox
+          Left = 9
+          Top = 138
+          Width = 385
+          Height = 19
+          Caption = 'Fade &unused code'
+          TabOrder = 7
+        end
+        object cbCodeLens: TCheckBox
+          Left = 9
+          Top = 158
+          Width = 385
+          Height = 19
+          Caption = 'Show &references (Code Lens)'
+          TabOrder = 8
+          OnClick = cbCodeLensClick
+        end
+        object lbCodeLensPlace: TLabel
+          Left = 404
+          Top = 101
+          Width = 113
+          Height = 15
+          Caption = 'Code &Lens position:'
+          FocusControl = cbCodeLensPlace
+          Transparent = True
+        end
+        object cbCodeLensPlace: TComboBox
+          Left = 404
+          Top = 120
+          Width = 172
+          Height = 23
+          Style = csDropDownList
+          ItemHeight = 15
+          TabOrder = 10
+          Items.Strings = (
+            'By kind'
+            'Above'
+            'Line end')
+        end
+        object cbParamNames: TCheckBox
+          Left = 9
+          Top = 178
+          Width = 385
+          Height = 19
+          Caption = 'Show parameter &names'
+          TabOrder = 9
+        end
       end
       object lblInsightNote: TLabel
         Left = 9
-        Top = 142
+        Top = 222
         Width = 620
         Height = 30
         AutoSize = False

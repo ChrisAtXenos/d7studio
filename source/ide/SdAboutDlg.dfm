@@ -162,7 +162,7 @@ object AboutDlg: TAboutDlg
       'D7 Studio, an integrated development environment for Borland Del' +
         'phi 7, is released under the MIT License (LICENSE.txt). Parts ma' +
         'de by others keep their own licenses: Scintilla and Lexilla, its' +
-        ' editing component (Copyright Neil Hodgson), under their own lic' +
+        ' editing component (Copyright Neil Hodgson; its Scintilla.dll with changes of its own), under their own lic' +
         'ense; FastMM4, the memory manager of the modernized RTL (Copyrig' +
         'ht Pierre le Riche / Professional Software Development), under t' +
         'he Mozilla Public License 1.1 or the GNU Lesser General Public L' +

@@ -13,7 +13,11 @@ current Windows API.
 > [MODERNIZATION.md](MODERNIZATION.md)). Then open `D7Studio.dpr` in Delphi 7's IDE and build it: its
 > `D7Studio.dof` builds it with runtime packages, `designide` among them - `DesignIntf` and the other
 > design-time units exist only in `designide.dcp`, so without them the compiler stops at "File not
-> found: 'DesignIntf.dcu'".
+> found: 'DesignIntf.dcu'". **Then copy `Scintilla.dll` and `Lexilla.dll` from the repository's
+> `scintilla\` folder into the folder of the `D7Studio.exe` you built**: the build does not copy them, and
+> without them D7 Studio says at its start that `Scintilla.dll` could not be loaded and has no code
+> editor. Use these, not a stock `Scintilla.dll` from scintilla.org: it lacks D7 Studio's changes, and
+> *Show parameter names* then stays greyed.
 
 ## Installing
 
@@ -59,8 +63,10 @@ Setup changes Delphi 7's own folder:
   `ShellScaling`, `WindowsEx`, `FastMM4` ...) with their DCUs and sources, `ModernMan.res` /
   `ModernManUtf8.res` and `FastMM_FullDebugMode.dll`. The patched packages keep every export of
   Borland's, so Delphi 7's other packages load with them.
-- **D7 Studio** goes into `Bin`: `D7Studio.exe` with its map, Scintilla (`Scintilla.dll`,
-  `Lexilla.dll`), `bugreport.exe` (*Help | Create Bug Report*), this file,
+- **D7 Studio** goes into `Bin`: `D7Studio.exe` with its map, Scintilla (`Scintilla.dll` - built from
+  Scintilla's source with D7 Studio's changes, the texts shown inside a line for the parameter names -,
+  `Lexilla.dll`, and Scintilla's license as `Scintilla-License.txt`), `bugreport.exe` (*Help | Create
+  Bug Report*), this file,
   [FEATURES.md](FEATURES.md), [RELEASE-NOTES.md](../RELEASE-NOTES.md) (what changed in each version),
   [MODERNIZATION.md](MODERNIZATION.md), [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (the
   licence of the IntelliJ Platform icons that D7 Studio's icons are made of) and `LICENSE.txt`,

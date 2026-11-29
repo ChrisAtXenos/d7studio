@@ -10417,6 +10417,14 @@ object AppBuilder: TMainForm
       ShortCut = 24646
       OnExecute = ActSearch
     end
+    object aReplaceInFiles: TAction
+      Category = 'Search'
+      Caption = 'Replace in Fi&les...'
+      Hint = 'Replace in Files: replace a text in the project, the open files or a folder, the changes previewed'
+      ImageIndex = 14
+      ShortCut = 24648
+      OnExecute = ActSearch
+    end
     object SearchReplaceCommand: TAction
       Caption = '&Replace...'
       Hint = 'Replace'
@@ -12312,6 +12320,16 @@ object AppBuilder: TMainForm
     Left = 168
     Top = 328
   end
+  object LensActions: TActionList
+    Images = Icons
+    Left = 288
+    Top = 328
+  end
+  object LensPopup: TPopupMenu
+    Images = Icons
+    Left = 408
+    Top = 328
+  end
   object MainMenu: TMainMenu
     Images = Icons
     Left = 48
@@ -12615,6 +12633,9 @@ object AppBuilder: TMainForm
       end
       object SearchFileFindItem: TMenuItem
         Action = SearchFileFindCommand
+      end
+      object miReplaceInFiles: TMenuItem
+        Action = aReplaceInFiles
       end
       object SearchReplaceItem: TMenuItem
         Action = SearchReplaceCommand

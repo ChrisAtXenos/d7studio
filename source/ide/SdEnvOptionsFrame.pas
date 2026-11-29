@@ -343,6 +343,8 @@ begin
   PathBox(ecRepositoryDir, True);
   PathBox(ecDLLOutput, True);
   PathBox(ecDCPOutput, True);
+  PathListBox(ecLibraryPath, '');
+  PathListBox(ecBrowsing, '');
 end;
 
 { a double click on an override edits it (the Edit command) }

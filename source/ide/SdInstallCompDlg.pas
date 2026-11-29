@@ -86,8 +86,11 @@ const
 procedure TInstallCompDlg.FormCreate(Sender: TObject);
 begin
   UIPrepareForm(Self);
-  PathBox(UnitEdit, False);
+  PathBox(edUnitE, False);
+  PathBox(edUnitN, False);
   PathBox(edPackageN, False);
+  PathListBox(edSearchE, '');
+  PathListBox(edSearchN, '');
 end;
 
 function TInstallCompDlg.IsNew: Boolean;

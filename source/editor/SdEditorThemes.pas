@@ -42,7 +42,7 @@ type
     eeIndentGuide, eeBlanks, eeFolding, eeModifiedLine, eeSavedLine, eeScrollBar,
     { Highlighting }
     eeBraceMatch, eeBraceBad, eeWordMatch, eeIdentMatch, eeIdentDecl, eeOccurrence,
-    eeRainbow1, eeRainbow2, eeRainbow3,
+    eeRainbow1, eeRainbow2, eeRainbow3, eeUnused, eeCodeLens,
     { Debugger }
     eeExecutionPoint, eeEnabledBreak, eeDisabledBreak, eeInvalidBreak, eeErrorLine,
     { Code Insight: the completion list }
@@ -92,7 +92,7 @@ const
     egEditor, egEditor, egEditor, egEditor, egEditor, egEditor, egEditor, egEditor, egEditor,
     egEditor, egEditor, egEditor, egEditor,
     egHighlighting, egHighlighting, egHighlighting, egHighlighting, egHighlighting,
-    egHighlighting, egHighlighting, egHighlighting, egHighlighting,
+    egHighlighting, egHighlighting, egHighlighting, egHighlighting, egHighlighting, egHighlighting,
     egDebugger, egDebugger, egDebugger, egDebugger, egDebugger,
     egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight,
     egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight);
@@ -108,7 +108,7 @@ const
     'Saved lines', 'Scroll bars',
     'Matching bracket', 'Unmatched bracket', 'Matching words', 'Identifier occurrences',
     'Identifier declarations', 'Word occurrences', 'Rainbow brackets 1',
-    'Rainbow brackets 2', 'Rainbow brackets 3',
+    'Rainbow brackets 2', 'Rainbow brackets 3', 'Unused code', 'Code lens',
     'Execution point', 'Breakpoint', 'Disabled breakpoint', 'Invalid breakpoint', 'Error line',
     'Completion list', 'Procedure', 'Function', 'Property', 'Variable', 'Constant', 'Type',
     'Unit', 'Label', 'Abstract method');
@@ -121,7 +121,7 @@ const
     'Selection', 'SearchMatch', 'HotLink', 'CurrentLine', 'Caret', 'Gutter', 'RightMargin',
     'IndentGuides', 'Blanks', 'Folding', 'ModifiedLines', 'SavedLines', 'ScrollBars',
     'BracketMatch', 'BracketUnmatched', 'WordMatch', 'Identifiers', 'Declarations',
-    'Occurrences', 'Rainbow1', 'Rainbow2', 'Rainbow3',
+    'Occurrences', 'Rainbow1', 'Rainbow2', 'Rainbow3', 'UnusedCode', 'CodeLens',
     'ExecutionPoint', 'Breakpoint', 'DisabledBreakpoint', 'InvalidBreakpoint', 'ErrorLine',
     'CompletionList', 'CompletionProcedure', 'CompletionFunction', 'CompletionProperty',
     'CompletionVariable', 'CompletionConstant', 'CompletionType', 'CompletionUnit',
@@ -139,7 +139,7 @@ const
     [epFore, epBack, epStyle], [epFore, epBack, epStyle],
     [epFore, epBack], [epFore, epBack], [epFore], [epBack], [epFore], [epFore, epBack],
     [epFore], [epFore], [epFore], [epFore], [epFore], [epFore], [epFore],
-    [epFore], [epFore], [epFore], [epBack], [epFore], [epBack], [epFore], [epFore], [epFore],
+    [epFore], [epFore], [epFore], [epBack], [epFore], [epBack], [epFore], [epFore], [epFore], [epFore], [epFore],
     [epFore, epBack], [epFore, epBack], [epFore, epBack], [epFore, epBack], [epFore, epBack],
     [epFore, epBack], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle],
     [epFore, epStyle], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle]);

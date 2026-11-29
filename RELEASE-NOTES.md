@@ -11,6 +11,51 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.0.9.0] - 2026-11-29
+
+### Added
+
+- **Code editor**: comments as documentation in the code tips - the tip of a name, a new tip beside the completion
+  list's chosen item and the parameter hint show the comment that describes the declaration: the comment above it
+  (Delphi 7's own units included), one after it on its line, or a `///` XML doc comment with its summary, result and
+  parameters. *Editor Options ▸ Code Insight ▸ Show comments in tips* turns it off.
+- **IDE**: *Search ▸ Replace in Files* (Shift+Ctrl+H) replaces a text or a regular expression in the project's files,
+  the open files or a folder; the changes show first in the *Refactorings* view and nothing changes before *Apply*.
+  *Find in Files* takes regular expressions too.
+- **IDE**: the *Refactorings* view has a check box on each file and each change: what is unchecked is left out when
+  the changes are applied. Its *Side by Side* button shows the file before and after side by side instead of inline,
+  and the view remembers the choice.
+- **Code editor**: unused code is faded - units of the uses clauses nothing needs (Delphi's own units are left alone), local variables never used or only
+  assigned, private fields, methods and properties, and routines of the implementation nothing calls. Resting the
+  pointer on it says why, the *Error List* lists it as hints (not counted as errors), and a quick fix (Alt+Enter, the
+  light bulb) removes it - or every unused unit at once. Its colour is the theme's *Unused code*; *Editor Options ▸
+  Code Insight ▸ Fade unused code* turns it off.
+- **Code editor**: Code Lens - how many places in the project name each declaration: a line above each routine's and
+  method's implementation and above each class, record and interface, and a note at the end of the line of each other
+  type, field, property, constant and variable; *Code Lens position* puts every count above its declaration or at its
+  line's end instead. A click on it lists the places, and choosing one goes there. Its colour is the theme's *Code
+  lens*; *Editor Options ▸ Code Insight ▸ Show references (Code Lens)* turns it off.
+- **Code editor**: parameter names inside the line - before each argument of a call the name of the parameter it is
+  given, as in `Copy(S, Index: 1, Count: 5)`; an argument that already says the name (`Count`, `FCount`, `ACount` for
+  `Count`) gets none. *Editor Options ▸ Code Insight ▸ Show parameter names* turns them on.
+
+### Changed
+
+- **IDE**: *Editor Options ▸ Display* has the editor font in a group of its own, its sample beside the font and size.
+- **IDE**: the search path boxes - the library and browsing paths of *Environment Options*, the search and debug
+  source paths of *Project Options*, the two paths of *Debugger Options*, and the search path of *Install
+  Component*, *New Component*, *Import Type Library* and the package editor's *Add* - complete the folder typed after
+  the last `;` as you type, and folders dropped on them from Explorer are added to the list. *Find in Files*'
+  directory, the package editor's *Add ▸ Requires* package name and both pages' unit file name of *Install
+  Component* complete the name too and take a dropped file or folder.
+- **IDE**: the submenu of the places to put a view, in every view's menu, is named *Docking*.
+
+### Fixed
+
+- **IDE**: the *Refactorings* view's preview of the changes has the flat frame of the other views' contents.
+- **Code editor**: the pointer over a name that Ctrl makes a link stays the hand while the mouse moves on it; it went
+  back to the text cursor at once.
+
 ## [1.0.8.0] - 2026-11-28
 
 ### Added
@@ -545,7 +590,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.8.0...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.0...HEAD
+[1.0.9.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.8.0...v1.0.9.0
 [1.0.8.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.7.0...v1.0.8.0
 [1.0.7.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.4...v1.0.7.0
 [1.0.6.4]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.3...v1.0.6.4

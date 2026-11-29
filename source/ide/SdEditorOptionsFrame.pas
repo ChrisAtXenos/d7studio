@@ -78,7 +78,6 @@ type
     tsDisplay: TTabSheet;
     dpLabel4: TLabel;
     dpLabel7: TLabel;
-    dpLabel16: TLabel;
     dpGroupBox11: TGroupBox;
     lbRightMargin: TLabel;
     lbGutterWidth: TLabel;
@@ -115,6 +114,7 @@ type
     FontSize: TComboBox;
     FontSample: TPanel;
     shpFontSample: TShape;
+    gbEditorFont: TGroupBox;
     tsKeyMappings: TTabSheet;
     kmLabel1: TLabel;
     kmLabel2: TLabel;
@@ -154,6 +154,12 @@ type
     cbEvalHints: TCheckBox;
     cbDeclInfo: TCheckBox;
     cbErrorInsight: TCheckBox;
+    cbDocComments: TCheckBox;
+    cbFadeUnused: TCheckBox;
+    cbCodeLens: TCheckBox;
+    cbParamNames: TCheckBox;
+    lbCodeLensPlace: TLabel;
+    cbCodeLensPlace: TComboBox;
     lblInsightNote: TLabel;
     tsHighlighting: TTabSheet;
     lblHighlightNote: TLabel;
@@ -214,6 +220,7 @@ type
     procedure CompletionSampleClick(Sender: TObject);
     procedure DisplaySwitchClick(Sender: TObject);
     procedure chkFoldingClick(Sender: TObject);
+    procedure cbCodeLensClick(Sender: TObject);
     procedure cbMinimapChange(Sender: TObject);
   private
     FOpts: TEditorOptions;            // the values being edited
@@ -261,7 +268,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Messages, Math, Menus, ToolsAPI, SdUI, SdSciDefs, SdSciLexDefs, SdSciScroll, SdDialogs, SdKeymaps, SdCompletion;
+  Messages, Math, Menus, ToolsAPI, SdUI, SdSciDefs, SdSciLexDefs, SdSciScroll, SdDialogs, SdKeymaps, SdCompletion, SdCodeLens;
 
 const
   { the syntax highlighters of the Source Options page: Delphi's IDs and names (experts'
@@ -281,8 +288,8 @@ const
     line saved since it changed and one changed since, a word selected (the caret after it, its
     occurrences), the identifier I's places, the brackets of a call matched, a stray one, the
     words of a block, rainbow brackets, a search match, a hot link, a tab shown, a name of each
-    kind and one code insight would not know (Offset), a flow-control word (Exit) and an identifier of
-    the sample's list of custom identifiers (SampleCustom) }
+    kind and one code insight would not know (Offset), a flow-control word (Exit), an identifier of
+    the sample's list of custom identifiers (SampleCustom) and a routine nothing calls (Helper) }
   SampleText =
     '{ Syntax Highlighting }'#13#10 +
     'procedure TForm1.Button1Click(Sender: TObject);'#13#10 +
@@ -314,6 +321,9 @@ const
     '  Assert(Number > 0);'#13#10 +
     '  if Number > Limit then Exit;'#13#10 +
     '  {$R-}'#13#10 +
+    'end;'#13#10 +
+    'procedure Helper;'#13#10 +
+    'begin'#13#10 +
     'end;';
   SampleHeadLine = 1;        // procedure ...(Sender: TObject): the hot link
   SampleDeclLine = 5;        // Number, I, X: the identifier's declaration
@@ -331,6 +341,7 @@ const
   SampleInvalidLine = 22;
   SampleModifiedLine = 24;
   SampleAsmLine = 25;        // MOV Number,AX
+  SampleUnusedLine = 31;     // procedure Helper: unused code
   SampleMargin = 40;
   SampleCustom = 'Assert';   // the sample's Custom identifiers         // the right margin's column in the sample: in view
   { the sample's names by kind, as code insight finds them in a unit (the editor page's) }
@@ -566,6 +577,14 @@ begin
     cbEvalHints.Checked := FOpts.TooltipEval;
     cbDeclInfo.Checked := FOpts.TooltipDecl;
     cbErrorInsight.Checked := FOpts.ErrorInsight;
+    cbDocComments.Checked := FOpts.DocComments;
+    cbFadeUnused.Checked := FOpts.FadeUnused;
+  cbCodeLens.Checked := FOpts.CodeLens;
+  cbCodeLensPlace.ItemIndex := FOpts.CodeLensPlace;
+  if cbCodeLensPlace.ItemIndex < 0 then cbCodeLensPlace.ItemIndex := CodeLensByKind;
+  cbCodeLensClick(nil);
+  cbParamNames.Checked := FOpts.ParamNames;
+  cbParamNames.Enabled := SciInlineHintsSupported;     // a stock Scintilla.dll cannot show them
     DelayAmount.Position := FOpts.CodeDelay;
     { Highlighting }
     chkBrackets.Checked := FOpts.HighlightBraces;
@@ -640,6 +659,11 @@ begin
   FOpts.TooltipEval := cbEvalHints.Checked;
   FOpts.TooltipDecl := cbDeclInfo.Checked;
   FOpts.ErrorInsight := cbErrorInsight.Checked;
+  FOpts.DocComments := cbDocComments.Checked;
+  FOpts.FadeUnused := cbFadeUnused.Checked;
+  FOpts.CodeLens := cbCodeLens.Checked;
+  FOpts.CodeLensPlace := cbCodeLensPlace.ItemIndex;
+  FOpts.ParamNames := cbParamNames.Checked;
   FOpts.CodeDelay := DelayAmount.Position;
   FOpts.HighlightBraces := chkBrackets.Checked;
   FOpts.RainbowBrackets := chkRainbow.Checked;
@@ -1323,6 +1347,10 @@ begin
   P := LinePos(SampleHeadLine, 'TObject');
   FSample.FillIndicator(IND_LINK, P, 7);
   FSample.FillIndicator(IND_LINKTEXT, P, 7);
+  { a routine nothing calls: its heading faded }
+  FSample.FillIndicator(IND_UNUSED, FSample.PosFromLine(SampleUnusedLine), Length('procedure Helper;'));
+  { a lens above the first routine }
+  FSample.ShowLenses([SampleHeadLine - 1], [LensText(1)], [False], 1);
   { the selected word Number and its other places }
   FSample.FillIndicator(IND_OCCURRENCE, LinePos(SampleDeclLine, 'Number'), 6);
   FSample.FillIndicator(IND_OCCURRENCE, LinePos(SampleCallLine, 'Number', 2), 6);
@@ -1423,6 +1451,13 @@ begin
   chkFoldPreview.Enabled := chkFolding.Checked;
 end;
 
+{ Code Lens position: only with Show references }
+procedure TEditorOptionsFrame.cbCodeLensClick(Sender: TObject);
+begin
+  lbCodeLensPlace.Enabled := cbCodeLens.Checked;
+  cbCodeLensPlace.Enabled := cbCodeLens.Checked;
+end;
+
 { a row of the list's sample chooses its kind's element (the list's ground: Completion list,
   chosen in the tree, which keeps the keyboard); the list keeps no row chosen, so that a click on
   the same row chooses it again }
@@ -1472,7 +1507,7 @@ begin
       if Place(FSample.CaretLine, FSample.CaretPos) then Exit;
     eeIndentGuide:
       if Place(SampleBeginLine + 1, FSample.PosFromLine(SampleBeginLine + 1)) then Exit;
-    eeGutter, eeRightMargin, eeFolding, eeScrollBar, eeCompletion..eeCompAbstract:
+    eeGutter, eeRightMargin, eeFolding, eeScrollBar, eeCodeLens, eeCompletion..eeCompAbstract:
       Exit;
   else
     for P := 0 to FSample.TextLength - 1 do
@@ -1502,6 +1537,7 @@ var
 begin
   case Margin of
     SampleScrollBar: begin Result := eeScrollBar; Exit; end;
+    SampleLens: begin Result := eeCodeLens; Exit; end;
     MARGIN_NUMBERS, MARGIN_SYMBOLS: begin Result := eeGutter; Exit; end;
     MARGIN_FOLD: begin Result := eeFolding; Exit; end;
     MARGIN_HISTORY:
@@ -1536,6 +1572,7 @@ begin
   else if Ind(IND_IDENT) then Result := eeIdentMatch
   else if Ind(IND_OCCURRENCE) then Result := eeOccurrence
   else if Ind(IND_LINK) then Result := eeHotLink
+  else if Ind(IND_UNUSED) then Result := eeUnused
   else if FSample.CharAt(Pos) = #9 then Result := eeBlanks
   else
   begin

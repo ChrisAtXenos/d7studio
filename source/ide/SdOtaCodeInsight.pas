@@ -163,7 +163,7 @@ implementation
 
 uses
   RTLConsts, SdSciDefs, SdSciEdit, SdEncoding, SdEditorThemes, SdEditorOptions, SdCodeInsight, SdUI,
-  SdOtaModules, SdHints;
+  SdOtaModules, SdHints, SdDocComment;
 
 const
   TimerId = 1;
@@ -1046,6 +1046,8 @@ begin
   FParams := PL;
   Anchor := EditPosToOffset(Ed, EdPos);
   P := Ed.ScreenPointBelow(Anchor);
+  { an expert's hints: its own language, no documentation of D7 Studio's }
+  ParamHint.SetDoc(NoDocComment, -1);
   ParamHint.ShowHints(P, Hints, Sel, Ed.TextHeight + 4, Delim + ' ');
   FParamShown := True;
   FState := csParams;

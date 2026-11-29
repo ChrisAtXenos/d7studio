@@ -185,12 +185,17 @@ procedure DrawRunsCut(DC: HDC; const Runs: TTipRuns; X: Integer; const R: TRect;
 { Runs as a line at the end of Lines (Rule: a flat line above it) }
 procedure AddTipLine(var Lines: TTipLines; const Runs: TTipRuns; Rule: Boolean = False);
 { a declaration's hint of code insight (TCodeInsight.GetHint: the declaration, a line break, its
-  place): the declaration as code, a rule, the place in grey in the UI font }
-function DeclTipLines(const Hint: string): TTipLines;
+  place): the declaration as code, its documentation (Doc: lines, SdDocComment.DocCommentText; '' none), a rule,
+  the place in grey in the UI font }
+function DeclTipLines(const Hint: string; const Doc: string = ''): TTipLines;
+{ a declaration's documentation as lines in the UI font, in the text's colour }
+function DocTipLines(const Doc: string): TTipLines;
 { a text's lines in the code's font, not coloured (an expert's hint: its language is its own) }
 function TextTipLines(const Text: string): TTipLines;
 { Error Insight's messages, a line each in the UI font, in the colour of its marks }
 function ErrorTipLines(const Msgs: array of string): TTipLines;
+{ ... its hints' (code nothing uses), in the tip's text colour }
+function HintTipLines(const Msgs: array of string): TTipLines;
 { More after Lines - a rule above them when Lines has some }
 procedure AppendTipLines(var Lines: TTipLines; const More: TTipLines);
 
@@ -433,7 +438,30 @@ begin
   end;
 end;
 
-function DeclTipLines(const Hint: string): TTipLines;
+function DocTipLines(const Doc: string): TTipLines;
+var
+  L: TStringList;
+  I: Integer;
+  C: TEditorColors;
+  Runs: TTipRuns;
+begin
+  Result := nil;
+  TipColors(C);
+  L := TStringList.Create;
+  try
+    L.Text := Doc;
+    for I := 0 to L.Count - 1 do
+    begin
+      Runs := nil;
+      AddTipRun(Runs, L[I], ElementFore(C, eePlainText), [], False);
+      AddTipLine(Result, Runs);
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+function DeclTipLines(const Hint: string; const Doc: string = ''): TTipLines;
 var
   P: Integer;
   Decl, Place: string;
@@ -451,6 +479,7 @@ begin
   Runs := nil;
   AddCodeRuns(Runs, Decl, True);
   AddTipLine(Result, Runs);
+  if Doc <> '' then AppendTipLines(Result, DocTipLines(Doc));
   if Place <> '' then
   begin
     Runs := nil;
@@ -459,20 +488,33 @@ begin
   end;
 end;
 
-function ErrorTipLines(const Msgs: array of string): TTipLines;
+{ messages, a line each in the UI font, in Color - ErrorMarkColor's (Hint False), the text's (True) }
+function MessageTipLines(const Msgs: array of string; Hint: Boolean): TTipLines;
 var
   I: Integer;
   C: TEditorColors;
+  Color: TColor;
   Runs: TTipRuns;
 begin
   Result := nil;
   TipColors(C);
+  if Hint then Color := ElementFore(C, eePlainText) else Color := ErrorMarkColor(C);
   for I := Low(Msgs) to High(Msgs) do
   begin
     Runs := nil;
-    AddTipRun(Runs, Msgs[I], ErrorMarkColor(C), [], False);
+    AddTipRun(Runs, Msgs[I], Color, [], False);
     AddTipLine(Result, Runs);
   end;
+end;
+
+function ErrorTipLines(const Msgs: array of string): TTipLines;
+begin
+  Result := MessageTipLines(Msgs, False);
+end;
+
+function HintTipLines(const Msgs: array of string): TTipLines;
+begin
+  Result := MessageTipLines(Msgs, True);
 end;
 
 procedure AppendTipLines(var Lines: TTipLines; const More: TTipLines);

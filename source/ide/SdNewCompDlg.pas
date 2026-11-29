@@ -195,6 +195,7 @@ end;
 procedure TNewCompDlg.Prepare(Classes, Pages: TStrings; const Dir: string; const Info: TNewCompInfo);
 begin
   FDir := IncludeTrailingPathDelimiter(Dir);
+  PathListBox(EditSearchPath, FDir);
   ClassList.Items.Assign(Classes);
   PageNames.Items.Assign(Pages);
   PageNames.Text := Info.Page;

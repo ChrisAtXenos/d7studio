@@ -18,7 +18,7 @@ unit SdCodeInsight;
 interface
 
 uses
-  Windows, SysUtils, Classes, SdPasLex, SdPasParser, SdCIEngine, SdExplorerEdit, SdPasCheck;
+  Windows, SysUtils, Classes, SdPasLex, SdPasParser, SdCIEngine, SdExplorerEdit, SdPasCheck, SdDocComment;
 
 const
   MaxErrors = 1000;               // the most errors TCodeInsight.Diagnose gives for a text
@@ -59,6 +59,9 @@ type
   TCIParamHint = record
     Signature: string;
     Params: array of string;
+    Names: array of string;     // the parameters' names
+    FileName: string;           // where the routine is declared ('': nowhere a file holds), its line
+    Line: Integer;
   end;
   TCIParamHintArray = array of TCIParamHint;
 
@@ -309,6 +312,12 @@ type
       break - its place ("Scope - File.pas (line)"), when it has one (SdHints.DeclTipLines shows
       them so) }
     function GetHint(const FileName, Source: string; Pos: Integer; out HintText: string): Boolean;
+    { ... and the documentation of the symbol (WithDoc; DeclarationDoc) }
+    function GetHintDoc(const FileName, Source: string; Pos: Integer; out HintText: string;
+      out Doc: TDocComment; WithDoc: Boolean = True): Boolean;
+    { the documentation of the declaration on Line of FileName (SdDocComment) - of a routine (Routine) without
+      one there, of its implementation; the file's text the editor's when it is open }
+    function DeclarationDoc(const FileName: string; Line: Integer; Routine: Boolean): TDocComment;
     function GetStructure(const FileName, Source: string): TCIStructNode;
     { the Code Explorer's picture of the text (TCIExpNode); nil when the parse failed. The caller
       frees the result }
@@ -412,6 +421,8 @@ type
   arguments code insight may not know the kinds of (Inc, SetLength, Val, FreeAndNil ...): 1 it is
   assigned, 0 it is not, -1 Name is no such routine }
 function KnownAssigns(const Name: string; ArgIdx: Integer): Integer;
+{ a kind of routine (its documentation may stand above its implementation) }
+function IsRoutineKind(Kind: TCIKind): Boolean;
 
 var
   { diagnostics: exceptions swallowed by the public API (should stay 0) }
@@ -2421,16 +2432,28 @@ end;
 procedure TCIContext.BuildHint(RS: TRoutineSym; var H: TCIParamHint);
 var
   I: Integer;
+  Item: TCIItem;
 begin
   H.Signature := Eng.HeadingText(RS, False, False);
+  { its place as an item has it (the file of a unit of its own, not a built-in one) }
+  MakeItem(RS, Item);
+  H.FileName := Item.FileName;
+  H.Line := Item.Line;
   EnsureParams(RS);
   if RS.Params = nil then
-    SetLength(H.Params, 0)
+  begin
+    SetLength(H.Params, 0);
+    SetLength(H.Names, 0);
+  end
   else
   begin
     SetLength(H.Params, RS.Params.Count);
+    SetLength(H.Names, RS.Params.Count);
     for I := 0 to RS.Params.Count - 1 do
+    begin
       H.Params[I] := Eng.ParamText(TSymbol(RS.Params[I]));
+      H.Names[I] := TSymbol(RS.Params[I]).Name;
+    end;
   end;
 end;
 
@@ -4416,12 +4439,51 @@ end;
 function TCodeInsight.GetHint(const FileName, Source: string; Pos: Integer;
   out HintText: string): Boolean;
 var
+  Doc: TDocComment;
+begin
+  Result := GetHintDoc(FileName, Source, Pos, HintText, Doc, False);
+end;
+
+function IsRoutineKind(Kind: TCIKind): Boolean;
+begin
+  Result := Kind in [ckProcedure, ckFunction, ckConstructor, ckDestructor];
+end;
+
+function TCodeInsight.DeclarationDoc(const FileName: string; Line: Integer; Routine: Boolean): TDocComment;
+var
+  S: string;
+  U: TUnitInfo;
+  L, C: Integer;
+begin
+  Result := NoDocComment;
+  if (FileName = '') or (Line < 1) or not SourceFor(FileName, S) then Exit;
+  Result := DeclarationComment(S, Line);
+  if not DocEmpty(Result) or not Routine then Exit;
+  { a routine described above its implementation (or, from there, above its declaration) }
+  U := TUnitInfo.Create;
+  try
+    try
+      ParseSource(U, S, False, nil, nil);
+      if U.FindCounterpart(Line, L, C) then Result := DeclarationComment(S, L);
+    except
+      NoteExc;
+    end;
+  finally
+    U.Free;
+  end;
+end;
+
+function TCodeInsight.GetHintDoc(const FileName, Source: string; Pos: Integer; out HintText: string;
+  out Doc: TDocComment; WithDoc: Boolean = True): Boolean;
+var
   Item: TCIItem;
   Loc: string;
 begin
   HintText := '';
+  Doc := NoDocComment;
   Result := FindDeclaration(FileName, Source, Pos, Item);
   if not Result then Exit;
+  if WithDoc then Doc := DeclarationDoc(Item.FileName, Item.Line, IsRoutineKind(Item.Kind));
   HintText := Item.Decl;
   if HintText = '' then HintText := Item.Name;
   Loc := '';

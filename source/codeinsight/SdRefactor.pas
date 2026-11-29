@@ -32,6 +32,7 @@ type
     FileName: string;
     Start, Len: Integer;
     Text: string;
+    Excluded: Boolean;           // left out (the Refactorings view's box of its place unchecked)
   end;
 
   { a place of the preview: a file's lines that edits change, before and after them }
@@ -41,6 +42,7 @@ type
     Line: Integer;               // its first line (1-based, in the text before)
     Start: Integer;              // the offset of its first edit
     Before, After: string;       // the lines (line breaks kept)
+    FirstEdit, EditCount: Integer;   // its changes in Edits (after Finish)
   end;
 
   { what a rename changes in the forms: a component of the form class ClassName, an event
@@ -94,7 +96,13 @@ type
     procedure GetFiles(List: TStrings);
     { a file's text with its changes }
     function NewText(const FileName: string): string;
+    { the changes made (those not left out) }
     function EditCount: Integer;
+    { a place's changes made or left out; made: none of them is left out }
+    procedure SetIncluded(L: TRefLine; Value: Boolean);
+    function Included(L: TRefLine): Boolean;
+    { FileName has a change that is made }
+    function FileChanged(const AFileName: string): Boolean;
     { a whole new text of a file (a form file renamed in): its changed lines as changes }
     procedure AddTextChange(const FileName, OldText, NewText: string);
     { the ancestor of the class ClassName as the files declare it ('': none known) }
@@ -429,8 +437,37 @@ begin
 end;
 
 function TRefactoring.EditCount: Integer;
+var
+  I: Integer;
 begin
-  Result := Edits.Count;
+  Result := 0;
+  for I := 0 to Edits.Count - 1 do
+    if not TRefEdit(Edits[I]).Excluded then Inc(Result);
+end;
+
+procedure TRefactoring.SetIncluded(L: TRefLine; Value: Boolean);
+var
+  I: Integer;
+begin
+  for I := L.FirstEdit to L.FirstEdit + L.EditCount - 1 do TRefEdit(Edits[I]).Excluded := not Value;
+end;
+
+function TRefactoring.Included(L: TRefLine): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  for I := L.FirstEdit to L.FirstEdit + L.EditCount - 1 do
+    if TRefEdit(Edits[I]).Excluded then Result := False;
+end;
+
+function TRefactoring.FileChanged(const AFileName: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 0 to Edits.Count - 1 do
+    if not TRefEdit(Edits[I]).Excluded and SameText(TRefEdit(Edits[I]).FileName, AFileName) then Result := True;
 end;
 
 procedure TRefactoring.GetFiles(List: TStrings);
@@ -504,6 +541,8 @@ begin
       Lines.Add(L);
       L.FileName := E.FileName;
       L.Start := E.Start;
+      L.FirstEdit := I;
+      L.EditCount := J - I;
       L.Line := 1;
       for K := 1 to LS do
         if Src[K] = #10 then Inc(L.Line)
@@ -537,7 +576,7 @@ begin
   for I := 0 to Edits.Count - 1 do
   begin
     E := TRefEdit(Edits[I]);
-    if not SameText(E.FileName, FileName) then Continue;
+    if not SameText(E.FileName, FileName) or E.Excluded then Continue;
     Result := Result + Copy(Src, P + 1, E.Start - P) + E.Text;
     P := E.Start + E.Len;
   end;

@@ -43,7 +43,7 @@ checks its SHA-256 and starts it. Uninstalling D7 Studio gives Delphi 7 its own 
   Borland's design-time packages; the Object Inspector and Code Explorer in Delphi 7's layout; a
   File Explorer of the project's folders; IDE Insight (Ctrl+.), which finds any command, file,
   option page, component or desktop by name; a Markdown preview; a
-  Scintilla code editor with code insight, names coloured by kind, Error Insight with quick fixes, a minimap, sticky scroll,
+  Scintilla code editor with code insight, names coloured by kind, Error Insight with quick fixes and unused code faded, Code Lens reference counts, parameter names inside the line, a minimap, sticky scroll,
   refactorings (Rename, Extract Method, Change Parameters ...), code metrics and a source formatter; the debugger; light and dark themes. It loads Delphi 7's experts and design packages.
 - **Two experts of its own**: an AI assistant and Git, as docked views of the IDE.
 - **The modernized RTL/VCL**: programs built with it can run with UTF-8 as their code page, scale
@@ -84,6 +84,9 @@ Setup installs the first four, the notices and the license into Delphi 7's `Bin`
   DPI, Unicode, the current dialogs and look, the Windows API -, and `ota`, which exercises the Open
   Tools API in D7 Studio and in Delphi 7's IDE. Each has its README.
 - `screenshots\` - the pictures at the top of this page, full size.
+- `scintilla\` - the code editor's component as Setup installs it beside `D7Studio.exe`: `Scintilla.dll`, built from
+  Scintilla's source with D7 Studio's changes (texts shown inside a line: the parameter names), `Lexilla.dll`, and
+  Scintilla's `License.txt`.
 
 The patch holds none of Borland's RTL/VCL files: the ones it changes exist here only as
 differences, which need the copy of Delphi 7 that you own.
@@ -96,7 +99,11 @@ differences, which need the copy of Delphi 7 that you own.
 > [patch/MODERNIZATION.md](patch/MODERNIZATION.md)). Then open `source\D7Studio.dpr` in Delphi 7's IDE
 > and build it: its `D7Studio.dof` builds it with runtime packages, `designide` among them -
 > `DesignIntf` and the other design-time units exist only in `designide.dcp`, so without them the
-> compiler stops at "File not found: 'DesignIntf.dcu'".
+> compiler stops at "File not found: 'DesignIntf.dcu'". **Then copy `Scintilla.dll` and `Lexilla.dll`
+> from `scintilla\` into the folder of the `D7Studio.exe` you built**: the build does not copy them, and
+> without them D7 Studio says at its start that `Scintilla.dll` could not be loaded and has no code
+> editor. Use these, not a stock `Scintilla.dll`: it lacks D7 Studio's changes, and *Show parameter
+> names* then stays greyed.
 
 ## License
 

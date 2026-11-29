@@ -48,19 +48,18 @@ const
   MK_EXEC_LINE = 20;
   MK_LINE_MASK = (1 shl 16) or (1 shl 17) or (1 shl 18) or (1 shl 19) or (1 shl 20);
   { indicators. Of those that colour the text (INDIC_TEXTFORE) the one with the higher number wins:
-    the names by kind lie below the line colours, the link and the find matches }
+    the names by kind lie below the unused code, the link, the line colours and the find matches }
   IND_NAMES = 0;             // 0 .. 8: the names by kind, Type .. Unit (ShowNameKinds); Pascal's lexer uses none.
                              // They also keep where the names' styles (STYLE_NAMES) go while the text changes
   IND_LINK = 9;
   IND_FIND = 10;
   IND_ERROR = 11;
-  IND_LINEFORE = 12;         // the text colour of the execution point's line (Color page)
+  IND_UNUSED = 12;           // code nothing uses, faded (ShowUnused; Unused code of the Color page)
   IND_LINKTEXT = 13;         // blue text of the Ctrl+hover link (IND_LINK is its underline)
-  IND_LINEFORE_BREAK = 14;   // ... of an enabled, a disabled, an invalid breakpoint's line, the
-  IND_LINEFORE_DISABLED = 15;// error line's
-  IND_LINEFORE_INVALID = 16;
-  IND_LINEFORE_ERROR = 17;
-  IND_BLOCK = 18;            // the block kept by Persistent blocks (WordStar's Ctrl+K B / K)
+                             // 14 .. 16: free
+  IND_LINEFORE = 17;         // the text colour of a marked line - the execution point's, a breakpoint's, the
+                             // error line's (Color page): the colour its value (SC_INDICFLAG_VALUEFORE)
+  IND_BLOCK = 18;           // the block kept by Persistent blocks (WordStar's Ctrl+K B / K)
   IND_IDENT = 19;            // the places of the symbol at the caret (Identifier matching)
   IND_IDENTDECL = 20;        // ... its declarations
   IND_BLOCKMATCH = 21;       // the words of the block at the caret: begin ... end (Begin/end matching)
@@ -93,6 +92,16 @@ const
   { the caret line's number in the line numbers' margin of every 5th line (UpdateLineMarks): the
     plain text's colour on the gutter's ground }
   STYLE_CARET_NUMBER = 206;
+  { Code Lens: the lines above declarations and the notes at their lines' ends (ShowLenses) }
+  STYLE_CODE_LENS = 207;
+  { the parameter names before a call's arguments (ShowParamNames): texts inside the lines, D7 Studio's own
+    messages of the Scintilla.dll it ships (inline hints; a stock one answers SCI_INLINEHINTSUPPORTED with 0) }
+  STYLE_PARAM_NAMES = 208;
+  SCI_INLINEHINTADD = 2990;          // wParam: the position the text goes before, lParam: the text
+  SCI_INLINEHINTCLEARRANGE = 2991;   // wParam .. lParam (excluded)
+  SCI_INLINEHINTCLEARALL = 2992;
+  SCI_SETINLINEHINTSTYLE = 2993;     // the view's style of them (0: not shown)
+  SCI_INLINEHINTSUPPORTED = 2994;
   { the styles of the names by kind, Type .. Unit (ShowNameKinds): their kinds' colours and font
     styles; above every lexer's and a comparison's. StyleAt gives them as SCE_PAS_IDENTIFIER }
   STYLE_NAMES = 210;
@@ -104,8 +113,16 @@ const
   STYLE_CUSTOM = 222;
   RainbowColours = 3;
   SampleScrollBar = -2;      // TSciSampleClickEvent's Margin of a scroll bar
+  SampleLens = -3;           // ... of a lens (its line: the lens's)
 
 type
+  { a match of a search (TSciEdit.FindMatches): its place in the text as it was, its replacement }
+  TSciMatch = class
+  public
+    Start, Len: Integer;
+    Text: string;
+  end;
+
   PSCNotification = ^TSCNotification;
   TSCNotification = record
     hwndFrom: HWND;
@@ -164,6 +181,9 @@ type
   TSciCommandEvent = procedure(Sender: TObject; Cmd: TEdCmd; Arg: Integer) of object;
   TSciUpdateUIEvent = procedure(Sender: TObject; Updated: Integer) of object;
   TSciPosEvent = procedure(Sender: TObject; Position: Integer) of object;
+  { a lens clicked: the line it belongs to (AtEnd: its note at the line's end, else the line below
+    it), where (client) }
+  TSciLensEvent = procedure(Sender: TObject; Line: Integer; AtEnd: Boolean; X, Y: Integer) of object;
   { a press of the mouse on a sample (TSciEdit.Sample): Pos the character under it (-1: none),
     Line the line, Margin the margin (MARGIN_NUMBERS ...; -1 the text, SampleScrollBar a scroll
     bar) }
@@ -253,6 +273,8 @@ type
     FOnUpdateUI: TSciUpdateUIEvent;
     FOnSavePointChange: TNotifyEvent;
     FOnCtrlClick: TSciPosEvent;
+    FOnLensClick: TSciLensEvent;
+    FLensHover: Boolean;         // the mouse is over a lens (the link hand)
     FOnFocusChange: TNotifyEvent;
     FOnKeyDown, FOnKeyUp: TKeyEvent;
     FOnKeyPress: TKeyPressEvent;
@@ -352,8 +374,9 @@ type
     procedure KeyDown(var Key: Word; Shift: TShiftState);
     procedure KeyPress(var Key: Char);
     function MouseDownArrives(Keys, X, Y: Integer): Boolean;
-    procedure MouseMoved(Keys, X, Y: Integer);
+    function MouseMoved(Keys, X, Y: Integer): Boolean;
     function LinkCursor(HitTest: Integer): Boolean;
+    procedure HandCursor;
     procedure Notify(N: PSCNotification);
     procedure ScheduleIdle;
     procedure RebuildBlocks;
@@ -566,6 +589,7 @@ type
     function MarkerGet(Line: Integer): Integer;
     function MarkerNext(FromLine, Mask: Integer): Integer;
     procedure RefreshLineColours;       // white text on lines that carry a coloured background
+    procedure FillRanges(Ind: Integer; const Starts, Lens, Values: array of Integer; Count: Integer);
     { searching (Text: typed in the system code page) }
     function FindNext(const Text: string; MatchCase, WholeWord, RegExp, Forward, Wrap: Boolean): Boolean;
     { the next match from the selection within Lo..Hi (Hi < 0: the end), selected; Wrap: then
@@ -583,6 +607,11 @@ type
       range's end after the replacements }
     function ReplaceAll(const FindWhat, ReplaceWith: string; MatchCase, WholeWord, RegExp: Boolean;
       Lo: Integer; var Hi: Integer): Integer;
+    { every match within Lo..Hi (Hi < 0: the end): with Matches, a TSciMatch each - its place in the text as it was,
+      and, Replace, its replacement - the caller frees them; Replace: each one replaced (not one undo step), Hi the
+      range's end after them. The count of the matches }
+    function FindMatches(const FindWhat, ReplaceWith: string; MatchCase, WholeWord, RegExp, Replace: Boolean;
+      Lo: Integer; var Hi: Integer; Matches: TList): Integer;
     { editing commands }
     procedure IndentSelection(Outdent: Boolean);
     procedure ToggleComment;
@@ -665,6 +694,21 @@ type
     procedure ShowErrors(const Starts, Lens: array of Integer; Count: Integer);
     { the error whose range Pos is in: its index in ShowErrors' order (-1: none) and its range }
     function ErrorAt(Pos: Integer; out S, E: Integer): Integer;
+    { the code nothing uses (Error Insight's hints) drawn faded (IND_UNUSED), range K that of hint
+      Hints[K] (UnusedAt); Count 0 takes it away }
+    procedure ShowUnused(const Starts, Lens, Hints: array of Integer; Count: Integer);
+    { the hint whose faded range Pos is in (ShowUnused's Hints[K]; -1: none) }
+    function UnusedAt(Pos: Integer): Integer;
+    { Code Lens: Texts[K] on line Lines[K] - AtEnd[K]: at its end, else on a line of its own below it -
+      in the Code lens colour (STYLE_CODE_LENS), those of before gone; the lines shown stay where they are }
+    procedure ShowLenses(const Lines: array of Integer; const Texts: array of string; const AtEnd: array of Boolean;
+      Count: Integer);
+    { the lens at client X, Y (its text, not the blanks before it): its line, whether at the line's end }
+    function LensAt(X, Y: Integer; out Line: Integer; out AtEnd: Boolean): Boolean;
+    { the parameter names of A .. B (B excluded; A < 0: of the whole text): Texts[K] inside the line before
+      Positions[K], in place of those there were (none when the Scintilla.dll cannot show them) }
+    procedure ShowParamNames(A, B: Integer; const Positions: array of Integer; const Texts: array of string;
+      Count: Integer);
     { A sample of the colours (Editor Options | Color): none of the highlights that follow the
       caret is made - matching brackets and words, the highlighted indentation guide, the
       selected word's occurrences; the owner puts them (FillIndicator) -, and a press of a mouse
@@ -775,6 +819,7 @@ type
     property OnUpdateUI: TSciUpdateUIEvent read FOnUpdateUI write FOnUpdateUI;
     property OnSavePointChange: TNotifyEvent read FOnSavePointChange write FOnSavePointChange;
     property OnCtrlClick: TSciPosEvent read FOnCtrlClick write FOnCtrlClick;
+    property OnLensClick: TSciLensEvent read FOnLensClick write FOnLensClick;
     property OnFocusChange: TNotifyEvent read FOnFocusChange write FOnFocusChange;
     { the window's keyboard and mouse while it shows the editor }
     property OnKeyDown: TKeyEvent read FOnKeyDown write FOnKeyDown;
@@ -958,6 +1003,8 @@ var
 
 function ScintillaAvailable: Boolean;
 function ScintillaLoadError: string;
+{ the Scintilla.dll shows texts inside lines (D7 Studio's own build: the parameter names) }
+function SciInlineHintsSupported: Boolean;
 { a name by kind's number, Type 0 .. Unit 8: its indicator IND_NAMES + it, its style STYLE_NAMES + it }
 function NameKind(E: TEditorElement): Integer;
 function LanguageFromFileName(const FileName: string): TSciLanguage;
@@ -1034,6 +1081,29 @@ end;
 function ScintillaLoadError: string;
 begin
   Result := SciError;
+end;
+
+var
+  SciInlineHints: Integer = -1;    // the Scintilla.dll shows inline hints: -1 not asked yet, 0, 1
+
+function SciInlineHintsSupported: Boolean;
+var
+  H: HWND;
+begin
+  if SciInlineHints < 0 then
+  begin
+    SciInlineHints := 0;
+    if ScintillaAvailable then
+    begin
+      H := CreateWindowEx(0, 'Scintilla', '', WS_POPUP, 0, 0, 1, 1, 0, 0, HInstance, nil);
+      if H <> 0 then
+      begin
+        if SendMessage(H, SCI_INLINEHINTSUPPORTED, 0, 0) = 1 then SciInlineHints := 1;
+        DestroyWindow(H);
+      end;
+    end;
+  end;
+  Result := SciInlineHints = 1;
 end;
 
 { --- the names by kind in their styles ---
@@ -2401,9 +2471,16 @@ end;
 { WM_LBUTTONDOWN: True - the editor took the press (the window passes it on to Scintilla else) }
 function TSciEdit.MouseDownArrives(Keys, X, Y: Integer): Boolean;
 var
-  P, S, E: Integer;
+  P, S, E, Line: Integer;
+  AtEnd: Boolean;
 begin
   Result := True;
+  { a lens clicked: its places }
+  if (Keys and (MK_CONTROL or MK_SHIFT) = 0) and Assigned(FOnLensClick) and LensAt(X, Y, Line, AtEnd) then
+  begin
+    FOnLensClick(Self, Line, AtEnd, X, Y);
+    Exit;
+  end;
   { Typing | Ctrl+Alt+click: one more caret where the text is clicked }
   if (Keys and MK_CONTROL <> 0) and (GetKeyState(VK_MENU) < 0) and EditorOptions.CaretClick and Ready then
   begin
@@ -2486,17 +2563,20 @@ end;
 { WM_SETCURSOR: True - over the text while a link is showing, the link hand instead of
   Scintilla's I-beam (set here) }
 function TSciEdit.LinkCursor(HitTest: Integer): Boolean;
+begin
+  FHandCursor := ((FLinkStart >= 0) or FLensHover) and (HitTest = HTCLIENT);
+  Result := FHandCursor;
+  if Result then HandCursor;
+end;
+
+{ the pointer is the link hand }
+procedure TSciEdit.HandCursor;
 var
   Hand: HCURSOR;
 begin
-  FHandCursor := (FLinkStart >= 0) and (HitTest = HTCLIENT);
-  Result := FHandCursor;
-  if Result then
-  begin
-    Hand := LoadCursor(0, IDC_HAND);
-    if Hand = 0 then Hand := Screen.Cursors[crHandPoint];
-    Windows.SetCursor(Hand);
-  end;
+  Hand := LoadCursor(0, IDC_HAND);
+  if Hand = 0 then Hand := Screen.Cursors[crHandPoint];
+  Windows.SetCursor(Hand);
 end;
 
 { a press of the left button on a sample, for OnSampleClick: its margin by the margins' widths
@@ -2505,8 +2585,14 @@ end;
 procedure TSciEdit.SampleClicked(X, Y: Integer);
 var
   M, Right, Margin, P, Line: Integer;
+  AtEnd: Boolean;
 begin
   if not Assigned(FOnSampleClick) then Exit;
+  if LensAt(X, Y, Line, AtEnd) then
+  begin
+    FOnSampleClick(Self, -1, Line, SampleLens);
+    Exit;
+  end;
   Margin := -1;
   Right := 0;
   for M := MARGIN_NUMBERS to MARGIN_FOLD do
@@ -2519,14 +2605,26 @@ begin
   FOnSampleClick(Self, P, Line, Margin);
 end;
 
-{ WM_MOUSEMOVE, after the window handled it }
-procedure TSciEdit.MouseMoved(Keys, X, Y: Integer);
+{ WM_MOUSEMOVE, before the window handles it: the link of Ctrl+click and the lens under the pointer. True: one is -
+  the pointer is the hand, and Scintilla does not get the move (it would show its own pointer first) }
+function TSciEdit.MouseMoved(Keys, X, Y: Integer): Boolean;
+var
+  Line: Integer;
+  AtEnd, Hover: Boolean;
 begin
+  Hover := (Keys and (MK_LBUTTON or MK_CONTROL or MK_SHIFT) = 0) and Assigned(FOnLensClick) and LensAt(X, Y, Line, AtEnd);
+  if Hover <> FLensHover then
+  begin
+    FLensHover := Hover;
+    RefreshCursor;
+  end;
   if (Keys and MK_CONTROL <> 0) and (Keys and (MK_LBUTTON or MK_SHIFT) = 0) and
     (GetKeyState(VK_MENU) >= 0) and Assigned(FOnCtrlClick) then
     LinkAtPoint(X, Y)
   else
     ClearLink;
+  Result := (FLinkStart >= 0) or FLensHover;
+  if Result then HandCursor;
 end;
 
 procedure TSciEdit.KeyDown(var Key: Word; Shift: TShiftState);
@@ -4187,12 +4285,13 @@ begin
   ClearIndicatorRange(Ind, 0, TextLength);
 end;
 
-procedure TSciEdit.ShowErrors(const Starts, Lens: array of Integer; Count: Integer);
+{ indicator Ind on the ranges Starts / Lens (Count of them; those past the text's end cut to it) and nowhere
+  else, range K's value Values[K] + 1 - K + 1 when Values is empty }
+procedure TSciEdit.FillRanges(Ind: Integer; const Starts, Lens, Values: array of Integer; Count: Integer);
 var
   K, P, L, N: Integer;
 begin
-  if not Ready then Exit;
-  ClearIndicator(IND_ERROR);
+  ClearIndicator(Ind);
   N := TextLength;
   for K := 0 to Count - 1 do
   begin
@@ -4201,10 +4300,18 @@ begin
     if P > N then P := N;
     if P + L > N then L := N - P;
     if (P < 0) or (L <= 0) then Continue;
-    Sci(SCI_SETINDICATORVALUE, K + 1);
-    FillIndicator(IND_ERROR, P, L);
+    if Length(Values) > 0 then Sci(SCI_SETINDICATORVALUE, Values[K] + 1) else Sci(SCI_SETINDICATORVALUE, K + 1);
+    FillIndicator(Ind, P, L);
   end;
   Sci(SCI_SETINDICATORVALUE, 1);      // the value every other fill takes
+end;
+
+procedure TSciEdit.ShowErrors(const Starts, Lens: array of Integer; Count: Integer);
+var
+  None: array of Integer;
+begin
+  if not Ready then Exit;
+  FillRanges(IND_ERROR, Starts, Lens, None, Count);
   FMarksDirty := True;
   MarksChanged;
 end;
@@ -6600,15 +6707,15 @@ end;
   the error line before the breakpoints, as the line's background (the last marker drawn). }
 procedure TSciEdit.RefreshLineColours;
 const
-  Inds: array[0..4] of Integer = (IND_LINEFORE, IND_LINEFORE_ERROR, IND_LINEFORE_BREAK,
-    IND_LINEFORE_DISABLED, IND_LINEFORE_INVALID);
+  Elements: array[0..4] of TEditorElement = (eeExecutionPoint, eeErrorLine, eeEnabledBreak,
+    eeDisabledBreak, eeInvalidBreak);
   Marks: array[0..4] of Integer = (MK_EXEC_LINE, MK_ERROR_LINE, MK_BREAK_LINE,
     MK_BREAK_DISABLED_LINE, MK_BREAK_INVALID_LINE);
 var
   L, S, E, K, M: Integer;
 begin
   FLineForeDirty := False;
-  for K := 0 to High(Inds) do ClearIndicator(Inds[K]);
+  ClearIndicator(IND_LINEFORE);
   L := MarkerNext(0, MK_LINE_MASK);
   FLineMarks := L >= 0;      // the lines' markers as they are now (deleted lines take theirs along)
   while L >= 0 do
@@ -6619,11 +6726,116 @@ begin
     for K := 0 to High(Marks) do
       if M and (1 shl Marks[K]) <> 0 then
       begin
-        if E > S then FillIndicator(Inds[K], S, E - S);
+        if E > S then
+        begin
+          { one indicator for every kind of line: the colour is the range's value }
+          Sci(SCI_SETINDICATORVALUE, SC_INDICVALUEBIT or SciColor(ElementFore(EditorOptions.Colors, Elements[K])));
+          FillIndicator(IND_LINEFORE, S, E - S);
+          Sci(SCI_SETINDICATORVALUE, 1);
+        end;
         Break;
       end;
     L := MarkerNext(L + 1, MK_LINE_MASK);
   end;
+end;
+
+procedure TSciEdit.ShowUnused(const Starts, Lens, Hints: array of Integer; Count: Integer);
+begin
+  if Ready then FillRanges(IND_UNUSED, Starts, Lens, Hints, Count);
+end;
+
+function TSciEdit.UnusedAt(Pos: Integer): Integer;
+begin
+  Result := -1;
+  if not Ready or (Pos < 0) or (Pos >= TextLength) then Exit;
+  Result := Sci(SCI_INDICATORVALUEAT, IND_UNUSED, Pos) - 1;
+end;
+
+procedure TSciEdit.ShowParamNames(A, B: Integer; const Positions: array of Integer; const Texts: array of string;
+  Count: Integer);
+var
+  I: Integer;
+begin
+  if not Ready or not SciInlineHintsSupported then Exit;
+  if A < 0 then Sci(SCI_INLINEHINTCLEARALL) else Sci(SCI_INLINEHINTCLEARRANGE, A, B);
+  for I := 0 to Count - 1 do SciS(SCI_INLINEHINTADD, Positions[I], Texts[I]);
+end;
+
+procedure TSciEdit.ShowLenses(const Lines: array of Integer; const Texts: array of string;
+  const AtEnd: array of Boolean; Count: Integer);
+var
+  I, Top, TopDoc, TopSub: Integer;
+begin
+  if not Ready then Exit;
+  { the line at the window's top and how far into it: the lines above it get or lose lens lines }
+  Top := Sci(SCI_GETFIRSTVISIBLELINE);
+  TopDoc := Sci(SCI_DOCLINEFROMVISIBLE, Top);
+  TopSub := Top - Sci(SCI_VISIBLEFROMDOCLINE, TopDoc);
+  Sci(SCI_ANNOTATIONCLEARALL);
+  Sci(SCI_EOLANNOTATIONCLEARALL);
+  for I := 0 to Count - 1 do
+    if AtEnd[I] then
+    begin
+      SciS(SCI_EOLANNOTATIONSETTEXT, Lines[I], Texts[I]);
+      Sci(SCI_EOLANNOTATIONSETSTYLE, Lines[I], STYLE_CODE_LENS);
+    end
+    else
+    begin
+      SciS(SCI_ANNOTATIONSETTEXT, Lines[I], Texts[I]);
+      Sci(SCI_ANNOTATIONSETSTYLE, Lines[I], STYLE_CODE_LENS);
+    end;
+  if TopSub >= Sci(SCI_WRAPCOUNT, TopDoc) + Sci(SCI_ANNOTATIONGETLINES, TopDoc) then TopSub := 0;
+  I := Sci(SCI_VISIBLEFROMDOCLINE, TopDoc) + TopSub;
+  if I <> Sci(SCI_GETFIRSTVISIBLELINE) then Sci(SCI_SETFIRSTVISIBLELINE, I);
+end;
+
+function TSciEdit.LensAt(X, Y: Integer; out Line: Integer; out AtEnd: Boolean): Boolean;
+var
+  H, Disp, Sub, Wraps, Lead, XA, XB: Integer;
+  T: string;
+
+  function NoteText(Msg: Integer): string;
+  var
+    N: Integer;
+  begin
+    N := Sci(Msg, Line, 0);
+    SetLength(Result, N);
+    if N > 0 then Sci(Msg, Line, Integer(PChar(Result)));
+  end;
+
+begin
+  Result := False;
+  Line := -1;
+  AtEnd := False;
+  H := TextHeight;
+  if not Ready or (H <= 0) or (Y < 0) or (X < TextAreaLeft) then Exit;
+  Disp := Sci(SCI_GETFIRSTVISIBLELINE) + Y div H;
+  Line := Sci(SCI_DOCLINEFROMVISIBLE, Disp);
+  if (Line < 0) or (Line >= LineCount) then Exit;
+  Sub := Disp - Sci(SCI_VISIBLEFROMDOCLINE, Line);
+  Wraps := Sci(SCI_WRAPCOUNT, Line);
+  if Sub >= Wraps then
+  begin
+    { a line of its own below the line: its text after its blanks }
+    T := NoteText(SCI_ANNOTATIONGETTEXT);
+    Lead := 0;
+    while (Lead < Length(T)) and (T[Lead + 1] = ' ') do Inc(Lead);
+    if Lead >= Length(T) then Exit;
+    XA := Sci(SCI_POINTXFROMPOSITION, 0, PosFromLine(Line)) + SciS(SCI_TEXTWIDTH, STYLE_CODE_LENS, System.Copy(T, 1, Lead));
+    XB := XA + SciS(SCI_TEXTWIDTH, STYLE_CODE_LENS, System.Copy(T, Lead + 1, MaxInt));
+  end
+  else if Sub = Wraps - 1 then
+  begin
+    { a note after the line's end, a blank or two away from it }
+    T := NoteText(SCI_EOLANNOTATIONGETTEXT);
+    if T = '' then Exit;
+    AtEnd := True;
+    XA := Sci(SCI_POINTXFROMPOSITION, 0, LineEndPos(Line));
+    XB := XA + 2 * SciS(SCI_TEXTWIDTH, STYLE_CODE_LENS, ' ') + SciS(SCI_TEXTWIDTH, STYLE_CODE_LENS, T);
+  end
+  else
+    Exit;
+  Result := (X >= XA) and (X < XB);
 end;
 
 { --- searching --- }
@@ -6802,9 +7014,21 @@ end;
 
 function TSciEdit.ReplaceAll(const FindWhat, ReplaceWith: string; MatchCase, WholeWord, RegExp: Boolean;
   Lo: Integer; var Hi: Integer): Integer;
+begin
+  BeginUndo;
+  try
+    Result := FindMatches(FindWhat, ReplaceWith, MatchCase, WholeWord, RegExp, True, Lo, Hi, nil);
+  finally
+    EndUndo;
+  end;
+end;
+
+function TSciEdit.FindMatches(const FindWhat, ReplaceWith: string; MatchCase, WholeWord, RegExp, Replace: Boolean;
+  Lo: Integer; var Hi: Integer; Matches: TList): Integer;
 var
-  StartP, P, RLen, MLen, Next: Integer;
+  StartP, P, RLen, MLen, Next, Shift: Integer;
   FW, RW: string;
+  M: TSciMatch;
 begin
   Result := 0;
   if (Hi < 0) or (Hi > TextLength) then Hi := TextLength;
@@ -6813,33 +7037,40 @@ begin
   RW := AnsiToEditor(ReplaceWith, FEncoding);
   StartP := Lo;
   if StartP < 0 then StartP := 0;
+  Shift := 0;                                  // how far the replacements so far moved the text
   Sci(SCI_SETSEARCHFLAGS, SearchFlags(MatchCase, WholeWord, RegExp));
-  BeginUndo;
-  try
-    while StartP <= Hi do
-    begin
-      Sci(SCI_SETTARGETSTART, StartP);
-      Sci(SCI_SETTARGETEND, Hi);
-      P := SciS(SCI_SEARCHINTARGET, Length(FW), FW);
-      if P < 0 then Break;
-      MLen := Sci(SCI_GETTARGETEND) - P;
+  while StartP <= Hi do
+  begin
+    Sci(SCI_SETTARGETSTART, StartP);
+    Sci(SCI_SETTARGETEND, Hi);
+    P := SciS(SCI_SEARCHINTARGET, Length(FW), FW);
+    if P < 0 then Break;
+    MLen := Sci(SCI_GETTARGETEND) - P;
+    RLen := MLen;
+    if Replace then
       if RegExp then
         RLen := SciS(SCI_REPLACETARGETRE, Length(RW), RW)
       else
         RLen := SciS(SCI_REPLACETARGET, Length(RW), RW);
-      Inc(Hi, RLen - MLen);
-      Inc(Result);
-      StartP := P + RLen;
-      { after an empty match the next one starts a character further (UTF-8: a whole one) }
-      if MLen = 0 then
-      begin
-        Next := Sci(SCI_POSITIONAFTER, StartP);
-        if Next <= StartP then Break;          // the end of the text
-        StartP := Next;
-      end;
+    if Matches <> nil then
+    begin
+      M := TSciMatch.Create;
+      M.Start := P - Shift;
+      M.Len := MLen;
+      if Replace then M.Text := GetRange(P, P + RLen);
+      Matches.Add(M);
     end;
-  finally
-    EndUndo;
+    Inc(Shift, RLen - MLen);
+    Inc(Hi, RLen - MLen);
+    Inc(Result);
+    StartP := P + RLen;
+    { after an empty match the next one starts a character further (UTF-8: a whole one) }
+    if MLen = 0 then
+    begin
+      Next := Sci(SCI_POSITIONAFTER, StartP);
+      if Next <= StartP then Break;          // the end of the text
+      StartP := Next;
+    end;
   end;
 end;
 
@@ -7214,11 +7445,9 @@ begin
   LineFore(IND_FINDTEXT, eeSearchMatch);
   Sci(SCI_INDICSETSTYLE, IND_ERROR, INDIC_SQUIGGLE);
   Sci(SCI_INDICSETFORE, IND_ERROR, SciColor(ErrorMarkColor(EditorOptions.Colors)));
-  LineFore(IND_LINEFORE, eeExecutionPoint);
-  LineFore(IND_LINEFORE_BREAK, eeEnabledBreak);
-  LineFore(IND_LINEFORE_DISABLED, eeDisabledBreak);
-  LineFore(IND_LINEFORE_INVALID, eeInvalidBreak);
-  LineFore(IND_LINEFORE_ERROR, eeErrorLine);
+  Sci(SCI_INDICSETSTYLE, IND_LINEFORE, INDIC_TEXTFORE);
+  Sci(SCI_INDICSETFLAGS, IND_LINEFORE, SC_INDICFLAG_VALUEFORE);
+  LineFore(IND_UNUSED, eeUnused);
   Sci(SCI_INDICSETSTYLE, IND_LINKTEXT, INDIC_TEXTFORE);
   Sci(SCI_INDICSETFORE, IND_LINKTEXT, SciColor(ThemeFore(eeHotLink)));
   for E := eeType to eeUnitName do LineFore(IND_NAMES + NameKind(E), E);
@@ -7242,10 +7471,23 @@ begin
   end;
   Sci(SCI_INDICSETSTYLE, IND_GUIDE, INDIC_HIDDEN);
   Sci(SCI_INDICSETSTYLE, IND_AUTOCLOSE, INDIC_HIDDEN);
+  { Code Lens: the editor's font in the Code lens colour on the text's ground }
+  DiffStyle(STYLE_CODE_LENS, ThemeFore(eeCodeLens), ThemeBack(eePlainText));
+  Sci(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_STANDARD);
+  Sci(SCI_EOLANNOTATIONSETVISIBLE, EOLANNOTATION_STANDARD);
+  { the parameter names: the Code lens colour on a box a little off the text's ground, a point smaller than the text
+    (the box inside the line) }
+  if SciInlineHintsSupported then
+  begin
+    DiffStyle(STYLE_PARAM_NAMES, ThemeFore(eeCodeLens), UIBlend(ThemeFore(eeCodeLens), ThemeBack(eePlainText), 12));
+    Sci(SCI_STYLESETSIZE, STYLE_PARAM_NAMES, Max(6, EditorOptions.FontSize - 1));
+    if EditorOptions.ParamNames and not FDiffView then Sci(SCI_SETINLINEHINTSTYLE, STYLE_PARAM_NAMES)
+    else Sci(SCI_SETINLINEHINTSTYLE, 0);
+  end;
   if FDiffView then DiffMarkers;
 end;
 
-{ a style of a comparison's margin or note: the editor's font, its colours }
+{ a style of text the editor adds - a comparison's margin or note, a lens -: the editor's font, its colours }
 procedure TSciEdit.DiffStyle(Style: Integer; Fore, Back: TColor; Italic: Boolean);
 begin
   SciS(SCI_STYLESETFONT, Style, EditorOptions.FontName);
@@ -8300,8 +8542,15 @@ end;
 
 procedure TSciWindow.WMMouseMove(var Message: TWMMouseMove);
 begin
+  { over a link or a lens the move is the window's own: Scintilla would set its pointer before the hand came back.
+    No button is down then (no selection, no drag), and the first move off it goes to Scintilla again }
+  if (FEdit <> nil) and FEdit.MouseMoved(Message.Keys, Message.XPos, Message.YPos) then
+  begin
+    MouseMove(KeysToShiftState(Message.Keys), Message.XPos, Message.YPos);
+    Message.Result := 0;
+    Exit;
+  end;
   inherited;
-  if FEdit <> nil then FEdit.MouseMoved(Message.Keys, Message.XPos, Message.YPos);
 end;
 
 procedure TSciWindow.WMSetCursor(var Message: TWMSetCursor);

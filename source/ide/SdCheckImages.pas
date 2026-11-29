@@ -21,7 +21,7 @@ unit SdCheckImages;
 interface
 
 uses
-  ImgList, ComCtrls;
+  Classes, Controls, ImgList, ComCtrls;
 
 const
   CheckBoxSize = 13;         // the check box in a state image
@@ -41,10 +41,18 @@ procedure SetCheck(Node: TTreeNode; Checked: Boolean);
 { Node's box the other way: checked when it is not (mixed counts as not) }
 procedure ToggleCheck(Node: TTreeNode);
 
+{ the keys and the mouse of a tree with check boxes (its OnMouseDown, OnKeyDown, OnKeyPress): the node whose box a
+  left press at X, Y hits (nil: none) }
+function CheckBoxAt(Tree: TCustomTreeView; Button: TMouseButton; X, Y: Integer): TTreeNode;
+{ ... Space without a shift key: the chosen node, whose box goes the other way, and Key 0 (nil: another key) }
+function CheckBoxKey(Tree: TCustomTreeView; var Key: Word; Shift: TShiftState): TTreeNode;
+{ ... the Space that toggled a box does not go on to the tree's incremental search (which beeps) }
+procedure CheckBoxKeyPress(var Key: Char);
+
 implementation
 
 uses
-  Windows, Classes, Graphics, Themes;
+  Windows, Graphics, Themes;
 
 procedure MakeCheckImages(Images: TCustomImageList);
 const
@@ -125,6 +133,25 @@ end;
 procedure ToggleCheck(Node: TTreeNode);
 begin
   if Node <> nil then SetCheck(Node, Node.StateIndex <> ciChecked);
+end;
+
+function CheckBoxAt(Tree: TCustomTreeView; Button: TMouseButton; X, Y: Integer): TTreeNode;
+begin
+  if (Button = mbLeft) and (htOnStateIcon in Tree.GetHitTestInfoAt(X, Y)) then Result := Tree.GetNodeAt(X, Y)
+  else Result := nil;
+end;
+
+function CheckBoxKey(Tree: TCustomTreeView; var Key: Word; Shift: TShiftState): TTreeNode;
+begin
+  Result := nil;
+  if (Key <> VK_SPACE) or (Shift <> []) then Exit;
+  Result := Tree.Selected;
+  Key := 0;
+end;
+
+procedure CheckBoxKeyPress(var Key: Char);
+begin
+  if Key = ' ' then Key := #0;
 end;
 
 end.

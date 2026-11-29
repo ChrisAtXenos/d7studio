@@ -105,6 +105,7 @@ procedure TPackageAddDlg.FormCreate(Sender: TObject);
 begin
   UIPrepareForm(Self);
   PathBox(auEditFileName, False);
+  PathBox(rqEditFileName, False);
 end;
 
 { the dialogs whose pages were taken in go first, with their controls: Import's OnDestroy reads
@@ -226,6 +227,8 @@ begin
   D := TPackageAddDlg.Create(AOwner);
   try
     D.FDir := Dir;
+    PathListBox(D.auEditSearchPath, Dir);
+    PathListBox(D.rqEditSearchPath, Dir);
     D.FNewComp := TNewCompDlg.Create(D);
     D.FNewComp.Prepare(Classes, PalettePages, Dir, Info.NewComp);
     D.FImport := TImportTypeLibDlg.Create(D);

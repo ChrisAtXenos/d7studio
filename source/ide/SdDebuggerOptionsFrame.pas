@@ -129,6 +129,8 @@ constructor TDebuggerOptionsFrame.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   UIPrepareFrame(Self);
+  PathListBox(ddDebugSymbolSearchPath, '');
+  PathListBox(ddDebugDCUPath, '');
 end;
 
 procedure TDebuggerOptionsFrame.LoadOptions;

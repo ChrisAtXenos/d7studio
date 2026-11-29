@@ -5,7 +5,7 @@ object FindInFilesDlg: TFindInFilesDlg
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'Find in Files'
-  ClientHeight = 255
+  ClientHeight = 307
   ClientWidth = 413
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
@@ -29,7 +29,7 @@ object FindInFilesDlg: TFindInFilesDlg
   end
   object lblDirectory: TLabel
     Left = 12
-    Top = 141
+    Top = 193
     Width = 51
     Height = 15
     Caption = 'D&irectory:'
@@ -37,11 +37,19 @@ object FindInFilesDlg: TFindInFilesDlg
   end
   object lblMask: TLabel
     Left = 12
-    Top = 172
+    Top = 224
     Width = 52
     Height = 15
     Caption = 'File &mask:'
     FocusControl = edMask
+  end
+  object lblReplace: TLabel
+    Left = 12
+    Top = 46
+    Width = 72
+    Height = 15
+    Caption = 'Re&place with:'
+    FocusControl = edReplace
   end
   object edFind: TEdit
     Left = 103
@@ -50,13 +58,20 @@ object FindInFilesDlg: TFindInFilesDlg
     Height = 23
     TabOrder = 0
   end
+  object edReplace: TEdit
+    Left = 103
+    Top = 43
+    Width = 298
+    Height = 23
+    TabOrder = 1
+  end
   object gbOptions: TGroupBox
     Left = 12
-    Top = 43
+    Top = 74
     Width = 191
-    Height = 87
+    Height = 108
     Caption = 'Options'
-    TabOrder = 1
+    TabOrder = 2
     object chkCase: TCheckBox
       Left = 9
       Top = 18
@@ -81,14 +96,22 @@ object FindInFilesDlg: TFindInFilesDlg
       Caption = 'Include &subdirectories'
       TabOrder = 2
     end
+    object chkRegExp: TCheckBox
+      Left = 9
+      Top = 81
+      Width = 173
+      Height = 19
+      Caption = 'Regular e&xpression'
+      TabOrder = 3
+    end
   end
   object gbWhere: TGroupBox
     Left = 210
-    Top = 43
+    Top = 74
     Width = 191
-    Height = 87
+    Height = 108
     Caption = 'Where'
-    TabOrder = 2
+    TabOrder = 3
     object rbProject: TRadioButton
       Left = 9
       Top = 18
@@ -118,27 +141,27 @@ object FindInFilesDlg: TFindInFilesDlg
   end
   object edDirectory: TEdit
     Left = 103
-    Top = 138
+    Top = 190
     Width = 298
-    Height = 23
-    TabOrder = 3
-  end
-  object edMask: TEdit
-    Left = 103
-    Top = 169
-    Width = 140
     Height = 23
     TabOrder = 4
   end
+  object edMask: TEdit
+    Left = 103
+    Top = 221
+    Width = 140
+    Height = 23
+    TabOrder = 5
+  end
   object pnlFooter: TPanel
     Left = 0
-    Top = 204
+    Top = 256
     Width = 413
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
     ParentBackground = False
-    TabOrder = 5
+    TabOrder = 6
     object lnFooter: TShape
       Left = 0
       Top = 0

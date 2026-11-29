@@ -41,9 +41,10 @@ function PlanRemoveWith(R: TRefactoring; CI: TCodeInsight; const FileName, Sourc
 { Clean Uses: what the unit's uses clauses can do without - Items 'remove'#9'Unit' (out of its
   clause), 'move'#9'Unit' (out of the interface's into the implementation's) - and what stays for a
   reason (Kept: 'Unit: why'); Files - the projects, whose programs say whether a unit's start-up
-  code would leave them }
+  code would leave them; Known - the unit's names as TCodeInsight.NameUses gives them over its whole text,
+  when the caller has them (nil: they are read) }
 function CleanUsesTarget(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Files: TStrings;
-  Items, Kept: TStrings; out Error: string): Boolean;
+  Items, Kept: TStrings; out Error: string; Known: TList = nil): Boolean;
 { Items (as CleanUsesTarget gives them) made, Kept in the notes }
 function PlanCleanUses(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Items, Kept: TStrings;
   out Error: string): Boolean;
@@ -611,7 +612,7 @@ begin
 end;
 
 function CleanUsesTarget(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Files: TStrings;
-  Items, Kept: TStrings; out Error: string): Boolean;
+  Items, Kept: TStrings; out Error: string; Known: TList = nil): Boolean;
 var
   U: TUnitInfo;
   Names, Roots, Base, Without, Hits: TList;
@@ -653,7 +654,7 @@ begin
   Kept.Clear;
   R.SetSource(FileName, Source);
   U := ParseText(CI, FileName, Source);
-  Names := TList.Create;
+  if Known <> nil then Names := Known else Names := TList.Create;
   Units := TStringList.Create;
   UnitFiles := TStringList.Create;
   FileIdx := TStringList.Create;
@@ -688,7 +689,7 @@ begin
     end;
     { what the unit's names name: a unit's declaration, a unit itself; a name code insight does not
       know, and a routine (its overloads), any unit that declares one of its name }
-    if not CI.NameUses(FileName, Source, 0, Length(Source), Names) then
+    if (Known = nil) and not CI.NameUses(FileName, Source, 0, Length(Source), Names) then
     begin
       Error := 'Code insight could not read the unit';
       Exit;
@@ -804,8 +805,11 @@ begin
     FileIdx.Free;
     UnitFiles.Free;
     Units.Free;
-    FreeObjects(Names);
-    Names.Free;
+    if Known = nil then
+    begin
+      FreeObjects(Names);
+      Names.Free;
+    end;
     U.Free;
   end;
 end;

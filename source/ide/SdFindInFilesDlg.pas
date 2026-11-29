@@ -9,7 +9,8 @@
 
 unit SdFindInFilesDlg;
 
-{ D7 Studio - the Find in Files dialog (Search | Find in Files). }
+{ D7 Studio - the Find in Files dialog (Search | Find in Files), and Replace in Files' (Search | Replace in Files):
+  the same dialog with the replacement's row, which Find in Files hides (the rows below it move up). }
 
 interface
 
@@ -21,11 +22,14 @@ type
     lblFind: TLabel;
     lblDirectory: TLabel;
     lblMask: TLabel;
+    lblReplace: TLabel;
     edFind: TEdit;
+    edReplace: TEdit;
     gbOptions: TGroupBox;
     chkCase: TCheckBox;
     chkWholeWord: TCheckBox;
     chkRecurse: TCheckBox;
+    chkRegExp: TCheckBox;
     gbWhere: TGroupBox;
     rbProject: TRadioButton;
     rbOpenFiles: TRadioButton;
@@ -37,6 +41,8 @@ type
     btnOK: TButton;
     btnCancel: TButton;
     procedure FormCreate(Sender: TObject);
+  private
+    procedure HideReplace;
   public
     class function Execute(AOwner: TComponent; var Opts: TFindInFilesRec): Boolean;
   end;
@@ -54,6 +60,20 @@ uses
 procedure TFindInFilesDlg.FormCreate(Sender: TObject);
 begin
   UIPrepareForm(Self);
+  PathBox(edDirectory, True);
+end;
+
+{ Find in Files: no replacement's row; what lies below it moves up into its place }
+procedure TFindInFilesDlg.HideReplace;
+var
+  I, D: Integer;
+begin
+  D := edReplace.Top - edFind.Top;
+  lblReplace.Visible := False;
+  edReplace.Visible := False;
+  for I := 0 to ControlCount - 1 do
+    if Controls[I].Top > edReplace.Top then Controls[I].Top := Controls[I].Top - D;
+  ClientHeight := ClientHeight - D;
 end;
 
 class function TFindInFilesDlg.Execute(AOwner: TComponent; var Opts: TFindInFilesRec): Boolean;
@@ -62,9 +82,18 @@ var
 begin
   D := TFindInFilesDlg.Create(AOwner);
   try
+    if Opts.Replace then
+    begin
+      D.Caption := 'Replace in Files';
+      D.btnOK.Caption := 'Replace';
+      D.edReplace.Text := Opts.ReplaceText;
+    end
+    else
+      D.HideReplace;
     D.edFind.Text := Opts.FindText;
     D.chkCase.Checked := Opts.MatchCase;
     D.chkWholeWord.Checked := Opts.WholeWord;
+    D.chkRegExp.Checked := Opts.RegExp;
     D.chkRecurse.Checked := Opts.Recurse;
     case Opts.Where of
       1: D.rbOpenFiles.Checked := True;
@@ -80,6 +109,8 @@ begin
       Opts.FindText := D.edFind.Text;
       Opts.MatchCase := D.chkCase.Checked;
       Opts.WholeWord := D.chkWholeWord.Checked;
+      Opts.RegExp := D.chkRegExp.Checked;
+      if Opts.Replace then Opts.ReplaceText := D.edReplace.Text;
       Opts.Recurse := D.chkRecurse.Checked;
       if D.rbDirectories.Checked then Opts.Where := 2
       else if D.rbOpenFiles.Checked then Opts.Where := 1

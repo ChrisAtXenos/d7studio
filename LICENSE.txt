@@ -41,8 +41,9 @@ These are not covered by the MIT License above; each keeps its own license.
   the Apache License, Version 2.0. The license and JetBrains' notice are in
   THIRD-PARTY-NOTICES.md, beside this file.
 - Scintilla and Lexilla, D7 Studio's editing component (Copyright Neil
-  Hodgson), under their own license: Scintilla-License.txt, beside
-  Scintilla.dll.
+  Hodgson; D7 Studio's Scintilla.dll is built with changes of its own: texts
+  shown inside a line), under their own license: Scintilla-License.txt,
+  beside Scintilla.dll.
 - FastMM4, the memory manager of the modernized RTL (Copyright Pierre le Riche
   / Professional Software Development), under the Mozilla Public License 1.1
   or the GNU Lesser General Public License 2.1, as its sources, which the

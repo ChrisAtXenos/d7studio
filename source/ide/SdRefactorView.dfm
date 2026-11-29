@@ -43,6 +43,17 @@ object RefactoringsView: TRefactoringsView
       Top = 0
       Action = aDiscard
     end
+    object tbSep1: TToolButton
+      Left = 46
+      Top = 0
+      Width = 8
+      Style = tbsSeparator
+    end
+    object tbSideBySide: TToolButton
+      Left = 54
+      Top = 0
+      Action = aSideBySide
+    end
   end
   object Tree: TTreeView
     Left = 0
@@ -55,9 +66,13 @@ object RefactoringsView: TRefactoringsView
     PopupMenu = RefPopup
     ReadOnly = True
     ShowRoot = False
+    StateImages = Checks
     TabOrder = 1
     OnChange = TreeChange
     OnDblClick = TreeDblClick
+    OnKeyDown = TreeKeyDown
+    OnKeyPress = TreeKeyPress
+    OnMouseDown = TreeMouseDown
   end
   object DiffHost: TPanel
     Left = 323
@@ -66,9 +81,15 @@ object RefactoringsView: TRefactoringsView
     Height = 156
     Align = alClient
     BevelOuter = bvNone
-    ParentColor = True
+    BorderWidth = 1
+    Color = clBtnShadow
     TabOrder = 2
     ParentBackground = False
+  end
+  object Checks: TImageList
+    Width = 20
+    Left = 72
+    Top = 80
   end
   object Actions: TActionList
     OnUpdate = ActionsUpdate
@@ -85,6 +106,12 @@ object RefactoringsView: TRefactoringsView
       Hint = 'Discard the refactoring'
       ImageIndex = 84
       OnExecute = aDiscardExecute
+    end
+    object aSideBySide: TAction
+      Caption = '&Side by Side'
+      Hint = 'The two texts side by side'
+      ImageIndex = 218
+      OnExecute = aSideBySideExecute
     end
   end
   object RefPopup: TPopupMenu

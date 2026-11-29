@@ -66,6 +66,11 @@ type
     AutoComplete, AutoParameters, TooltipEval, TooltipDecl: Boolean;
     CodeDelay: Integer;             // tenths of a second, 1..15 (Delphi's slider)
     ErrorInsight: Boolean;          // D7 Studio's own: a Pascal text's errors marked after a pause (Diagnose)
+    DocComments: Boolean;           // D7 Studio's own: a declaration's comment in the code tips (SdDocComment)
+    FadeUnused: Boolean;            // D7 Studio's own: Error Insight's hints - code nothing uses faded (SdUnused)
+    CodeLens: Boolean;              // D7 Studio's own: Code Lens - how many places name each declaration (SdCodeLens)
+    CodeLensPlace: Integer;         // ... where its counts go: CodeLensByKind, CodeLensAbove, CodeLensLineEnd
+    ParamNames: Boolean;            // D7 Studio's own: the parameter names before a call's arguments (SdParamNames)
     { D7 Studio's own }
     ShowLineNumbers, ShowFolding, ShowChangeBars, HighlightBraces, HighlightOccurrences: Boolean;
     SparseLineNumbers: Boolean;     // ... the numbers of line 1, every 5th line and the caret's, dots between (TSciEdit.UpdateLineMarks)
@@ -100,6 +105,12 @@ const
   MinimapPreview = 2;
   { TEditorOptions.MinimapEntire False / True, as the minimap's menu and the Display page name them }
   MinimapModeCaptions: array[Boolean] of string = ('&Scroll with the View', 'Show &Entire Code');
+  { TEditorOptions.CodeLensPlace: a count above a routine, a class, record, object or interface and a type over
+    several lines, at the end of the line of the others (each lens's own place, SdCodeLens.TLensKind); every count
+    above its declaration; every count at the end of its declaration's first line }
+  CodeLensByKind = 0;
+  CodeLensAbove = 1;
+  CodeLensLineEnd = 2;
   { TEditorOptions.StickyLines: the sticky lines at most }
   StickyLinesMin = 1;
   StickyLinesMax = 10;
@@ -272,6 +283,11 @@ begin
   O.TooltipDecl := True;
   O.CodeDelay := 10;
   O.ErrorInsight := True;
+  O.DocComments := True;
+  O.FadeUnused := True;
+  O.CodeLens := True;
+  O.CodeLensPlace := CodeLensByKind;
+  O.ParamNames := False;
   O.ShowLineNumbers := True;
   O.SparseLineNumbers := True;
   O.ShowFolding := True;
@@ -458,6 +474,11 @@ begin
     OptFlag('KeepFileHistory', O.KeepHistory, -1),
     OptInt('FileHistoryLimit', O.HistoryLimit, -1),
     OptFlag('ErrorInsight', O.ErrorInsight, -1),
+    OptFlag('DocComments', O.DocComments, -1),
+    OptFlag('FadeUnused', O.FadeUnused, -1),
+    OptFlag('CodeLens', O.CodeLens, -1),
+    OptInt('CodeLensPlace', O.CodeLensPlace, -1),
+    OptFlag('ParamNames', O.ParamNames, -1),
     OptFlag('Identifiers', O.HighlightIdentifiers, -1),
     OptFlag('Blocks', O.HighlightBlocks, -1),
     OptFlag('RainbowBrackets', O.RainbowBrackets, -1),
@@ -924,7 +945,7 @@ begin
   Bg := ElementBack(C, eePlainText);
   Dark := UIIsDark(Bg);
   case E of
-    eeGutter, eeBlanks: Result := UIBlend(Fg, Bg, 50);
+    eeGutter, eeBlanks, eeUnused, eeCodeLens: Result := UIBlend(Fg, Bg, 50);
     eeRightMargin: Result := UIBlend(Fg, Bg, 15);
     eeIndentGuide: Result := UIBlend(Fg, Bg, 22);
     eeFolding, eeIdentDecl: Result := UIBlend(Fg, Bg, 35);

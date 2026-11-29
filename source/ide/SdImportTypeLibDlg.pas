@@ -112,6 +112,7 @@ begin
   UIPrepareForm(Self);
   FAdded := TStringList.Create;
   PathBox(UnitDirName, True);
+  PathListBox(SearchPath, '');
 end;
 
 procedure TImportTypeLibDlg.FormDestroy(Sender: TObject);

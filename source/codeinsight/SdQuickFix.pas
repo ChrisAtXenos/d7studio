@@ -19,6 +19,8 @@ unit SdQuickFix;
   - A heading that differs from its declaration: the declaration's name, parameters and result.
   - The syntax check's "X expected but Y found": the token inserted after the token before Y (a
     missing END on a line of its own), '=' and ':=' exchanged; a ';' before ELSE removed.
+  - Its hints of code nothing uses (SdUnused): the unit out of its uses clause - or every unit the text
+    does not use -; the variable, the private member, the routine taken out (Safe Delete within the unit).
   A fix is made as the refactorings' changes are (TRefactoring): PlanQuickFix puts them into one, which
   the IDE applies to the file at once. }
 
@@ -28,7 +30,7 @@ uses
   Classes, SdCodeInsight, SdRefactor;
 
 type
-  TQuickFixKind = (qfText, qfDeclareVar, qfDeclareField, qfAddUses, qfCompleteClass);
+  TQuickFixKind = (qfText, qfDeclareVar, qfDeclareField, qfAddUses, qfCompleteClass, qfRemoveUnits, qfSafeDelete);
 
   TQuickFix = class
   public
@@ -38,15 +40,16 @@ type
     Start, Len: Integer;       // qfText: the part of the text replaced ...
     Text: string;              // ... and its new text
     Name, TypeName: string;    // qfDeclareVar, qfDeclareField
-    UnitName: string;          // qfAddUses ...
+    UnitName: string;          // qfAddUses ...; qfRemoveUnits: the units, ',' between them
     InImpl: Boolean;           // ... into the implementation's uses clause
   end;
 
 { the error is of a kind that may have fixes (by its message alone: the light bulb) }
 function HasQuickFixes(const E: TCIError): Boolean;
 { the fixes of the error E of Source - FileName's text - into Fixes (TQuickFix; the caller frees
-  them), the likeliest first }
-procedure QuickFixes(CI: TCodeInsight; const FileName, Source: string; const E: TCIError; Fixes: TList);
+  them), the likeliest first. Unused - a hint's: the units the text's hints say it does not use (nil none) }
+procedure QuickFixes(CI: TCodeInsight; const FileName, Source: string; const E: TCIError; Fixes: TList;
+  Unused: TStrings = nil);
 { the changes of fix F into R, finished (TRefactoring.Finish); False with Error when it cannot be
   made. FinishProperties: Complete Class's (Environment Options | Explorer) }
 function PlanQuickFix(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; F: TQuickFix;
@@ -58,7 +61,7 @@ function EditDistance(const A, B: string): Integer;
 implementation
 
 uses
-  SysUtils, StrUtils, SdPasLex, SdPasParser, SdFormSrc;
+  SysUtils, StrUtils, SdPasLex, SdPasParser, SdFormSrc, SdUnused, SdRefactorClean;
 
 const
   MsgUndeclared = 'Undeclared identifier: ''';
@@ -119,7 +122,16 @@ function HasQuickFixes(const E: TCIError): Boolean;
 var
   Wanted: TStringList;
   I: Integer;
+  Kind: TUnusedKind;
+  Name: string;
 begin
+  { a hint of code nothing uses: what is never named goes (a value only assigned stays: its assignments
+    may do more) }
+  if UnusedKindOf(E.Msg, Kind, Name) then
+  begin
+    Result := Kind <> ukValue;
+    Exit;
+  end;
   Result := AnsiStartsText(MsgUndeclared, E.Msg) or AnsiStartsText(MsgUnsatisfied, E.Msg) or
     AnsiStartsText(MsgDiffers, E.Msg) or SameText(E.Msg, MsgSemicolon) or SameText(E.Msg, MsgElse);
   if Result then Exit;
@@ -423,11 +435,34 @@ begin
   end;
 end;
 
-procedure QuickFixes(CI: TCodeInsight; const FileName, Source: string; const E: TCIError; Fixes: TList);
+procedure QuickFixes(CI: TCodeInsight; const FileName, Source: string; const E: TCIError; Fixes: TList;
+  Unused: TStrings = nil);
+const
+  What: array[TUnusedKind] of string = ('unit', 'variable', 'variable', 'member', 'routine');
 var
   RT: TRawToks;
   Name: string;
+  Kind: TUnusedKind;
+  F: TQuickFix;
 begin
+  if UnusedKindOf(E.Msg, Kind, Name) then
+  begin
+    case Kind of
+      ukUnit:
+        begin
+          AddFix(Fixes, qfRemoveUnits, Format('Remove unused unit ''%s''', [Name]), E.Start).UnitName := Name;
+          if (Unused <> nil) and (Unused.Count > 1) then
+          begin
+            F := AddFix(Fixes, qfRemoveUnits, 'Remove all unused units', E.Start);
+            Unused.Delimiter := ',';
+            F.UnitName := Unused.DelimitedText;
+          end;
+        end;
+      ukVariable, ukMember, ukRoutine:
+        AddFix(Fixes, qfSafeDelete, Format('Remove unused %s ''%s''', [What[Kind], Name]), E.Start);
+    end;
+    Exit;
+  end;
   RT := TRawToks.Create(Source, False);
   try
     if QuotedName(E.Msg, MsgUndeclared, Name) then UndeclaredFixes(CI, FileName, Source, Name, E, RT, Fixes)
@@ -436,6 +471,45 @@ begin
     else SyntaxFixes(Source, E, RT, Fixes);
   finally
     RT.Free;
+  end;
+end;
+
+{ the units of F (qfRemoveUnits) out of the uses clauses }
+function PlanRemoveUnits(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; F: TQuickFix;
+  out Error: string): Boolean;
+var
+  Items, Kept: TStringList;
+  I: Integer;
+begin
+  Items := TStringList.Create;
+  Kept := TStringList.Create;
+  try
+    Items.Delimiter := ',';
+    Items.DelimitedText := F.UnitName;
+    for I := 0 to Items.Count - 1 do Items[I] := 'remove'#9 + Items[I];
+    Result := PlanCleanUses(R, CI, FileName, Source, Items, Kept, Error);
+  finally
+    Kept.Free;
+    Items.Free;
+  end;
+end;
+
+{ the declaration at F.Pos taken out (qfSafeDelete), when nothing in the file names it }
+function PlanRemoveDecl(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; F: TQuickFix;
+  out Error: string): Boolean;
+var
+  Files, Used: TStringList;
+  Info: TCISymbolInfo;
+begin
+  Files := TStringList.Create;
+  Used := TStringList.Create;
+  try
+    Files.Add(FileName);
+    Result := PlanSafeDelete(R, CI, FileName, Source, F.Pos, Files, Used, Info, Error);
+    if not Result and (Error = '') and (Used.Count > 0) then Error := Format('%s is named: %s', [Info.Name, Used[0]]);
+  finally
+    Used.Free;
+    Files.Free;
   end;
 end;
 
@@ -464,9 +538,12 @@ begin
         Result := FSCompleteClass(S, F.Pos, FinishProperties, L, C) and (S <> Source);
         if Result then R.AddTextChange(FileName, Source, S) else Error := 'Complete Class has nothing to add';
       end;
+    qfRemoveUnits: Result := PlanRemoveUnits(R, CI, FileName, Source, F, Error);
+    qfSafeDelete: Result := PlanRemoveDecl(R, CI, FileName, Source, F, Error);
   else
     Result := False;
   end;
+  R.Title := F.Caption;
   if Result then R.Finish;
 end;
 
