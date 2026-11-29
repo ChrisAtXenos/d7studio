@@ -21,6 +21,8 @@ unit SdQuickFix;
     missing END on a line of its own), '=' and ':=' exchanged; a ';' before ELSE removed.
   - Its hints of code nothing uses (SdUnused): the unit out of its uses clause - or every unit the text
     does not use -; the variable, the private member, the routine taken out (Safe Delete within the unit).
+  - Its warnings, the code inspections (SdInspect): the fix the inspection gives - a change of the text, or the with
+    statement taken away by Remove With.
   A fix is made as the refactorings' changes are (TRefactoring): PlanQuickFix puts them into one, which
   the IDE applies to the file at once. }
 
@@ -30,7 +32,8 @@ uses
   Classes, SdCodeInsight, SdRefactor;
 
 type
-  TQuickFixKind = (qfText, qfDeclareVar, qfDeclareField, qfAddUses, qfCompleteClass, qfRemoveUnits, qfSafeDelete);
+  TQuickFixKind = (qfText, qfDeclareVar, qfDeclareField, qfAddUses, qfCompleteClass, qfRemoveUnits, qfSafeDelete,
+    qfRemoveWith);
 
   TQuickFix = class
   public
@@ -61,7 +64,7 @@ function EditDistance(const A, B: string): Integer;
 implementation
 
 uses
-  SysUtils, StrUtils, SdPasLex, SdPasParser, SdFormSrc, SdUnused, SdRefactorClean;
+  SysUtils, StrUtils, SdPasLex, SdPasParser, SdFormSrc, SdUnused, SdRefactorClean, SdInspect;
 
 const
   MsgUndeclared = 'Undeclared identifier: ''';
@@ -130,6 +133,12 @@ begin
   if UnusedKindOf(E.Msg, Kind, Name) then
   begin
     Result := Kind <> ukValue;
+    Exit;
+  end;
+  { a warning of the code inspections: by its kind }
+  if InspectionHasFix(E.Msg) then
+  begin
+    Result := True;
     Exit;
   end;
   Result := AnsiStartsText(MsgUndeclared, E.Msg) or AnsiStartsText(MsgUnsatisfied, E.Msg) or
@@ -444,7 +453,15 @@ var
   Name: string;
   Kind: TUnusedKind;
   F: TQuickFix;
+  Fix: TInspectFix;
 begin
+  { a warning of the code inspections: its fix }
+  if InspectionFix(Source, E, Fix) then
+  begin
+    if Fix.RemoveWith then AddFix(Fixes, qfRemoveWith, Fix.Caption, Fix.Start)
+    else AddText(Fixes, Fix.Caption, Fix.Start, Fix.Len, Fix.Text);
+    Exit;
+  end;
   if UnusedKindOf(E.Msg, Kind, Name) then
   begin
     case Kind of
@@ -540,6 +557,7 @@ begin
       end;
     qfRemoveUnits: Result := PlanRemoveUnits(R, CI, FileName, Source, F, Error);
     qfSafeDelete: Result := PlanRemoveDecl(R, CI, FileName, Source, F, Error);
+    qfRemoveWith: Result := PlanRemoveWith(R, CI, FileName, Source, F.Pos, Error);
   else
     Result := False;
   end;

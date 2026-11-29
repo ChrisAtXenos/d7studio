@@ -29,7 +29,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
         Left = 9
         Top = 9
         Width = 620
-        Height = 111
+        Height = 140
         Caption = ' General '
         TabOrder = 0
         object cbTD32Commands: TCheckBox
@@ -94,10 +94,36 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
           Caption = 'Enable C&OM cross-process support'
           TabOrder = 6
         end
+        object cbInlineValues: TCheckBox
+          Left = 9
+          Top = 84
+          Width = 229
+          Height = 19
+          TabStop = False
+          Caption = 'Show values in&line'
+          TabOrder = 7
+          OnClick = InlineValuesClick
+        end
+        object lbInlineValueLength: TLabel
+          Left = 30
+          Top = 111
+          Width = 72
+          Height = 15
+          Caption = 'Value len&gth:'
+          FocusControl = ecInlineValueLength
+        end
+        object ecInlineValueLength: TEdit
+          Left = 110
+          Top = 108
+          Width = 60
+          Height = 23
+          TabOrder = 8
+          Text = '40'
+        end
       end
       object gbPath: TGroupBox
         Left = 9
-        Top = 199
+        Top = 228
         Width = 620
         Height = 119
         Caption = ' Paths '
@@ -153,7 +179,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
       end
       object gbInspectorDefaults: TGroupBox
         Left = 9
-        Top = 126
+        Top = 155
         Width = 620
         Height = 67
         Caption = ' Inspector Defaults '

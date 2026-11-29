@@ -17,7 +17,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, SdTabStrip,
-  TypInfo, SdSciDefs, SdSciEdit, SdEncoding, SdCodeInsight, SdDocComment, SdUnused, SdCodeLens, SdSciPeek, SdFormSrc, SdCompletion, SdDesignHost, SdKeymaps,
+  TypInfo, SdSciDefs, SdSciEdit, SdEncoding, SdCodeInsight, SdDocComment, SdUnused, SdInspect, SdCodeLens, SdSciPeek, SdFormSrc, SdCompletion, SdDesignHost, SdKeymaps,
   SdFormDesigner, SdDesignUndo, SdDiagram, SdFileNames, SdHints, SdDbgEval, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdRichView;
 
@@ -116,6 +116,11 @@ type
       taken: the default frees them) shown as a menu at ScreenPt, a choice going there - a routine's lens
       (Routine: its name's offset in the page's text; -1 none) with its call hierarchy first }
     function LensCache: TLensCache; virtual;
+    { the override markers: the Browser's model of the project group's units and FileName, as their texts are now
+      (nil: none - the default; the IDE keeps it until a text changes); the targets of the marker of Line (1-based)
+      of Page as a menu at ScreenPt, a choice going there (the default does nothing) }
+    function TypeModel(const FileName: string): TCIBrowseModel; virtual;
+    procedure OverrideMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint); virtual;
     { Peek Definition: FileName's page, opened without being shown when it is not open (Opened); nil when it
       cannot be opened (the default: none). ClosePeeked: such a page closed again, unchanged }
     function PeekPage(const FileName: string; out Opened: Boolean): TEditorPage; virtual;
@@ -223,6 +228,7 @@ type
     ErrorTimer: TTimer;          // Error Insight after a pause of the text (1 s)
     UnusedTimer: TTimer;         // ... its hints of code nothing uses, after a longer one (1.5 s more)
     LensTimer: TTimer;           // Code Lens after a text without errors (2 s more), then step by step
+    OverrideTimer: TTimer;       // the override markers after a text without errors (2 s more)
     procedure HintTimerTick(Sender: TObject);
     procedure DocTimerTick(Sender: TObject);
     procedure IdentTimerTick(Sender: TObject);
@@ -230,6 +236,7 @@ type
     procedure ErrorTimerTick(Sender: TObject);
     procedure UnusedTimerTick(Sender: TObject);
     procedure LensTimerTick(Sender: TObject);
+    procedure OverrideTimerTick(Sender: TObject);
     procedure AutoTimerTick(Sender: TObject);
   private
     FFileName: string;
@@ -281,11 +288,17 @@ type
     FErrorsGen: Integer;               // ... the texts of every page then (ErrorInsightGen)
     FErrorsStamp: Integer;             // a new number for every new list of errors (ErrorsStampGen)
     FUnused: TUnusedResult;            // Error Insight's hints: code nothing uses (SdUnused; nil none)
+    FInspect: TInspectResult;          // Error Insight's warnings: the code inspections (SdInspect; nil none) ...
+    FInspectOff: string;               // ... Editor Options' inspections off they were found with
     FUnusedVersion: Integer;           // ... the text they were found in (-1: none)
     FLenses: TLensResult;              // Code Lens: the lenses shown (SdCodeLens; nil none)
     FLensVersion: Integer;             // ... the text they were found in (-1: none)
     FLensGen: Integer;                 // ... the texts of every page then (ErrorInsightGen)
     FLensPlace: Integer;               // ... Editor Options' Code Lens position they were shown with
+    FValuesShown: Boolean;             // the values of a stop at the lines' ends (ShowDebugValues)
+    FOverrideVersion: Integer;         // the override markers: the text they were found in (-1: none) ...
+    FOverrideGen: Integer;             // ... the texts of every page then (ErrorInsightGen)
+    FOverridesShown: Boolean;          // ... some are shown
     FPeek: TSciPeek;                   // Peek Definition: the definition shown under a line of the code (nil: none)
     FPeekPage: TEditorPage;            // ... the page of its file when that is another one (nil: this file's)
     FPeekOpened: Boolean;              // ... that page was opened for it, not shown since
@@ -342,6 +355,9 @@ type
     procedure ClearUnused;
     procedure ShowUnused;
     procedure LensWanted;
+    procedure OverridesWanted;
+    procedure ClearOverrideMarks;
+    function OverrideNoteAt(Line: Integer): string;
     function TakeLenses(const Source: string): Boolean;
     function LensLine(I: Integer): Integer;
     function LensAtEnd(I: Integer): Boolean;
@@ -631,13 +647,28 @@ type
     { Error Insight's hints - code nothing uses, faded (SdUnused) -, found when the text had no errors and
       still its own (none when Editor Options' Fade unused code is off) }
     function HintCount: Integer;
-    { the errors, then the hints: Index 0 .. ErrorCount + HintCount - 1 (the Error List's rows) }
+    { Error Insight's warnings - the code inspections (SdInspect) -, found with the hints (none when Editor Options'
+      Code inspections is off) }
+    function WarningCount: Integer;
+    { the errors, then the warnings, then the hints: Index 0 .. ProblemCount - 1 (the Error List's rows) }
+    function ProblemCount: Integer;
     function Problem(Index: Integer): TCIError;
     function IsHint(Index: Integer): Boolean;
+    function IsWarning(Index: Integer): Boolean;
     { the units the hints say the text does not use, into Units }
     procedure UnusedUnitNames(Units: TStrings);
     { Code Lens: the lenses shown (nil: none) }
     property Lenses: TLensResult read FLenses;
+    { the values of a stop (Debugger Options | Show values inline): of the variables named on the lines of the routine
+      around line StopLine (0-based), from its begin to StopLine, at the lines' ends - read in the frame shown
+      (IDE.EvaluateForTip), each cut to MaxLen characters; a line where a value differs from Before's of the same
+      routine and expression (the stops before this one) in the Changed inline values colour. Current takes the values
+      (this stop's). They go when the text changes. }
+    procedure ShowDebugValues(StopLine, MaxLen: Integer; Before, Current: TStrings);
+    procedure ClearDebugValues;
+    property DebugValuesShown: Boolean read FValuesShown;
+    { the override markers as <line>: <what it stands for>; (1-based), for the state dump }
+    function OverrideMarksDump: string;
     { the quick fixes' light bulb (MK_QUICKFIX) on the caret's line while it has an error that may have
       fixes (SdQuickFix.HasQuickFixes) }
     procedure UpdateQuickFixMark;
@@ -677,6 +708,10 @@ function MethodParamsFromTypeData(TypeData: PTypeData; var ResultType: string; N
 { an inherited form's .dfm: "inherited Form2: TForm2" (visual form inheritance) }
 function IsInheritedDfm(const Dfm: string): Boolean;
 
+{ a number that goes up with every change of a page's text: what was made of the open files' texts is current while
+  it stays }
+function PagesTextGen: Integer;
+
 { Text below is editor text (the encoding of a file that is not open: SdSettings.FileEncoding).
   A file has been written as Bytes in E: E is remembered when the bytes alone would read as
   another encoding (ASCII text in UTF-8), or when another one was remembered }
@@ -701,7 +736,7 @@ implementation
 uses
   Proxies, Graphics, ShellAPI, SdUI, SdProject, SdSettings, SdPasParser, SdEditorThemes, SdEditorOptions,
   SdCodeTemplates, SdFormatter, SdFormatterOptions, SdPageFileSystem, SdRichDoc, SdMarkdown, SdQuickFix, SdDelphiDir,
-  SdParamNames;
+  SdParamNames, SdPasBlocks, SdLineValues, SdTypeHierarchy;
 
 const
   MaxIdentText = 1024 * 1024;      // a larger text: the word's places by text, not by code insight
@@ -965,6 +1000,11 @@ var
     page made where a closed one was is never taken for it }
   ErrorsStampGen: Integer = 0;
 
+function PagesTextGen: Integer;
+begin
+  Result := ErrorInsightGen;
+end;
+
 procedure TIDEServices.PageEdited(Page: TEditorPage; Position, LinesAdded: Integer);
 begin
 end;
@@ -1024,6 +1064,15 @@ end;
 function TIDEServices.LensCache: TLensCache;
 begin
   Result := nil;
+end;
+
+function TIDEServices.TypeModel(const FileName: string): TCIBrowseModel;
+begin
+  Result := nil;
+end;
+
+procedure TIDEServices.OverrideMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint);
+begin
 end;
 
 procedure TIDEServices.ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint; Routine: Integer);
@@ -1341,6 +1390,7 @@ begin
   FErrorsVersion := -1;
   FUnusedVersion := -1;
   FLensVersion := -1;
+  FOverrideVersion := -1;
   FQuickFixLine := -1;
   for K := Low(TPageViewKind) to High(TPageViewKind) do FViews[K] := PageViewClasses[K].Create(Self);
   FViewTabs := TSdTabStrip.Create(Self);
@@ -1409,6 +1459,7 @@ begin
   FRootExtra.Free;
   FPlacedUnits.Free;
   FUnused.Free;
+  FInspect.Free;
   FLenses.Free;
   { the views first, each with its control: the History tab must ask its host nothing then }
   for K := Low(TPageViewKind) to High(TPageViewKind) do FreeAndNil(FViews[K]);
@@ -3782,6 +3833,7 @@ procedure TEditorPage.ErrorsChanged;
 begin
   UnusedTimer.Enabled := False;
   LensTimer.Enabled := False;
+  OverrideTimer.Enabled := False;
   ErrorTimer.Enabled := False;
   ErrorTimer.Enabled := True;
 end;
@@ -3813,6 +3865,7 @@ begin
     begin
       UnusedWanted(True);      // the options may have changed
       LensWanted;
+      OverridesWanted;
       Exit;
     end;
     Source := GetSource;
@@ -3830,6 +3883,7 @@ begin
   TakeErrors(Source);
   UnusedWanted(False);
   LensWanted;
+  OverridesWanted;
   ProblemsChanged;
 end;
 
@@ -3848,11 +3902,15 @@ end;
 procedure TEditorPage.UnusedWanted(Notify: Boolean);
 begin
   UnusedTimer.Enabled := False;
-  if ErrorsWanted and EditorOptions.FadeUnused and (FErrorsVersion = FTextVersion) and (FErrorCount = 0) then
+  if ErrorsWanted and (EditorOptions.FadeUnused or EditorOptions.Inspections) and (FErrorsVersion = FTextVersion) and
+    (FErrorCount = 0) then
   begin
-    if (FUnusedVersion <> FTextVersion) or (FUnusedGen <> ErrorInsightGen) then UnusedTimer.Enabled := True;
+    if (FUnusedVersion <> FTextVersion) or (FUnusedGen <> ErrorInsightGen) or
+      ((FUnused <> nil) <> EditorOptions.FadeUnused) or ((FInspect <> nil) <> EditorOptions.Inspections) or
+      ((FInspect <> nil) and (FInspectOff <> EditorOptions.InspectionsOff)) then
+      UnusedTimer.Enabled := True;
   end
-  else if FUnused <> nil then
+  else if (FUnused <> nil) or (FInspect <> nil) then
   begin
     ClearUnused;
     if Notify then ProblemsChanged;
@@ -3865,13 +3923,19 @@ var
   R: TUnusedResult;
 begin
   UnusedTimer.Enabled := False;
-  if not ErrorsWanted or not EditorOptions.FadeUnused or not FEditor.Shown or (FErrorsVersion <> FTextVersion) or
-    (FErrorCount > 0) then Exit;
+  if not ErrorsWanted or not (EditorOptions.FadeUnused or EditorOptions.Inspections) or not FEditor.Shown or
+    (FErrorsVersion <> FTextVersion) or (FErrorCount > 0) then Exit;
   Source := GetSource;
   { Delphi's own units are left alone: nil when code insight cannot read it }
-  R := FindUnused(IDE.CodeInsight, FFileName, Source, nil, DelphiRoot);
+  R := nil;
+  if EditorOptions.FadeUnused then R := FindUnused(IDE.CodeInsight, FFileName, Source, nil, DelphiRoot);
   FUnused.Free;
   FUnused := R;
+  FInspect.Free;
+  FInspect := nil;
+  if EditorOptions.Inspections then
+    FInspect := Inspect(IDE.CodeInsight, FFileName, Source, InspectionsFromText(EditorOptions.InspectionsOff));
+  FInspectOff := EditorOptions.InspectionsOff;
   FUnusedVersion := FTextVersion;
   FUnusedGen := ErrorInsightGen;
   ShowUnused;
@@ -3881,19 +3945,34 @@ end;
 procedure TEditorPage.ClearUnused;
 begin
   FreeAndNil(FUnused);
+  FreeAndNil(FInspect);
   FUnusedVersion := -1;
   ShowUnused;
 end;
 
-{ the hints' code faded in the editor (none: nothing faded) }
+{ the hints' code faded in the editor (none: nothing faded), the warnings' under their wavy line }
 procedure TEditorPage.ShowUnused;
 var
-  None: array of Integer;
+  None, Starts, Lens: array of Integer;
+  I: Integer;
 begin
   if FUnused <> nil then
     FEditor.ShowUnused(FUnused.FadeStarts, FUnused.FadeLens, FUnused.FadeHints, FUnused.FadeCount)
   else
     FEditor.ShowUnused(None, None, None, 0);
+  if FInspect <> nil then
+  begin
+    SetLength(Starts, FInspect.Count);
+    SetLength(Lens, FInspect.Count);
+    for I := 0 to FInspect.Count - 1 do
+    begin
+      Starts[I] := FInspect.Warnings[I].Start;
+      Lens[I] := FInspect.Warnings[I].Len;
+    end;
+    FEditor.ShowWarnings(Starts, Lens, FInspect.Count);
+  end
+  else
+    FEditor.ShowWarnings(None, None, 0);
 end;
 
 { Code Lens: counted after a longer pause (LensTimer) while the text has no errors and Editor Options' Show
@@ -3954,6 +4033,89 @@ begin
   FLenses := R;
   FLensVersion := FTextVersion;
   ShowLenses;
+end;
+
+{ the override markers: found after a longer pause (OverrideTimer) while the text has no errors and Editor Options'
+  Show override markers is on - not again for the same texts -; those shown stay while the text has errors (they move
+  with it) and go when the option is off }
+procedure TEditorPage.OverridesWanted;
+begin
+  OverrideTimer.Enabled := False;
+  if ErrorsWanted and EditorOptions.OverrideMarks then
+  begin
+    if (FErrorsVersion = FTextVersion) and (FErrorCount = 0) and
+      ((FOverrideVersion <> FTextVersion) or (FOverrideGen <> ErrorInsightGen)) then OverrideTimer.Enabled := True;
+  end
+  else
+    ClearOverrideMarks;
+end;
+
+{ the markers of the file's methods that override an ancestor's or are overridden, in the model of the project
+  group (IDE.TypeModel) }
+procedure TEditorPage.OverrideTimerTick(Sender: TObject);
+var
+  Model: TCIBrowseModel;
+  Nav: TCINavigation;
+  Marks: TOverrideMarks;
+  N, I: Integer;
+  Source: string;
+begin
+  OverrideTimer.Enabled := False;
+  if not ErrorsWanted or not EditorOptions.OverrideMarks or not FEditor.Shown or (FErrorsVersion <> FTextVersion) or
+    (FErrorCount > 0) then Exit;
+  Model := IDE.TypeModel(FFileName);
+  if Model = nil then Exit;
+  Source := GetSource;
+  Nav := IDE.CodeInsight.GetNavigation(FFileName, Source);
+  try
+    OverrideMarks(Model, FFileName, Nav, Marks, N);
+  finally
+    Nav.Free;
+  end;
+  FEditor.MarkerDeleteAll(MK_OVERRIDE);
+  for I := 0 to N - 1 do FEditor.MarkerAdd(Marks[I].Line - 1, MK_OVERRIDE);
+  FOverridesShown := N > 0;
+  FOverrideVersion := FTextVersion;
+  FOverrideGen := ErrorInsightGen;
+end;
+
+procedure TEditorPage.ClearOverrideMarks;
+begin
+  FOverrideVersion := -1;
+  if not FOverridesShown then Exit;
+  FOverridesShown := False;
+  FEditor.MarkerDeleteAll(MK_OVERRIDE);
+end;
+
+function TEditorPage.OverrideMarksDump: string;
+var
+  L: Integer;
+begin
+  Result := '';
+  L := FEditor.MarkerNext(0, 1 shl MK_OVERRIDE);
+  while L >= 0 do
+  begin
+    Result := Result + IntToStr(L + 1) + ': ' + StringReplace(OverrideNoteAt(L), #13#10, ' / ', [rfReplaceAll]) + ';';
+    L := FEditor.MarkerNext(L + 1, 1 shl MK_OVERRIDE);
+  end;
+end;
+
+{ what the override marker of Line (0-based) stands for, as its tip says it ('' none) }
+function TEditorPage.OverrideNoteAt(Line: Integer): string;
+var
+  Model: TCIBrowseModel;
+  Nav: TCINavigation;
+begin
+  Result := '';
+  if (IDE = nil) or (IDE.CodeInsight = nil) or (FEditor.MarkerGet(Line) and (1 shl MK_OVERRIDE) = 0) then Exit;
+  Model := IDE.TypeModel(FFileName);
+  if Model = nil then Exit;
+  Nav := IDE.CodeInsight.GetNavigation(FFileName, GetSource);
+  try
+    Result := MarkNote(Model, FFileName, Nav, Line + 1);
+  finally
+    Nav.Free;
+  end;
 end;
 
 { the editor's line of lens I: a member's or a value's its own, a routine's or a type's the line above it (the
@@ -4022,6 +4184,118 @@ begin
         Texts[K] := StringOfChar(' ', FEditor.Sci(SCI_GETLINEINDENTATION, Lines[K] + 1)) + Texts[K];
   end;
   FEditor.ShowLenses(Lines, Texts, AtEnd, N);
+end;
+
+const
+  MaxValueLines = 100;      // the lines before a stop that get values, at most
+
+{ a value's text on one line, cut to MaxLen characters (not inside a UTF-8 character) }
+function ValueNote(const S: string; MaxLen: Integer): string;
+var
+  I, N: Integer;
+begin
+  Result := S;
+  for I := 1 to Length(Result) do
+    if Result[I] < ' ' then Result[I] := ' ';
+  if Length(Result) <= MaxLen then Exit;
+  N := MaxLen - 3;
+  while (N > 0) and (Byte(Result[N + 1]) and $C0 = $80) do Dec(N);
+  Result := Copy(Result, 1, N) + '...';
+end;
+
+procedure TEditorPage.ShowDebugValues(StopLine, MaxLen: Integer; Before, Current: TStrings);
+var
+  Bl: TPasBlocks;
+  I, BodyLine, FirstLine, K, N, M: Integer;
+  Names: TLineValueNames;
+  V: TDbgVar;
+  Read, Values: TStringList;
+  Lines: array of Integer;
+  Texts: array of string;
+  Changed: array of Boolean;
+  Expr, Value, Key, Note: string;
+  Diff: Boolean;
+begin
+  ClearDebugValues;
+  if not CodeInsightOn or (StopLine < 0) or (StopLine >= FEditor.LineCount) then Exit;
+  { the routine whose body holds the line; outside routines the line alone }
+  BodyLine := StopLine;
+  Bl := FEditor.Blocks;
+  if Bl <> nil then
+  begin
+    I := Bl.RoutineBodyAt(StopLine);
+    if I >= 0 then BodyLine := Bl.Words[Bl.Routines[I].Body].Line;
+  end;
+  FirstLine := BodyLine;
+  if FirstLine < StopLine - MaxValueLines then FirstLine := StopLine - MaxValueLines;
+  FindLineValueNames(IDE.CodeInsight, FFileName, GetSource, FEditor.PosFromLine(FirstLine),
+    FEditor.LineEndPos(StopLine), Names);
+  if Names.Count = 0 then Exit;
+  SetLength(Lines, Names.Count);
+  SetLength(Texts, Names.Count);
+  SetLength(Changed, Names.Count);
+  N := 0;
+  { each expression read once: Read its text, Objects the index of its value in Values ('' none; #1 before a
+    changed one) }
+  Read := TStringList.Create;
+  Values := TStringList.Create;
+  try
+    Read.Sorted := True;
+    for K := 0 to Names.Count - 1 do
+    begin
+      Expr := EditorToAnsi(Names.Exprs[K], Encoding);
+      I := Read.IndexOf(Expr);
+      if I < 0 then
+      begin
+        if IDE.EvaluateForTip(Expr, V) then Value := V.Value else Value := '';
+        if Value <> '' then
+        begin
+          { the value of before of the same routine and expression: changed }
+          Key := FFileName + '|' + IntToStr(BodyLine) + '|' + UpperCase(Expr);
+          M := Before.IndexOfName(Key);
+          Diff := (M >= 0) and (Copy(Before[M], Length(Key) + 2, MaxInt) <> Value);
+          M := Current.IndexOfName(Key);
+          if M >= 0 then Current[M] := Key + '=' + Value else Current.Add(Key + '=' + Value);
+          if Diff then Value := #1 + Value;
+        end;
+        I := Read.AddObject(Expr, TObject(Values.Add(Value)));
+      end;
+      Value := Values[Integer(Read.Objects[I])];
+      if Value = '' then Continue;
+      Diff := Value[1] = #1;
+      if Diff then Delete(Value, 1, 1);
+      Note := Names.Exprs[K] + ' = ' + AnsiToEditor(ValueNote(Value, MaxLen), Encoding);
+      if (N > 0) and (Lines[N - 1] = Names.Lines[K]) then
+      begin
+        Texts[N - 1] := Texts[N - 1] + ', ' + Note;
+        Changed[N - 1] := Changed[N - 1] or Diff;
+      end
+      else
+      begin
+        Lines[N] := Names.Lines[K];
+        Texts[N] := Note;
+        Changed[N] := Diff;
+        Inc(N);
+      end;
+    end;
+  finally
+    Values.Free;
+    Read.Free;
+  end;
+  if N = 0 then Exit;
+  FEditor.ShowLineValues(Lines, Texts, Changed, N);
+  FValuesShown := True;
+end;
+
+procedure TEditorPage.ClearDebugValues;
+var
+  NoLines: array of Integer;
+  NoTexts: array of string;
+  NoChanges: array of Boolean;
+begin
+  if not FValuesShown then Exit;
+  FValuesShown := False;
+  FEditor.ShowLineValues(NoLines, NoTexts, NoChanges, 0);
 end;
 
 { a lens clicked: the places that name its declarations, as a menu under it }
@@ -4156,6 +4430,8 @@ end;
 procedure TEditorPage.EditorModified(Sender: TObject; ModType, Position, Len, LinesAdded: Integer);
 begin
   Inc(FTextVersion);
+  { the values of a stop were read for the text as it was }
+  if FValuesShown then ClearDebugValues;
   Inc(ErrorInsightGen);
   NamesChanged;
   ErrorsChanged;
@@ -4434,12 +4710,15 @@ begin
   if IDE <> nil then IDE.ShowStatus('');
 end;
 
-{ a click in the gutter toggles a breakpoint; on the quick fixes' light bulb it opens their menu, under the line }
+{ a click in the gutter toggles a breakpoint; on the quick fixes' light bulb it opens their menu, on an override
+  marker the menu of the methods it stands for, under the line }
 procedure TEditorPage.EditorMarginClick(Sender: TObject; Margin, Line: Integer; Shift: TShiftState);
 begin
   if IDE = nil then Exit;
   if (Margin = MARGIN_SYMBOLS) and (FEditor.MarkerGet(Line) and (1 shl MK_QUICKFIX) <> 0) then
     IDE.QuickFixMenu(Self, FEditor.ScreenPointBelow(FEditor.PosFromLine(Line)))
+  else if (Margin = MARGIN_SYMBOLS) and (FEditor.MarkerGet(Line) and (1 shl MK_OVERRIDE) <> 0) then
+    IDE.OverrideMenu(Self, Line + 1, FEditor.ScreenPointBelow(FEditor.PosFromLine(Line)))
   else if Margin in [MARGIN_NUMBERS, MARGIN_SYMBOLS] then
     IDE.ToggleBreakpoint(Self, Line + 1);
 end;
@@ -4468,7 +4747,8 @@ end;
 function TEditorPage.ErrorAtCaret(out E: TCIError): Boolean;
 begin
   Result := ErrorsCurrent and (ProblemAtCaret(FEditor, FErrors, FErrorCount, E) or
-    (FUnused <> nil) and (FUnusedVersion = FTextVersion) and ProblemAtCaret(FEditor, FUnused.Hints, FUnused.Count, E));
+    (FUnusedVersion = FTextVersion) and ((FInspect <> nil) and ProblemAtCaret(FEditor, FInspect.Warnings, FInspect.Count, E) or
+    (FUnused <> nil) and ProblemAtCaret(FEditor, FUnused.Hints, FUnused.Count, E)));
 end;
 
 function TEditorPage.ErrorsCurrent: Boolean;
@@ -4481,14 +4761,31 @@ begin
   if FUnused <> nil then Result := FUnused.Count else Result := 0;
 end;
 
+function TEditorPage.WarningCount: Integer;
+begin
+  if FInspect <> nil then Result := FInspect.Count else Result := 0;
+end;
+
+function TEditorPage.ProblemCount: Integer;
+begin
+  Result := FErrorCount + WarningCount + HintCount;
+end;
+
 function TEditorPage.Problem(Index: Integer): TCIError;
 begin
-  if Index < FErrorCount then Result := FErrors[Index] else Result := FUnused.Hints[Index - FErrorCount];
+  if Index < FErrorCount then Result := FErrors[Index]
+  else if IsWarning(Index) then Result := FInspect.Warnings[Index - FErrorCount]
+  else Result := FUnused.Hints[Index - FErrorCount - WarningCount];
 end;
 
 function TEditorPage.IsHint(Index: Integer): Boolean;
 begin
-  Result := Index >= FErrorCount;
+  Result := Index >= FErrorCount + WarningCount;
+end;
+
+function TEditorPage.IsWarning(Index: Integer): Boolean;
+begin
+  Result := (Index >= FErrorCount) and not IsHint(Index);
 end;
 
 procedure TEditorPage.UnusedUnitNames(Units: TStrings);
@@ -4528,6 +4825,19 @@ begin
   begin
     HideTips(False);
     CodeTip.ShowLines(Lines, R, FEditor, Ground);
+    Exit;
+  end;
+  { the gutter's override marker: what it stands for, beside it }
+  if (Position < 0) and (CodeTip <> nil) and (FEditor.MarginAt(X) = MARGIN_SYMBOLS) then
+  begin
+    K := FEditor.LineFromPos(FEditor.Sci(SCI_POSITIONFROMPOINT, X, Y));
+    Hint := OverrideNoteAt(K);
+    if Hint <> '' then
+    begin
+      HideTips(False);
+      S := FEditor.PosFromLine(K);
+      CodeTip.ShowLines(TextTipLines(Hint), FEditor.ScreenTextRect(S, S), FEditor);
+    end;
     Exit;
   end;
   if Position < 0 then Exit;
@@ -4572,11 +4882,20 @@ begin
     Lines := ErrorTipLines([EditorToAnsi(FErrors[K].Msg, Encoding)]);
     S := ES;
   end
-  else if FUnused <> nil then
+  else
   begin
-    { ... or of the hint of the faded code under it }
-    K := FEditor.UnusedAt(Position);
-    if (K >= 0) and (K < FUnused.Count) then Lines := HintTipLines([EditorToAnsi(FUnused.Hints[K].Msg, Encoding)]);
+    { ... or of the warning under it, or of the hint of the faded code under it }
+    if FInspect <> nil then K := FEditor.WarningAt(Position, ES, EE) else K := -1;
+    if (K >= 0) and (K < FInspect.Count) then
+    begin
+      Lines := HintTipLines([EditorToAnsi(FInspect.Warnings[K].Msg, Encoding)]);
+      S := ES;
+    end
+    else if FUnused <> nil then
+    begin
+      K := FEditor.UnusedAt(Position);
+      if (K >= 0) and (K < FUnused.Count) then Lines := HintTipLines([EditorToAnsi(FUnused.Hints[K].Msg, Encoding)]);
+    end;
   end;
   { ... and D7 Studio's own symbol insight: the declaration and its place (below the error's) }
   if EditorOptions.TooltipDecl and (W <> '') and (IDE.CodeInsight <> nil) and

@@ -1238,11 +1238,14 @@ begin
   if not PathHasDir(Path, Dir) then
     SetEnvironmentVariable('PATH', PChar(Path + ';' + ExcludeTrailingPathDelimiter(Dir)));
   { IDE experts (as opposed to component packages) talk to the IDE while they initialise and
-    register; outside Delphi's own packages they are recognised by their imports. Experts of the
-    Open Tools API and of Delphi 1-3 (ExptIntf, ToolIntf: SdOtaLegacy) load once the main window
-    is there (their menus) - the file is read for its imports only while that is not the case. }
+    register - they look for its main menu then -, and are recognised by their imports. Experts of
+    the Open Tools API and of Delphi 1-3 (ExptIntf, ToolIntf: SdOtaLegacy) load once the main window
+    is there, as Delphi 7 loads every design package after its main window: those in Delphi's Bin
+    too - Borland's own (the Translation Environment's menu expert) and the ones installers put
+    there (a vendor's menu built in a unit's initialization). The file is read for its imports only
+    while the main window is not there. }
   E.Deferred := False;
-  if not FIdeReady and not SameText(Dir, DelphiBin) and (FileIdeImports(FileName) <> iiNone) then
+  if not FIdeReady and (FileIdeImports(FileName) <> iiNone) then
   begin
     E.Deferred := True;
     Log(Base + ': IDE expert - loaded with the main window');

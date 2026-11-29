@@ -105,6 +105,9 @@ type
     { the opener of the innermost closed block around Pos (from its opening word's start to its
       closing word's end); -1 none }
     function EnclosingBlock(Pos: Integer): Integer;
+    { the routine whose body (its begin to its end) holds line Line (0-based): the innermost - a nested routine's
+      body lies before its outer one's -; -1 none }
+    function RoutineBodyAt(Line: Integer): Integer;
     { the next larger part of the text around A..B for Expand Selection: the token, a dotted
       name, a string's text, the inside of brackets and the brackets, a statement or
       declaration, a part of a block (between its words) and the block, a routine, the whole
@@ -585,6 +588,19 @@ begin
   end;
   Result := Lo - 1;
   if (Result >= 0) and (Brackets[Result].Start <> Pos) and (Brackets[Result].Start <> Pos - 1) then Result := -1;
+end;
+
+function TPasBlocks.RoutineBodyAt(Line: Integer): Integer;
+var
+  I, B: Integer;
+begin
+  Result := -1;
+  for I := 0 to RoutineCount - 1 do
+  begin
+    B := Words[Routines[I].Body].Line;
+    if (B <= Line) and (Line <= Routines[I].LastLine) and
+      ((Result < 0) or (B > Words[Routines[Result].Body].Line)) then Result := I;
+  end;
 end;
 
 function TPasBlocks.EnclosingBlock(Pos: Integer): Integer;

@@ -50,6 +50,10 @@ type
       DebugSpawned, COMCrossProcess: Boolean;
     SymbolPath, DCUPath: string;
     InspShowInherited, InspQualifiedNames, InspSortByName: Boolean;
+    { the values of the variables at the ends of the code editor's lines while the program is stopped, each
+      cut to InlineValueLength characters }
+    InlineValues: Boolean;
+    InlineValueLength: Integer;
     { Event Log }
     LogClearOnRun, LogUnlimited, LogProcessInfo, LogUseColors: Boolean;
     LogLength: Integer;
@@ -63,6 +67,7 @@ type
   end;
 
 const
+  MinInlineValueLength = 10;        // an inline value cut shorter says nothing
   EventKindNames: array[TEventKind] of string = ('Breakpoint Message', 'Process Message',
     'Thread Message', 'Module Message', 'Output Message', 'Window Message', 'Comment');
 
@@ -78,6 +83,8 @@ procedure AddOSRule(var Rules: TOSExceptionRules; Lo, Hi: Cardinal; const Name: 
   UserHandles, RunHandled: Boolean);
 { the class names that do not stop the program (Language Exceptions, checked) }
 procedure IgnoredExceptionNames(L: TStrings);
+{ a length of an inline value that says something: N, at least MinInlineValueLength }
+function ValidInlineValueLength(N: Integer): Integer;
 
 implementation
 
@@ -127,6 +134,11 @@ begin
   Add($40010008, 'Control-Break', True);
 end;
 
+function ValidInlineValueLength(N: Integer): Integer;
+begin
+  if N < MinInlineValueLength then Result := MinInlineValueLength else Result := N;
+end;
+
 procedure Factory(var O: TDebuggerOptions);
 var
   K: TEventKind;
@@ -144,6 +156,8 @@ begin
   O.InspShowInherited := False;
   O.InspQualifiedNames := False;
   O.InspSortByName := False;
+  O.InlineValues := True;
+  O.InlineValueLength := 40;
   O.LogClearOnRun := False;
   O.LogUnlimited := False;
   O.LogProcessInfo := True;
@@ -186,6 +200,8 @@ begin
     OptBool('Inspector Show Inherited', O.InspShowInherited),
     OptBool('Inspector Qualified Names', O.InspQualifiedNames),
     OptBool('Inspector Sort By Name', O.InspSortByName),
+    OptBool('Show Values Inline', O.InlineValues),
+    OptInt('Inline Value Length', O.InlineValueLength),
     OptBool('Clear Log On Run', O.LogClearOnRun),
     OptBool('Unlimited Log', O.LogUnlimited),
     OptBool('Log Process Info', O.LogProcessInfo),

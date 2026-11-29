@@ -158,6 +158,9 @@ type
     keeps nothing of the parser's data. }
   TCIBrowseUnit = class;
 
+  { how a method is bound: statically, virtual (virtual, dynamic, abstract), an override }
+  TCIDispatch = (cdStatic, cdVirtual, cdOverride);
+
   TCIBrowseSym = class
   public
     Name: string;
@@ -171,6 +174,9 @@ type
     Members: TList;               // a class, interface or record: its members (owned)
     Ancestor: TCIBrowseSym;       // a class or interface: the one it derives from (nil: a root)
     Descendants: TList;           // the classes and interfaces that derive from it
+    Interfaces: TList;            // a class: the interfaces it names after its ancestor
+    Implementers: TList;          // an interface: the classes that name it
+    Dispatch: TCIDispatch;        // a method: how it is bound
     InImpl: Boolean;              // declared in the implementation part
     AncestorDone: Boolean;
     Tag: Integer;                 // free for the view
@@ -3995,6 +4001,8 @@ begin
   inherited Create;
   Members := TList.Create;
   Descendants := TList.Create;
+  Interfaces := TList.Create;
+  Implementers := TList.Create;
 end;
 
 destructor TCIBrowseSym.Destroy;
@@ -4004,6 +4012,8 @@ begin
   for I := 0 to Members.Count - 1 do TObject(Members[I]).Free;
   Members.Free;
   Descendants.Free;
+  Interfaces.Free;
+  Implementers.Free;
   inherited Destroy;
 end;
 
@@ -4065,6 +4075,7 @@ type
     FClasses: TStringList;        // a class's TTypeDesc (hex) -> its TCIBrowseSym
     FQueue: TList;                // TTypeDesc of the classes whose ancestor is to be linked
     function SymOfDesc(D: TTypeDesc): TCIBrowseSym;
+    function SymOfAncestor(AD: TTypeDesc): TCIBrowseSym;
     function AddSym(BU: TCIBrowseUnit; S: TSymbol; Owner: TCIBrowseSym; InImpl: Boolean): TCIBrowseSym;
   public
     constructor Create(AEng: TCIEngine; AModel: TCIBrowseModel);
@@ -4119,6 +4130,9 @@ begin
   Result.Col := S.Col;
   Result.Owner := Owner;
   Result.InImpl := InImpl;
+  if S.Kind = skRoutine then
+    if sfOverride in S.Flags then Result.Dispatch := cdOverride
+    else if S.Flags * [sfVirtual, sfDynamic, sfAbstract] <> [] then Result.Dispatch := cdVirtual;
   D := S.TypeDesc;
   if (S.Kind = skType) and (D <> nil) and (D.Kind in StructKinds) then
   begin
@@ -4184,13 +4198,26 @@ begin
   end;
 end;
 
-{ the classes of the units browsed and, one after the other, their ancestors - whose units come
-  along when they are not browsed }
+{ the class or interface of type AD: of a unit browsed, else of its unit, which comes along (nil: none - a
+  built-in type) }
+function TBrowseBuilder.SymOfAncestor(AD: TTypeDesc): TCIBrowseSym;
+begin
+  Result := SymOfDesc(AD);
+  if (Result = nil) and (AD.UnitInfo <> nil) and (AD.UnitInfo <> Eng.Builtin) and (AD.UnitInfo.FileName <> '') then
+  begin
+    AddUnit(AD.UnitInfo, False, False);
+    Result := SymOfDesc(AD);
+  end;
+end;
+
+{ the classes of the units browsed and, one after the other, their ancestors and the interfaces a class names -
+  whose units come along when they are not browsed }
 procedure TBrowseBuilder.LinkAncestors;
 var
-  I: Integer;
-  D, AD: TTypeDesc;
+  I, K: Integer;
+  D, AD, ID: TTypeDesc;
   C, A: TCIBrowseSym;
+  S: TSymbol;
 begin
   I := 0;
   while I < FQueue.Count do
@@ -4201,17 +4228,30 @@ begin
     if (C = nil) or C.AncestorDone then Continue;
     C.AncestorDone := True;
     AD := Eng.AncestorOf(D);
-    if (AD = nil) or (AD = D) then Continue;
-    A := SymOfDesc(AD);
-    if (A = nil) and (AD.UnitInfo <> nil) and (AD.UnitInfo <> Eng.Builtin) and (AD.UnitInfo.FileName <> '') then
+    if (AD <> nil) and (AD <> D) then
     begin
-      AddUnit(AD.UnitInfo, False, False);
-      A := SymOfDesc(AD);
+      A := SymOfAncestor(AD);
+      if A <> nil then
+      begin
+        C.Ancestor := A;
+        A.Descendants.Add(C);
+        FQueue.Add(AD);
+      end;
     end;
-    if A = nil then Continue;
-    C.Ancestor := A;
-    A.Descendants.Add(C);
-    FQueue.Add(AD);
+    { a class's interfaces: the names of its heading after the ancestor }
+    if (D.Kind = tyClass) and (D.Ancestors <> nil) then
+      for K := 0 to D.Ancestors.Count - 1 do
+      begin
+        S := Eng.FindQualified(D.Ancestors[K], D.UnitInfo, D.InImpl, D.OwnerRoutine);
+        if (S = nil) or (S.Kind <> skType) or (S.TypeDesc = nil) then Continue;
+        ID := Eng.ResolveDesc(S.TypeDesc);
+        if (ID = nil) or (ID = AD) or (ID.Kind <> tyInterface) then Continue;
+        A := SymOfAncestor(ID);
+        if (A = nil) or (C.Interfaces.IndexOf(A) >= 0) then Continue;
+        C.Interfaces.Add(A);
+        A.Implementers.Add(C);
+        FQueue.Add(ID);
+      end;
   end;
 end;
 

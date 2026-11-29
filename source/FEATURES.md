@@ -259,6 +259,15 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   implementation that nothing calls. Point at it for the reason, in the compiler's words where it has them; the
   _Error List_ lists them as hints, which are not counted as errors. A quick fix removes one, or every unused
   unit at once. Only code that is certainly unused is faded. Its colour is the theme's _Unused code_.
+- **Code inspections** (_Tools ▸ Editor Options ▸ Inspections_, on by default): code that compiles but is likely wrong
+  or unclear gets an amber wavy line, its message under the pointer and a _[Warning]_ row in the _Error List_ (not
+  counted as an error) - an object freed outside try ... finally, `raise` of a typecast instead of a new exception,
+  `Format` arguments that do not match the format, an empty except block, a function that never sets its Result, an
+  override of a constructor, destructor or `Loaded` without `inherited`, `Destroy` called instead of `Free`, `Exit` in
+  a finally block, a Boolean compared with True or False, a name assigned to itself, an empty statement after
+  `then`, `do` or `else`, and `with` statements. Each can be turned off on the page. Where there is one, a quick fix
+  makes it right: the object freed in try ... finally, `.Create`, `Free`, the Boolean itself, the statement removed,
+  the with statement taken away. The colour is the theme's _Warnings_.
 - **Code Lens** (_Tools ▸ Editor Options ▸ Code Insight ▸ Show references (Code Lens)_, on by default): how many places
   of the project name each declaration of a unit - "3 references" on a line above each routine's and method's
   implementation and above each class, record and interface, and at the end of the line of each other type, field,
@@ -272,6 +281,16 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   level is looked for when you open it, in the project group's units. A virtual method's callers include the calls
   through its ancestor's declaration or an override, marked _(through ...)_. Beside the tree, the chosen routine's
   calls, each as _(line) text_; a double click goes to the routine or the call.
+- **Type Hierarchy** (_Search ▸ Type Hierarchy_, Ctrl+H, or the code editor's right-click menu): the class or interface
+  at the caret in a view of its own, in three modes - _Class Hierarchy_ (its ancestors from `TObject` down to it, the
+  classes derived from it below), _Supertypes_ (its ancestor and the interfaces it implements, and theirs) and
+  _Subtypes_ (the classes derived from it; of an interface, also the classes that implement it) -, in the project
+  group's units and Delphi's own. Beside the tree, the chosen type's members, each method marked where it overrides an
+  ancestor's or is overridden; a double click goes there.
+- **Override markers**: a method that overrides an ancestor's, or that a descendant overrides, has an icon in the
+  gutter at its declaration and at its implementation. Rest the pointer on it to see which methods; click it for a menu
+  that goes to each of them or opens the Type Hierarchy (_Tools ▸ Editor Options ▸ Code Insight ▸ Show override
+  markers in the gutter_, on by default).
 - **Go to Symbol** (_Search ▸ Go to Symbol_, Ctrl+T): type part of a name and go to the declaration of any type,
   routine, method, field, property, constant or variable of the project group, the packages beside it and the open
   files. It matches the way names are written - `TMF` or `TMaFo` find `TMainForm`, `MF` finds `MainForm` - and puts
@@ -477,6 +496,12 @@ Delphi 7 has none of them.
 
 ## The debugger
 
+- **Values in the code.** While the program is stopped, each line of the routine from its `begin` to the line it
+  stopped on shows the values of the variables it names at its end - `I = 3, Limit = 5`, also members, elements and
+  dereferences such as `R.X`, `Items[I]` or `P^.Next` -, for the frame the Call Stack shows. A line where a value
+  changed since the last stop is drawn in another colour (_Changed inline values_ of the editor's theme). Nothing is
+  called in the program to read them. _Tools ▸ Debugger Options ▸ General ▸ Show values inline_ (on) and _Value
+  length_. Delphi 7 shows a value only in a tip or a view.
 - **Local Variables** opens objects and records as a tree, and the debug views keep what you opened
   and selected from one stop to the next.
 - **Copy from the CPU view**: its menu copies the selected lines, a number of lines from the selected one -

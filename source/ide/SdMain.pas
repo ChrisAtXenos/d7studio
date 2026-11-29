@@ -28,7 +28,7 @@ uses
   SdCustomizeDlg, SdKeymaps, SdCpuView, SdDebugInspector, SdWatchViewFrame, SdTodo, SdAddTodoDlg, SdNewCompDlg, SdPackageViewFrame,
   SdPackageAddDlg, SdNavHistory, SdOptionsDlg, SdOtaCore, SdMessageView, SdResourceViewFrame, SdResources,
   SdResImage, SdResPage, SdOtaPalette, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
-  SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdCallHierarchyFrame,
+  SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
   SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix;
 
 const
@@ -122,6 +122,8 @@ type
     procedure PreviewViewMade(View: TSdRichView); override;
     procedure QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint); override;
     function LensCache: TLensCache; override;
+    function TypeModel(const FileName: string): TCIBrowseModel; override;
+    procedure OverrideMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint); override;
     function PeekPage(const FileName: string; out Opened: Boolean): TEditorPage; override;
     procedure ClosePeeked(Page: TEditorPage); override;
     procedure UnitNames(Page: TEditorPage; const Prefix: string; List: TCIItemList); override;
@@ -280,6 +282,7 @@ type
     aFindDecl: TAction;
     aPeekDecl: TAction;
     aCallHierarchy: TAction;
+    aTypeHierarchy: TAction;
     aComplete: TAction;
     aTemplates: TAction;
     aParams: TAction;
@@ -584,6 +587,7 @@ type
     miFindDecl: TMenuItem;
     miPeekDecl: TMenuItem;
     miCallHierarchy: TMenuItem;
+    miTypeHierarchy: TMenuItem;
     miComplete: TMenuItem;
     miTemplates: TMenuItem;
     miParams: TMenuItem;
@@ -926,6 +930,7 @@ type
     pmEdFindDecl: TMenuItem;
     pmEdPeekDecl: TMenuItem;
     pmEdCallHierarchy: TMenuItem;
+    pmEdTypeHierarchy: TMenuItem;
     pmEdSep1: TMenuItem;
     ecClosePage: TMenuItem;
     ecOpenFileAtCursor: TMenuItem;
@@ -1182,6 +1187,7 @@ type
     procedure ActMsgHints(Sender: TObject);
     procedure ActBrowser(Sender: TObject);
     procedure ActCallHierarchy(Sender: TObject);
+    procedure ActTypeHierarchy(Sender: TObject);
     procedure ActPeekDecl(Sender: TObject);
     procedure ActImport(Sender: TObject);
     procedure ActTypeLib(Sender: TObject);
@@ -1286,6 +1292,14 @@ type
     FCheckingFiles: Boolean;    // AppActivate asks about files changed on the disk (its boxes activate again)
     FErrorPage: TEditorPage;
     FExecPage: TEditorPage;     // the page with the execution point's markers (nil: none)
+    { the values of a stop at the lines' ends (Debugger Options | Show values inline): the page, the place of the frame
+      shown (its 1-based line), the stop they were read at; the values of the stops before it and of it, by routine
+      and expression (what tells a changed one) }
+    FValuesPage: TEditorPage;
+    FValuesFile: string;
+    FValuesLine: Integer;
+    FValuesStop: Integer;
+    FValuesBefore, FValuesNow: TStringList;
     FErrorText: string;
     FInPageChanged: Boolean;
     FInheritRenames: TStringList;    // renames the forms built from a form or frame follow: 'class|old|new' (WMInheritRename)
@@ -1306,6 +1320,14 @@ type
     FBrowserPanel: TSdDockPanel;
     FCallView: TSdCallHierarchy;     // Search | Call Hierarchy (SdCallHierarchyFrame)
     FCallPanel: TSdDockPanel;
+    FTypeView: TSdTypeHierarchy;     // Search | Type Hierarchy (SdTypeHierarchyFrame)
+    FTypePanel: TSdDockPanel;
+    { the override markers' model of the project group's units (SdTypeHierarchy; nil: none): the texts it was made
+      of (PagesTextGen), its files; the type of the method whose marker's menu is shown (its file, its class) }
+    FTypeModel: TCIBrowseModel;
+    FTypeModelGen: Integer;
+    FTypeModelFiles: string;
+    FOverrideFile, FOverrideClass: string;
     FRefView: TRefactoringsView;     // Refactor: what a refactoring will change (SdRefactorView) ...
     FRefPanel: TSdDockPanel;         // ... its view of the dock
     FMacros: TSdMacroLibrary;        // the keystroke macros kept (SdMacros), [Macros] of the settings
@@ -1564,6 +1586,12 @@ type
     procedure ShowQuickFixMenu(P: TEditorPage; const ScreenPt: TPoint);
     function LensStamp(const FileName: string): string;
     procedure ShowLensPlaces(Places: TList; const ScreenPt: TPoint; const FileName: string; Routine: Integer);
+    procedure ShowPlaceMenu(Places: TList; const ScreenPt: TPoint; Lead: TAction; LeadExecute: TNotifyEvent;
+      Captions: TStrings; const Empty: string);
+    function TypeModel(const FileName: string): TCIBrowseModel;
+    procedure ShowOverrideMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint);
+    procedure OverrideHierarchyExecute(Sender: TObject);
+    procedure ShowTypeHierarchy(const FileName, Source: string; Pos: Integer);
     procedure LensPlaceExecute(Sender: TObject);
     procedure LensHierarchyExecute(Sender: TObject);
     procedure ShowCallHierarchy(const FileName, Source: string; Pos: Integer);
@@ -1884,6 +1912,8 @@ type
     procedure SyncBreakpoints(Page: TEditorPage);
     procedure SyncAllBreakpoints;
     procedure ClearExecMarkers;
+    procedure ShowInlineValues;
+    procedure ClearInlineValues;
     { designer environment }
     procedure DesSelectionChanged(D: TFormDesigner);
     procedure DesModified(D: TFormDesigner);
@@ -3155,6 +3185,16 @@ begin
   Result := FMain.FLensCache;
 end;
 
+function TMainServices.TypeModel(const FileName: string): TCIBrowseModel;
+begin
+  Result := FMain.TypeModel(FileName);
+end;
+
+procedure TMainServices.OverrideMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint);
+begin
+  FMain.ShowOverrideMenu(Page, Line, ScreenPt);
+end;
+
 { a file's page for Peek Definition: the open one, else one opened without being shown (its tab comes) }
 function TMainServices.PeekPage(const FileName: string; out Opened: Boolean): TEditorPage;
 begin
@@ -3371,6 +3411,8 @@ begin
   FDebug.OnBreakpointsChanged := DebugBreakpointsChanged;
   FDebug.AddressFunc := ParseAddress;
   FDebug.OnRunning := DebugRunning;
+  FValuesBefore := THashedStringList.Create;
+  FValuesNow := THashedStringList.Create;
   CompletionPopup := TCompletionPopup.Create(Self);
   ParamHint := TParamHintWindow.Create(Self);
   CodeTip := TSdCodeTip.Create(Self);
@@ -3771,6 +3813,19 @@ begin
   FCallPanel.ToolBar := FCallView.Bar;
   FCallPanel.FocusControl := FCallView.CallTree;
   FCallPanel.PopupMenu := FCallView.CallPopup;
+  FTypeView := TSdTypeHierarchy.Create(Self);
+  WireViewMenu(FTypeView.TypePopup, FTypeView.MenuActions, ActTypeHierarchy);
+  PlaceView(FTypeView, FTypeView.TypePopup);
+  FTypeView.TypeTree.Images := Icons;
+  FTypeView.MemberTree.Images := Icons;
+  FTypeView.Bar.Images := Icons;
+  FTypeView.CodeInsight := FCodeInsight;
+  FTypeView.OnGetFiles := CallHierarchyFiles;
+  FTypeView.OnGoto := BrowserGoto;
+  FTypePanel := FDock.AddTab(FTypeView, 'TypeHierarchy', 'Type Hierarchy', FBottomPanels[BT_MESSAGES]);
+  FTypePanel.ToolBar := FTypeView.Bar;
+  FTypePanel.FocusControl := FTypeView.TypeTree;
+  FTypePanel.PopupMenu := FTypeView.TypePopup;
   FDock.HidePanel(FCallPanel);
   { View | Type Library: a type library to read, a tab of the bottom group as well }
   FTypeLibView := TSdTypeLibView.Create(Self);
@@ -3877,7 +3932,7 @@ begin
   FBottomPanels[BT_LOG].PopupMenu := LogPopup;
   FBottomPanels[BT_TODO].PopupMenu := FTodoView.TodoPopup;
   AddDockItems([FProjView.ProjPopup, FCodeExp.ExpPopup, FObjTree.ObjTreePopup, FInspector.InspPopup, FCompBar.CompPopup, FWatchView.WatchPopup, FDebugInsp.DebugInspPopup,
-    MsgHintsPopup, FBrowser.BrowserPopup, FCallView.CallPopup, FTypeLibView.TypeLibPopup, FResView.ResPopup, MsgPopup, FBreakView.BreakPopup,
+    MsgHintsPopup, FBrowser.BrowserPopup, FCallView.CallPopup, FTypeView.TypePopup, FTypeLibView.TypeLibPopup, FResView.ResPopup, MsgPopup, FBreakView.BreakPopup,
     FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefView.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FFileExp.FxPopup, DockPopup]);
   { a view without a menu of its own - an expert's, made later too - has the dock's commands alone
     on its caption, its tab and its auto-hide tab (TSdDock.CaptionMenu) }
@@ -4824,6 +4879,7 @@ begin
     FMetricsView.SettingsChanged(EnvOptions.Metrics);
     FDebug.LogFontChanged;
     EventLogList.Invalidate;
+    ShowInlineValues;
     SaveState;
     { the UI font is set as D7 Studio starts (D7Studio.dpr): one changed here, other than the font
       it runs with, is offered a restart. Closing asks what closing always asks (a debug session,
@@ -4957,6 +5013,8 @@ begin
   FreeAndNil(FFilledMenus);
   FHistory.Free;
   FDebug.Free;
+  FValuesBefore.Free;
+  FValuesNow.Free;
   FTodo.Free;
   FTodoHost.Free;
   FFileExpHost.Free;
@@ -4969,6 +5027,7 @@ begin
   FSourceCache.Free;
   IDE := nil;
   FLensCache.Free;
+  FTypeModel.Free;
   FUnitIndex.Free;
   FreeObjects(FLensPlaces);
   FLensPlaces.Free;
@@ -5605,7 +5664,7 @@ var
   RP: TSdResPage;
   K: TSdResEditorKind;
   D: TFormDesigner;
-  S, Pn: string;
+  S, Pn, T: string;
   N: TTreeNode;
   Owners: TList;
   R: TRect;
@@ -5680,11 +5739,16 @@ begin
       for I := 0 to ActivePage.ErrorCount - 1 do
         S := S + Format('%d:%d %s;', [ActivePage.Errors[I].Line, ActivePage.Errors[I].Col, ActivePage.Errors[I].Msg]);
     L.Add('errors=' + S);
-    { ... its hints of code nothing uses }
+    { ... its warnings (the code inspections) and its hints of code nothing uses }
     S := '';
+    T := '';
     if ActivePage <> nil then
-      for I := ActivePage.ErrorCount to ActivePage.ErrorCount + ActivePage.HintCount - 1 do
-        S := S + Format('%d:%d %s;', [ActivePage.Problem(I).Line, ActivePage.Problem(I).Col, ActivePage.Problem(I).Msg]);
+      for I := ActivePage.ErrorCount to ActivePage.ProblemCount - 1 do
+        if ActivePage.IsWarning(I) then
+          T := T + Format('%d:%d %s;', [ActivePage.Problem(I).Line, ActivePage.Problem(I).Col, ActivePage.Problem(I).Msg])
+        else
+          S := S + Format('%d:%d %s;', [ActivePage.Problem(I).Line, ActivePage.Problem(I).Col, ActivePage.Problem(I).Msg]);
+    L.Add('warnings=' + T);
     L.Add('hints=' + S);
     { ... its lenses (name:line:references; the first 40), how many }
     S := '';
@@ -5696,6 +5760,14 @@ begin
       S := IntToStr(ActivePage.Lenses.Count) + ' ' + S;
     end;
     L.Add('lenses=' + S);
+    { ... the values of a stop at its lines' ends }
+    S := '';
+    if ActivePage <> nil then S := ActivePage.Editor.LineValuesDump;
+    L.Add('linevalues=' + S);
+    { ... its override markers }
+    S := '';
+    if ActivePage <> nil then S := ActivePage.OverrideMarksDump;
+    L.Add('overridemarks=' + S);
     L.Add('errorlist=' + IntToStr(ErrorList.Items.Count));
     S := '';
     for I := 0 to FDocs.Count - 1 do S := S + FPageTabs.DebugTitle(I) + ';';
@@ -5807,6 +5879,7 @@ begin
     L.Add('browser=' + FBrowser.DebugText);
     L.Add('browsertree=' + FBrowser.DebugTree);
     L.Add('callhierarchy=' + FCallView.DebugText);
+    L.Add('typehierarchy=' + FTypeView.DebugText);
     L.Add('typelib=' + FTypeLibView.DebugText);
     S := FGroup.Name + '|' + FGroup.FileName + '|';
     for I := 0 to FGroup.Projects.Count - 1 do
@@ -6545,6 +6618,13 @@ begin
   FCallView.aChCallees.Checked := FCallView.Callees;
   FCallView.aChRefresh.Enabled := FCallView.HasRoot;
   FCallView.aChDetails.Checked := FCallView.Details;
+  aTypeHierarchy.Enabled := Pas;
+  FTypeView.aThGoto.Enabled := FTypeView.CanGoto;
+  FTypeView.aThHierarchy.Checked := FTypeView.Mode = thmHierarchy;
+  FTypeView.aThSupertypes.Checked := FTypeView.Mode = thmSupertypes;
+  FTypeView.aThSubtypes.Checked := FTypeView.Mode = thmSubtypes;
+  FTypeView.aThRefresh.Enabled := FTypeView.HasRoot;
+  FTypeView.aThDetails.Checked := FTypeView.Details;
   FTypeLibView.aTlExport.Enabled := FTypeLibView.TypeLib <> nil;
   FTypeLibView.aTlRefresh.Enabled := FTypeLibView.FileName <> '';
   aMhCopy.Enabled := MsgHintsList.ItemIndex >= 0;
@@ -6747,16 +6827,16 @@ end;
 { Error Insight's errors of the page shown: their number in the status bar, their list in the
   Error List (made again only for another page or another list of errors), which comes to the
   front of its group when the page shown gets errors - it does not slide out of a hidden edge -
-  and its tab's title is red while there are any. Its hints (code nothing uses) follow the errors in
-  the list; they are not counted, nor do they colour the tab or bring the list to the front }
+  and its tab's title is red while there are any. Its warnings (the code inspections) and its hints (code nothing
+  uses) follow the errors in the list; they are not counted, nor do they colour the tab or bring the list to the
+  front }
 procedure TMainForm.UpdateErrorInsight;
-const
-  Kinds: array[Boolean] of string = ('Error', 'Hint');
 var
   P: TEditorPage;
   I: Integer;
   E: TCIError;
   Has: Boolean;
+  K: string;
 begin
   P := ActivePage;
   Has := (P <> nil) and (P.ErrorCount > 0);
@@ -6777,10 +6857,11 @@ begin
   try
     ErrorList.Items.Clear;
     if P <> nil then
-      for I := 0 to P.ErrorCount + P.HintCount - 1 do
+      for I := 0 to P.ProblemCount - 1 do
       begin
         E := P.Problem(I);
-        ErrorList.Items.AddObject(Format('[%s] %s(%d): %s', [Kinds[P.IsHint(I)], ExtractFileName(P.FileName), E.Line,
+        if P.IsHint(I) then K := 'Hint' else if P.IsWarning(I) then K := 'Warning' else K := 'Error';
+        ErrorList.Items.AddObject(Format('[%s] %s(%d): %s', [K, ExtractFileName(P.FileName), E.Line,
           EditorToAnsi(E.Msg, P.Encoding)]), TObject(I));
       end;
   finally
@@ -6846,7 +6927,7 @@ begin
   Result := (P <> nil) and (P = FErrorListPage) and (I >= 0);
   if not Result then Exit;
   I := Integer(ErrorList.Items.Objects[I]);
-  Result := (I >= 0) and (I < P.ErrorCount + P.HintCount);
+  Result := (I >= 0) and (I < P.ProblemCount);
   if Result then E := P.Problem(I);
 end;
 
@@ -8326,10 +8407,22 @@ begin
   else Result := 'F' + IntToStr(FileAgeU(FileName));
 end;
 
-{ the places of a lens (TCIPlace; the menu takes them) as LensPopup at ScreenPt: an action each
-  (LensActions), "File(line): text", at most MaxLensItems; a routine's lens (Routine: the offset of its
-  name in FileName; -1 none) first Call Hierarchy }
+{ the places of a lens (TCIPlace; the menu takes them) at ScreenPt; a routine's lens (Routine: the offset of its name
+  in FileName; -1 none) first Call Hierarchy }
 procedure TMainForm.ShowLensPlaces(Places: TList; const ScreenPt: TPoint; const FileName: string; Routine: Integer);
+begin
+  FLensFile := FileName;
+  FLensRoutine := Routine;
+  if Routine >= 0 then ShowPlaceMenu(Places, ScreenPt, aCallHierarchy, LensHierarchyExecute, nil, 'No references')
+  else ShowPlaceMenu(Places, ScreenPt, nil, nil, nil, 'No references');
+end;
+
+{ Places (TCIPlace; the menu takes them) as LensPopup at ScreenPt, a choice going there: an action each
+  (LensActions) - Captions[I] with the icon index its object holds, else "File(line): text" with the go-to-line
+  icon -, at most MaxLensItems; first a copy of Lead running LeadExecute (nil: none); Empty: the note when there are
+  no places }
+procedure TMainForm.ShowPlaceMenu(Places: TList; const ScreenPt: TPoint; Lead: TAction; LeadExecute: TNotifyEvent;
+  Captions: TStrings; const Empty: string);
 const
   MaxLensItems = 40;
 var
@@ -8344,12 +8437,10 @@ begin
   FLensPlaces.Clear;
   for I := 0 to Places.Count - 1 do FLensPlaces.Add(Places[I]);
   Places.Clear;
-  FLensFile := FileName;
-  FLensRoutine := Routine;
-  if Routine >= 0 then
+  if Lead <> nil then
   begin
-    A := NewAction(LensActions, aCallHierarchy.Caption, aCallHierarchy.Hint, 0, LensHierarchyExecute);
-    A.ImageIndex := aCallHierarchy.ImageIndex;
+    A := NewAction(LensActions, Lead.Caption, Lead.Hint, 0, LeadExecute);
+    A.ImageIndex := Lead.ImageIndex;
     NewActionItem(LensPopup.Items, A);
     LensPopup.Items.Add(Menus.NewLine);
   end;
@@ -8357,19 +8448,107 @@ begin
   begin
     if I = MaxLensItems then Break;
     P := TCIPlace(FLensPlaces[I]);
-    S := Trim(StringReplace(P.LineText, #9, ' ', [rfReplaceAll]));
-    if Length(S) > 80 then S := Copy(S, 1, 77) + '...';
-    A := NewAction(LensActions, NoAccel(Format('%s(%d): %s', [ExtractFileName(P.FileName), P.Line, S])), P.FileName, I,
-      LensPlaceExecute);
-    A.ImageIndex := IconIndex(iiGotoLine);     // a place, as the Browser's References show one
+    if (Captions <> nil) and (I < Captions.Count) then
+    begin
+      A := NewAction(LensActions, NoAccel(Captions[I]), P.FileName, I, LensPlaceExecute);
+      A.ImageIndex := Integer(Captions.Objects[I]);
+    end
+    else
+    begin
+      S := Trim(StringReplace(P.LineText, #9, ' ', [rfReplaceAll]));
+      if Length(S) > 80 then S := Copy(S, 1, 77) + '...';
+      A := NewAction(LensActions, NoAccel(Format('%s(%d): %s', [ExtractFileName(P.FileName), P.Line, S])), P.FileName,
+        I, LensPlaceExecute);
+      A.ImageIndex := IconIndex(iiGotoLine);     // a place, as the Browser's References show one
+    end;
     NewActionItem(LensPopup.Items, A);
   end;
   if FLensPlaces.Count > MaxLensItems then
     NewNoteItem(LensPopup.Items, LensActions, Format('%d more', [FLensPlaces.Count - MaxLensItems]), LensPlaceExecute)
-  else if FLensPlaces.Count = 0 then
-    NewNoteItem(LensPopup.Items, LensActions, 'No references', LensPlaceExecute);
+  else if (FLensPlaces.Count = 0) and (Empty <> '') then
+    NewNoteItem(LensPopup.Items, LensActions, Empty, LensPlaceExecute);
   LensPopup.Popup(ScreenPt.X, ScreenPt.Y);
 end;
+
+{ the override markers' model: the project group's units (RefactorFiles) and FileName, made again when a text or
+  the files changed since }
+function TMainForm.TypeModel(const FileName: string): TCIBrowseModel;
+var
+  Files: TStringList;
+  Key: string;
+begin
+  Result := nil;
+  if FCodeInsight = nil then Exit;
+  Files := TStringList.Create;
+  try
+    RefactorFiles(Files);
+    if (FileName <> '') and (Files.IndexOf(FileName) < 0) then Files.Add(FileName);
+    Key := Files.Text;
+    if (FTypeModel = nil) or (FTypeModelGen <> PagesTextGen) or (FTypeModelFiles <> Key) then
+    begin
+      FreeAndNil(FTypeModel);
+      FTypeModel := FCodeInsight.Browse(Files, False);
+      FTypeModelGen := PagesTextGen;
+      FTypeModelFiles := Key;
+    end;
+    Result := FTypeModel;
+  finally
+    Files.Free;
+  end;
+end;
+
+{ the methods behind the override marker of Line of Page as a menu at ScreenPt: Type Hierarchy of the method's class
+  first, then the method it overrides and those that override it }
+procedure TMainForm.ShowOverrideMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint);
+var
+  Model: TCIBrowseModel;
+  Nav: TCINavigation;
+  L, Places: TList;
+  Captions: TStringList;
+  Up: Boolean;
+  I: Integer;
+  M: TCIBrowseSym;
+  P: TCIPlace;
+  Cls: TCINavItem;
+begin
+  Model := TypeModel(Page.FileName);
+  if Model = nil then Exit;
+  L := TList.Create;
+  Places := TList.Create;
+  Captions := TStringList.Create;
+  Nav := FCodeInsight.GetNavigation(Page.FileName, Page.GetSource);
+  try
+    FOverrideClass := '';
+    for Up := True downto False do
+    begin
+      MarkTargets(Model, Page.FileName, Nav, Line, Up, L);
+      for I := 0 to L.Count - 1 do
+      begin
+        M := TCIBrowseSym(L[I]);
+        if (M.UnitInfo = nil) or (M.UnitInfo.FileName = '') then Continue;
+        P := TCIPlace.Create;
+        P.FileName := M.UnitInfo.FileName;
+        P.Line := M.Line;
+        P.Col := M.Col;
+        Places.Add(P);
+        if Up then Captions.AddObject(OverridesText + MethodPath(M), TObject(IconIndex(iiOverriding)))
+        else Captions.AddObject(OverriddenText + MethodPath(M), TObject(IconIndex(iiOverridden)));
+      end;
+    end;
+    { the class whose method the marker is at: the Type Hierarchy's }
+    Nav.At(Line, Cls);
+    if Cls <> nil then FOverrideClass := Cls.Name;
+    FOverrideFile := Page.FileName;
+    ShowPlaceMenu(Places, ScreenPt, aTypeHierarchy, OverrideHierarchyExecute, Captions, '');
+  finally
+    Nav.Free;
+    FreeObjects(Places);
+    Places.Free;
+    Captions.Free;
+    L.Free;
+  end;
+end;
+
 
 procedure TMainForm.LensPlaceExecute(Sender: TObject);
 var
@@ -8424,6 +8603,40 @@ begin
   else if Sender = FCallView.aChCallees then FCallView.Callees := True
   else if Sender = FCallView.aChRefresh then FCallView.Rebuild
   else if Sender = FCallView.aChDetails then FCallView.Details := not FCallView.Details;
+end;
+
+{ the Type Hierarchy view of the class or interface at Pos of a file's text (Search | Type Hierarchy, the editor's
+  menu) }
+procedure TMainForm.ShowTypeHierarchy(const FileName, Source: string; Pos: Integer);
+begin
+  if FTypeView.ShowAt(FileName, Source, Pos) then ViewDockPanel(FTypePanel)
+  else
+    MessageBox(Handle, 'Put the caret in a class or interface, or on the name of one that code insight knows.',
+      'Type Hierarchy', MB_OK or MB_ICONINFORMATION);
+end;
+
+{ an override marker's menu: the Type Hierarchy of its method's class }
+procedure TMainForm.OverrideHierarchyExecute(Sender: TObject);
+begin
+  if (FOverrideClass <> '') and FTypeView.ShowType(FOverrideFile, FOverrideClass) then ViewDockPanel(FTypePanel);
+end;
+
+{ Search | Type Hierarchy and the view's menu }
+procedure TMainForm.ActTypeHierarchy(Sender: TObject);
+var
+  P: TEditorPage;
+begin
+  if Sender = aTypeHierarchy then
+  begin
+    P := ActivePage;
+    if (P <> nil) and P.CodeView and P.IsPascal then ShowTypeHierarchy(P.FileName, P.GetSource, P.Editor.CaretPos);
+  end
+  else if Sender = FTypeView.aThGoto then FTypeView.GotoSelected
+  else if Sender = FTypeView.aThHierarchy then FTypeView.Mode := thmHierarchy
+  else if Sender = FTypeView.aThSupertypes then FTypeView.Mode := thmSupertypes
+  else if Sender = FTypeView.aThSubtypes then FTypeView.Mode := thmSubtypes
+  else if Sender = FTypeView.aThRefresh then FTypeView.Rebuild
+  else if Sender = FTypeView.aThDetails then FTypeView.Details := not FTypeView.Details;
 end;
 
 { Search | Peek Definition (Alt+F12): in a Pascal file's code the declaration at the caret laid into the code
@@ -10851,6 +11064,7 @@ begin
     P := TEditorPage(Page);
     if P = FErrorPage then FErrorPage := nil;
     if P = FExecPage then FExecPage := nil;
+    if P = FValuesPage then FValuesPage := nil;
     if P = FNavPage then FNavPage := nil;
     if P.Editor = FFindRangeEd then FFindRangeEd := nil;
     if P.Editor = FFindSkipEd then FFindSkipEd := nil;
@@ -11276,6 +11490,7 @@ begin
   ClearTodoTexts;
   FBrowser.Clear;
   FCallView.Clear;
+  FTypeView.Clear;
   if KeepDebug then Exit;
   EventLogList.Items.Clear;
   None := TStringList.Create;
@@ -13862,6 +14077,42 @@ begin
     FExecPage.Editor.MarkerDeleteAll(MK_EXEC_LINE);
   end;
   FExecPage := nil;
+  ClearInlineValues;
+end;
+
+const
+  MaxInlineValuesKept = 5000;    // the values of the stops before, at most: more begin again
+
+procedure TMainForm.ClearInlineValues;
+begin
+  if (FValuesPage <> nil) and (FPages.IndexOf(FValuesPage) >= 0) then FValuesPage.ClearDebugValues;
+  FValuesPage := nil;
+end;
+
+{ the values of the stop at the place of the frame shown (FValuesFile, FValuesLine), compared with those of the stops
+  before; a new stop makes the values of the last one those of before }
+procedure TMainForm.ShowInlineValues;
+var
+  I, K: Integer;
+begin
+  ClearInlineValues;
+  if not FDebug.Paused or (FValuesFile = '') or (FValuesLine <= 0) then Exit;
+  if FValuesStop <> FDebug.StopCount then
+  begin
+    FValuesStop := FDebug.StopCount;
+    if FValuesBefore.Count > MaxInlineValuesKept then FValuesBefore.Clear;
+    for I := 0 to FValuesNow.Count - 1 do
+    begin
+      K := FValuesBefore.IndexOfName(FValuesNow.Names[I]);
+      if K >= 0 then FValuesBefore[K] := FValuesNow[I] else FValuesBefore.Add(FValuesNow[I]);
+    end;
+    FValuesNow.Clear;
+  end;
+  if not DebuggerOptions.InlineValues then Exit;
+  FValuesPage := FindPage(FValuesFile);
+  if FValuesPage = nil then Exit;
+  FValuesPage.ShowDebugValues(FValuesLine - 1, ValidInlineValueLength(DebuggerOptions.InlineValueLength),
+    FValuesBefore, FValuesNow);
 end;
 
 procedure TMainForm.DebugLocation(const FileName: string; Line: Integer);
@@ -13883,6 +14134,13 @@ begin
     P.Editor.MarkerAdd(Line - 1, MK_EXEC_LINE);
     FExecPage := P;
   end;
+  { the values of the place shown: the stop's, or the frame's chosen in the Call Stack }
+  if (P <> nil) and FDebug.Paused then
+  begin
+    FValuesFile := FileName;
+    FValuesLine := Line;
+    ShowInlineValues;
+  end;
 end;
 
 { the program runs for longer than a step: what showed the last stop goes now }
@@ -13900,7 +14158,14 @@ begin
   if FClosing then Exit;
   { the value tip showed the program as it was stopped }
   if ValueTip <> nil then ValueTip.HideTip;
-  if not FDebug.Active then FDebugProject := nil;
+  if not FDebug.Active then
+  begin
+    FDebugProject := nil;
+    { a new session compares with none of this one's values }
+    FValuesBefore.Clear;
+    FValuesNow.Clear;
+    FValuesFile := '';
+  end;
   { the experts' debugger notifiers (process created / destroyed, threads stopped / running) }
   OtaDebugStateChanged;
   { ended, or stopped where there is no source (the CPU view shows the place): no arrow; while it

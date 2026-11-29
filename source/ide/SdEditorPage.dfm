@@ -72,4 +72,11 @@ object EditorPage: TEditorPage
     Left = 232
     Top = 8
   end
+  object OverrideTimer: TTimer
+    Enabled = False
+    Interval = 2000
+    OnTimer = OverrideTimerTick
+    Left = 264
+    Top = 8
+  end
 end

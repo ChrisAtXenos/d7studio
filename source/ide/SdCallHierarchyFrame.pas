@@ -71,8 +71,6 @@ type
     function Target(V: TWinControl; Call: Boolean; out FileName: string; out Line, Col: Integer): Boolean;
     procedure Go(V: TWinControl; Call: Boolean);
   protected
-    function ShownFirst: TWinControl; override;
-    function ShownSecond: TWinControl; override;
     procedure DrawHeader(const R: TRect); override;
     procedure DetailsChanged; override;
   public
@@ -114,16 +112,6 @@ begin
   FLast := CallTree;
 end;
 
-function TSdCallHierarchy.ShownFirst: TWinControl;
-begin
-  Result := CallTree;
-end;
-
-function TSdCallHierarchy.ShownSecond: TWinControl;
-begin
-  Result := SiteTree;
-end;
-
 { the line above the calls: the chosen routine }
 procedure TSdCallHierarchy.DrawHeader(const R: TRect);
 var
@@ -135,7 +123,6 @@ end;
 
 procedure TSdCallHierarchy.DetailsChanged;
 begin
-  if not Details and (FLast = SiteTree) then FLast := CallTree;
   FillSites;
 end;
 

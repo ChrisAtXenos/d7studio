@@ -1020,7 +1020,7 @@ object EditorOptionsFrame: TEditorOptionsFrame
         Left = 9
         Top = 9
         Width = 620
-        Height = 225
+        Height = 245
         Caption = ' Automatic features '
         TabOrder = 0
         object ciLabel13: TLabel
@@ -1165,10 +1165,18 @@ object EditorOptionsFrame: TEditorOptionsFrame
           Caption = 'Complete names from &all units (adds the unit to uses)'
           TabOrder = 10
         end
+        object cbOverrideMarks: TCheckBox
+          Left = 9
+          Top = 218
+          Width = 385
+          Height = 19
+          Caption = 'Show o&verride markers in the gutter'
+          TabOrder = 11
+        end
       end
       object lblInsightNote: TLabel
         Left = 9
-        Top = 242
+        Top = 262
         Width = 620
         Height = 30
         AutoSize = False
@@ -1374,6 +1382,161 @@ object EditorOptionsFrame: TEditorOptionsFrame
           Caption = 'Ctrl+Alt+c&lick adds a caret'
           TabOrder = 3
         end
+      end
+    end
+    object tsInspections: TTabSheet
+      Caption = 'Inspections'
+      TabVisible = False
+      object cbInspections: TCheckBox
+        Left = 9
+        Top = 9
+        Width = 620
+        Height = 19
+        Caption = '&Code inspections: warnings of code that compiles but is likely wrong or unclear'
+        TabOrder = 0
+        OnClick = InspectionsClick
+      end
+      object gbInspBugs: TGroupBox
+        Left = 9
+        Top = 34
+        Width = 620
+        Height = 105
+        Caption = ' Likely bugs '
+        TabOrder = 1
+        object cbInspFreeOutsideTry: TCheckBox
+          Tag = 0
+          Left = 9
+          Top = 18
+          Width = 600
+          Height = 19
+          Caption = 'An object &freed outside try ... finally'
+          TabOrder = 0
+        end
+        object cbInspRaiseCast: TCheckBox
+          Tag = 1
+          Left = 9
+          Top = 38
+          Width = 600
+          Height = 19
+          Caption = '&raise of a typecast, not of a new exception'
+          TabOrder = 1
+        end
+        object cbInspFormatArgs: TCheckBox
+          Tag = 2
+          Left = 9
+          Top = 58
+          Width = 600
+          Height = 19
+          Caption = 'Form&at''s arguments not as its format says'
+          TabOrder = 2
+        end
+        object cbInspEmptyExcept: TCheckBox
+          Tag = 3
+          Left = 9
+          Top = 78
+          Width = 600
+          Height = 19
+          Caption = 'An empty e&xcept block (without a comment)'
+          TabOrder = 3
+        end
+      end
+      object gbInspCorrect: TGroupBox
+        Left = 9
+        Top = 145
+        Width = 620
+        Height = 105
+        Caption = ' Correctness '
+        TabOrder = 2
+        object cbInspResultNotSet: TCheckBox
+          Tag = 4
+          Left = 9
+          Top = 18
+          Width = 600
+          Height = 19
+          Caption = 'A function that never sets its Res&ult'
+          TabOrder = 0
+        end
+        object cbInspMissingInherited: TCheckBox
+          Tag = 5
+          Left = 9
+          Top = 38
+          Width = 600
+          Height = 19
+          Caption = 'An override of a constructor, destructor, Loaded ... without &inherited'
+          TabOrder = 1
+        end
+        object cbInspDestroyCalled: TCheckBox
+          Tag = 6
+          Left = 9
+          Top = 58
+          Width = 600
+          Height = 19
+          Caption = '&Destroy called instead of Free'
+          TabOrder = 2
+        end
+        object cbInspExitInFinally: TCheckBox
+          Tag = 7
+          Left = 9
+          Top = 78
+          Width = 600
+          Height = 19
+          Caption = 'E&xit, Break or Continue in a finally block'
+          TabOrder = 3
+        end
+      end
+      object gbInspStyle: TGroupBox
+        Left = 9
+        Top = 256
+        Width = 620
+        Height = 105
+        Caption = ' Style '
+        TabOrder = 3
+        object cbInspCompareBool: TCheckBox
+          Tag = 8
+          Left = 9
+          Top = 18
+          Width = 600
+          Height = 19
+          Caption = 'A &Boolean compared with True or False'
+          TabOrder = 0
+        end
+        object cbInspSelfAssign: TCheckBox
+          Tag = 9
+          Left = 9
+          Top = 38
+          Width = 600
+          Height = 19
+          Caption = 'A name assigned to it&self'
+          TabOrder = 1
+        end
+        object cbInspEmptyStatement: TCheckBox
+          Tag = 10
+          Left = 9
+          Top = 58
+          Width = 600
+          Height = 19
+          Caption = 'An empty &statement after then, do or else'
+          TabOrder = 2
+        end
+        object cbInspWith: TCheckBox
+          Tag = 11
+          Left = 9
+          Top = 78
+          Width = 600
+          Height = 19
+          Caption = 'A &with statement'
+          TabOrder = 3
+        end
+      end
+      object lblInspectionsNote: TLabel
+        Left = 9
+        Top = 367
+        Width = 620
+        Height = 30
+        AutoSize = False
+        Caption = 
+          'The warnings are underlined in the editor theme''s Warnings colour (Color page, Highlighting) and listed in the Error List; Alt+Enter offers a quick fix where there is one.'
+        WordWrap = True
       end
     end
   end

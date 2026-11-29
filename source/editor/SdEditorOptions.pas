@@ -72,6 +72,9 @@ type
     CodeLensPlace: Integer;         // ... where its counts go: CodeLensByKind, CodeLensAbove, CodeLensLineEnd
     ParamNames: Boolean;            // D7 Studio's own: the parameter names before a call's arguments (SdParamNames)
     CompleteAllUnits: Boolean;      // D7 Studio's own: completion offers the names of the units not used, adding the unit (SdUnitIndex)
+    OverrideMarks: Boolean;         // D7 Studio's own: the gutter's markers of overriding and overridden methods (SdTypeHierarchy)
+    Inspections: Boolean;           // D7 Studio's own: Error Insight's warnings, the code inspections (SdInspect) ...
+    InspectionsOff: string;         // ... those turned off: their keys, ',' between them
     { D7 Studio's own }
     ShowLineNumbers, ShowFolding, ShowChangeBars, HighlightBraces, HighlightOccurrences: Boolean;
     SparseLineNumbers: Boolean;     // ... the numbers of line 1, every 5th line and the caret's, dots between (TSciEdit.UpdateLineMarks)
@@ -290,6 +293,9 @@ begin
   O.CodeLensPlace := CodeLensByKind;
   O.ParamNames := False;
   O.CompleteAllUnits := True;
+  O.OverrideMarks := True;
+  O.Inspections := True;
+  O.InspectionsOff := '';
   O.ShowLineNumbers := True;
   O.SparseLineNumbers := True;
   O.ShowFolding := True;
@@ -482,6 +488,9 @@ begin
     OptInt('CodeLensPlace', O.CodeLensPlace, -1),
     OptFlag('ParamNames', O.ParamNames, -1),
     OptFlag('CompleteAllUnits', O.CompleteAllUnits, -1),
+    OptFlag('OverrideMarks', O.OverrideMarks, -1),
+    OptFlag('Inspections', O.Inspections, -1),
+    OptStr('InspectionsOff', O.InspectionsOff, -1),
     OptFlag('Identifiers', O.HighlightIdentifiers, -1),
     OptFlag('Blocks', O.HighlightBlocks, -1),
     OptFlag('RainbowBrackets', O.RainbowBrackets, -1),
@@ -957,6 +966,8 @@ begin
     eeScrollBar: Result := clDefault;
     eeBraceMatch: if Dark then Result := $0000D7FF else Result := clBlue;
     eeBraceBad: Result := clRed;
+    { Error Insight's warnings: amber }
+    eeWarning: if Dark then Result := $003CB4FF else Result := $00008AD6;
     eeWordMatch: Result := ElementFore(C, eeBraceMatch);
     eeRainbow1..eeRainbow3: Result := RainbowDefaults[Dark, E];
     eeHotLink, eeSelection, eeSearchMatch: Result := LightDark[Dark][E].Fore;
@@ -965,6 +976,9 @@ begin
     eeDisabledBreak: Result := DelphiDefaultColor(deDisabledBreak, False);
     eeInvalidBreak: Result := DelphiDefaultColor(deInvalidBreak, False);
     eeErrorLine: Result := DelphiDefaultColor(deErrorLine, False);
+    { the values of a stop: blue, a changed one red, of today's debuggers }
+    eeInlineValue: if Dark then Result := $00F0BE78 else Result := $00AA6400;
+    eeInlineValueChanged: if Dark then Result := $006E6EF0 else Result := $001E1EC8;
     eeCompProcedure..eeCompAbstract: Result := LightDark[UIIsDark(ElementBack(C, eeCompletion))][E].Fore;
   else
     Result := Fg;          // the caret, the completion list's text

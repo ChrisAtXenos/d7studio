@@ -27,7 +27,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls,
-  ExtCtrls, CheckLst, ActnList, SdEditorThemes, SdEditorOptions, SdSciEdit;
+  ExtCtrls, CheckLst, ActnList, SdEditorThemes, SdEditorOptions, SdSciEdit, SdInspect;
 
 type
   TEditorOptionsFrame = class(TFrame)
@@ -158,6 +158,25 @@ type
     cbFadeUnused: TCheckBox;
     cbCodeLens: TCheckBox;
     cbParamNames: TCheckBox;
+    cbOverrideMarks: TCheckBox;
+    tsInspections: TTabSheet;
+    cbInspections: TCheckBox;
+    gbInspBugs: TGroupBox;
+    cbInspFreeOutsideTry: TCheckBox;
+    cbInspRaiseCast: TCheckBox;
+    cbInspFormatArgs: TCheckBox;
+    cbInspEmptyExcept: TCheckBox;
+    gbInspCorrect: TGroupBox;
+    cbInspResultNotSet: TCheckBox;
+    cbInspMissingInherited: TCheckBox;
+    cbInspDestroyCalled: TCheckBox;
+    cbInspExitInFinally: TCheckBox;
+    gbInspStyle: TGroupBox;
+    cbInspCompareBool: TCheckBox;
+    cbInspSelfAssign: TCheckBox;
+    cbInspEmptyStatement: TCheckBox;
+    cbInspWith: TCheckBox;
+    lblInspectionsNote: TLabel;
     cbCompleteAllUnits: TCheckBox;
     lbCodeLensPlace: TLabel;
     cbCodeLensPlace: TComboBox;
@@ -222,6 +241,7 @@ type
     procedure DisplaySwitchClick(Sender: TObject);
     procedure chkFoldingClick(Sender: TObject);
     procedure cbCodeLensClick(Sender: TObject);
+    procedure InspectionsClick(Sender: TObject);
     procedure cbMinimapChange(Sender: TObject);
   private
     FOpts: TEditorOptions;            // the values being edited
@@ -233,6 +253,7 @@ type
     FSampleReady: Boolean;            // its text and its marks are there
     FSampleBold: TFont;               // the completion list sample's bold font
     FLoading: Boolean;
+    function InspectionBox(K: TInspection): TCheckBox;
     procedure LoadControls;
     procedure SaveControls;
     procedure ShowFileType(Index: Integer);
@@ -343,6 +364,7 @@ const
   SampleModifiedLine = 24;
   SampleAsmLine = 25;        // MOV Number,AX
   SampleUnusedLine = 31;     // procedure Helper: unused code
+  SampleTitleLine = 21;      // Application.Title := S: a warning
   SampleMargin = 40;
   SampleCustom = 'Assert';   // the sample's Custom identifiers         // the right margin's column in the sample: in view
   { the sample's names by kind, as code insight finds them in a unit (the editor page's) }
@@ -509,6 +531,7 @@ end;
 procedure TEditorOptionsFrame.LoadControls;
 var
   I: Integer;
+  K: TInspection;
 begin
   FLoading := True;
   try
@@ -585,6 +608,11 @@ begin
   if cbCodeLensPlace.ItemIndex < 0 then cbCodeLensPlace.ItemIndex := CodeLensByKind;
   cbCodeLensClick(nil);
   cbParamNames.Checked := FOpts.ParamNames;
+  cbOverrideMarks.Checked := FOpts.OverrideMarks;
+  cbInspections.Checked := FOpts.Inspections;
+  for K := Low(TInspection) to High(TInspection) do
+    InspectionBox(K).Checked := K in InspectionsFromText(FOpts.InspectionsOff);
+  InspectionsClick(nil);
   cbParamNames.Enabled := SciInlineHintsSupported;     // a stock Scintilla.dll cannot show them
   cbCompleteAllUnits.Checked := FOpts.CompleteAllUnits;
     DelayAmount.Position := FOpts.CodeDelay;
@@ -613,6 +641,9 @@ begin
 end;
 
 procedure TEditorOptionsFrame.SaveControls;
+var
+  K: TInspection;
+  Insp: TInspections;
 begin
   FOpts.InsertMode := eoInsert.Checked;
   FOpts.CursorThroughTabs := eoCursorInTabs.Checked;
@@ -666,6 +697,12 @@ begin
   FOpts.CodeLens := cbCodeLens.Checked;
   FOpts.CodeLensPlace := cbCodeLensPlace.ItemIndex;
   FOpts.ParamNames := cbParamNames.Checked;
+  FOpts.OverrideMarks := cbOverrideMarks.Checked;
+  FOpts.Inspections := cbInspections.Checked;
+  Insp := [];
+  for K := Low(TInspection) to High(TInspection) do
+    if InspectionBox(K).Checked then Include(Insp, K);
+  FOpts.InspectionsOff := InspectionsText(Insp);
   FOpts.CompleteAllUnits := cbCompleteAllUnits.Checked;
   FOpts.CodeDelay := DelayAmount.Position;
   FOpts.HighlightBraces := chkBrackets.Checked;
@@ -1352,8 +1389,12 @@ begin
   FSample.FillIndicator(IND_LINKTEXT, P, 7);
   { a routine nothing calls: its heading faded }
   FSample.FillIndicator(IND_UNUSED, FSample.PosFromLine(SampleUnusedLine), Length('procedure Helper;'));
+  { a warning (Error Insight's code inspections) }
+  FSample.FillIndicator(IND_WARNING, LinePos(SampleTitleLine, 'Application'), Length('Application.Title'));
   { a lens above the first routine }
   FSample.ShowLenses([SampleHeadLine - 1], [LensText(1)], [False], 1);
+  { the values of a stop at the ends of the lines: a changed one on the execution point's line }
+  FSample.ShowLineValues([SampleForLine, SampleExecLine], ['I = 3, Number = 123456', 'X = 4'], [False, True], 2);
   { the selected word Number and its other places }
   FSample.FillIndicator(IND_OCCURRENCE, LinePos(SampleDeclLine, 'Number'), 6);
   FSample.FillIndicator(IND_OCCURRENCE, LinePos(SampleCallLine, 'Number', 2), 6);
@@ -1461,6 +1502,37 @@ begin
   cbCodeLensPlace.Enabled := cbCodeLens.Checked;
 end;
 
+{ the Inspections page: an inspection's check box, the one of its groups whose Tag is the inspection }
+function TEditorOptionsFrame.InspectionBox(K: TInspection): TCheckBox;
+var
+  I, J: Integer;
+  G: TWinControl;
+begin
+  for I := 0 to tsInspections.ControlCount - 1 do
+    if tsInspections.Controls[I] is TGroupBox then
+    begin
+      G := TWinControl(tsInspections.Controls[I]);
+      for J := 0 to G.ControlCount - 1 do
+        if (G.Controls[J] is TCheckBox) and (G.Controls[J].Tag = Ord(K)) then
+        begin
+          Result := TCheckBox(G.Controls[J]);
+          Exit;
+        end;
+    end;
+  Result := nil;
+end;
+
+{ the inspections' check boxes and their groups follow Code inspections }
+procedure TEditorOptionsFrame.InspectionsClick(Sender: TObject);
+var
+  K: TInspection;
+begin
+  gbInspBugs.Enabled := cbInspections.Checked;
+  gbInspCorrect.Enabled := cbInspections.Checked;
+  gbInspStyle.Enabled := cbInspections.Checked;
+  for K := Low(TInspection) to High(TInspection) do InspectionBox(K).Enabled := cbInspections.Checked;
+end;
+
 { a row of the list's sample chooses its kind's element (the list's ground: Completion list,
   chosen in the tree, which keeps the keyboard); the list keeps no row chosen, so that a click on
   the same row chooses it again }
@@ -1510,6 +1582,10 @@ begin
       if Place(FSample.CaretLine, FSample.CaretPos) then Exit;
     eeIndentGuide:
       if Place(SampleBeginLine + 1, FSample.PosFromLine(SampleBeginLine + 1)) then Exit;
+    eeInlineValue:
+      if Place(SampleForLine, FSample.PosFromLine(SampleForLine)) then Exit;
+    eeInlineValueChanged:
+      if Place(SampleExecLine, FSample.PosFromLine(SampleExecLine)) then Exit;
     eeGutter, eeRightMargin, eeFolding, eeScrollBar, eeCodeLens, eeCompletion..eeCompAbstract:
       Exit;
   else
@@ -1541,6 +1617,11 @@ begin
   case Margin of
     SampleScrollBar: begin Result := eeScrollBar; Exit; end;
     SampleLens: begin Result := eeCodeLens; Exit; end;
+    SampleValues:
+      begin
+        if Line = SampleExecLine then Result := eeInlineValueChanged else Result := eeInlineValue;
+        Exit;
+      end;
     MARGIN_NUMBERS, MARGIN_SYMBOLS: begin Result := eeGutter; Exit; end;
     MARGIN_FOLD: begin Result := eeFolding; Exit; end;
     MARGIN_HISTORY:
@@ -1576,6 +1657,7 @@ begin
   else if Ind(IND_OCCURRENCE) then Result := eeOccurrence
   else if Ind(IND_LINK) then Result := eeHotLink
   else if Ind(IND_UNUSED) then Result := eeUnused
+  else if Ind(IND_WARNING) then Result := eeWarning
   else if FSample.CharAt(Pos) = #9 then Result := eeBlanks
   else
   begin

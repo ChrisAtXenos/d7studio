@@ -34,7 +34,7 @@ const
   MARGIN_FOLD = 3;
   { symbol markers (higher numbers are drawn on top) }
   MK_BOOKMARK0 = 0;          // 0..9
-  MK_CODEDOT = 10;
+  MK_OVERRIDE = 10;          // a method that overrides an ancestor's or is overridden (TEditorPage.ShowOverrideMarks)
   MK_BREAK_INVALID = 11;
   MK_BREAK_DISABLED = 12;
   MK_BREAK = 13;
@@ -57,7 +57,8 @@ const
   IND_ERROR = 11;
   IND_UNUSED = 12;           // code nothing uses, faded (ShowUnused; Unused code of the Color page)
   IND_LINKTEXT = 13;         // blue text of the Ctrl+hover link (IND_LINK is its underline)
-                             // 14 .. 16: free
+  IND_WARNING = 14;          // Error Insight's warnings, the code inspections (ShowWarnings): a wavy line
+                             // 15 .. 16: free
   IND_LINEFORE = 17;         // the text colour of a marked line - the execution point's, a breakpoint's, the
                              // error line's (Color page): the colour its value (SC_INDICFLAG_VALUEFORE)
   IND_BLOCK = 18;           // the block kept by Persistent blocks (WordStar's Ctrl+K B / K)
@@ -112,9 +113,17 @@ const
   STYLE_FLOW_WORD = 220;
   STYLE_FLOW_IDENT = 221;
   STYLE_CUSTOM = 222;
+  { the values of the variables at the ends of the lines while the program is stopped (ShowLineValues): the Inline
+    values colour, the Changed inline values colour on a line where a value changed since the last stop }
+  STYLE_LINE_VALUES = 223;
+  STYLE_LINE_VALUES_CHANGED = 224;
+  { ... on a line with a band (LineBands: the execution point, an error line, a breakpoint) in the band's text colour,
+    a changed one bold: STYLE_LINE_VALUES_BAND + 2 * band (+ 1 changed) }
+  STYLE_LINE_VALUES_BAND = 225;
   RainbowColours = 3;
   SampleScrollBar = -2;      // TSciSampleClickEvent's Margin of a scroll bar
   SampleLens = -3;           // ... of a lens (its line: the lens's)
+  SampleValues = -4;         // ... of the values at a line's end (its line)
 
 type
   { a match of a search (TSciEdit.FindMatches): its place in the text as it was, its replacement }
@@ -338,6 +347,18 @@ type
     FDiffMarginChars: Integer;   // ... the characters of its margin text
     FInset: TSciInset;           // the control laid into the text under one of its lines (nil: none)
     FHideAnnotations: Boolean;   // its window shows no annotation lines (HideAnnotations)
+    { the notes at the lines' ends: Code Lens's (ShowLenses) and the values of a stop (ShowLineValues), one note a
+      line - the values first (WriteLineNotes) }
+    FLensEndLines: array of Integer;
+    FLensEndTexts: array of string;
+    FValueLines: array of Integer;
+    FValueTexts: array of string;
+    FValueChanged: array of Boolean;
+    procedure WriteLineNotes;
+    function LensEndText(Line: Integer): string;
+    function LineValueIndex(Line: Integer): Integer;
+    function LineRowAt(X, Y: Integer; out Line, Sub, Wraps: Integer): Boolean;
+    function LineNoteLeft(Line: Integer; out Style: Integer): Integer;
     function AnnotationOf(Msg: Cardinal; Line: Integer): string;
     { the control laid into the text, while it lies in the window that shows the editor: placed again /
       dismissed, as it lies in window W }
@@ -474,6 +495,10 @@ type
     procedure SetupMarkers;
     procedure SetupDiffMargins;
     procedure DiffStyle(Style: Integer; Fore, Back: TColor; Italic: Boolean = False);
+    procedure ShowProblems(Ind: Integer; const Starts, Lens: array of Integer; Count: Integer);
+    function ProblemAt(Ind, Pos: Integer; out S, E: Integer): Integer;
+    procedure ElementNoteStyle(Style: Integer; E: TEditorElement; Fore: TColor; Bold: Boolean);
+    function LineValuesStyle(K: Integer): Integer;
     procedure SetDiffView(Value: Boolean);
     procedure SetDiffMarginChars(Value: Integer);
     procedure StyleSet(Style: Integer; Fore, Back: TColor; Bold: Boolean = False; Italic: Boolean = False;
@@ -693,8 +718,8 @@ type
     function Blocks: TPasBlocks;
     { the ranges of an indicator, 'start-end start-end ...' (tests) }
     function IndicatorRanges(Ind: Integer): string;
-    { an indicator (IND_...) on a range of the text, off a range, and off the whole text }
-    procedure FillIndicator(Ind, Pos, Len: Integer);
+    { an indicator (IND_...) on a range of the text with a value, off a range, and off the whole text }
+    procedure FillIndicator(Ind, Pos, Len: Integer; Value: Integer = 1);
     procedure ClearIndicatorRange(Ind, Pos, Len: Integer);
     procedure ClearIndicator(Ind: Integer);
     { Error Insight: the errors' places under the wavy line (IND_ERROR) and in the scroll bar's
@@ -703,6 +728,9 @@ type
     procedure ShowErrors(const Starts, Lens: array of Integer; Count: Integer);
     { the error whose range Pos is in: its index in ShowErrors' order (-1: none) and its range }
     function ErrorAt(Pos: Integer; out S, E: Integer): Integer;
+    { Error Insight's warnings (the code inspections) as its errors are, under a wavy line of their own (IND_WARNING) }
+    procedure ShowWarnings(const Starts, Lens: array of Integer; Count: Integer);
+    function WarningAt(Pos: Integer; out S, E: Integer): Integer;
     { the code nothing uses (Error Insight's hints) drawn faded (IND_UNUSED), range K that of hint
       Hints[K] (UnusedAt); Count 0 takes it away }
     procedure ShowUnused(const Starts, Lens, Hints: array of Integer; Count: Integer);
@@ -714,6 +742,19 @@ type
       Count: Integer);
     { the lens at client X, Y (its text, not the blanks before it): its line, whether at the line's end }
     function LensAt(X, Y: Integer; out Line: Integer; out AtEnd: Boolean): Boolean;
+    { the values of a stop: Texts[K] at the end of line Lines[K], in the Changed inline values colour where
+      Changed[K], else the Inline values colour, before a lens at the same line's end; in place of those there were
+      (Count 0: none) }
+    procedure ShowLineValues(const Lines: array of Integer; const Texts: array of string;
+      const Changed: array of Boolean; Count: Integer);
+    { the text of the values at line Line's end ('' none) }
+    function LineValues(Line: Integer): string;
+    { the values at client X, Y (their text): their line }
+    function LineValuesAt(X, Y: Integer; out Line: Integer): Boolean;
+    { the margin at client X (MARGIN_NUMBERS ... MARGIN_FOLD; -1: the text) }
+    function MarginAt(X: Integer): Integer;
+    { the values' notes as <line>: <text>; (1-based, '*' after a changed one's line), for the state dump }
+    function LineValuesDump: string;
     { the control laid into the text under one of its lines (TSciInset.Insert; nil: none) }
     property Inset: TSciInset read FInset;
     { a second view of Source's document: the text, its undo history, styles, markers and indicators are
@@ -2680,9 +2721,22 @@ end;
 { a press of the left button on a sample, for OnSampleClick: its margin by the margins' widths
   (left to right in their order), else the text's character under it (none beyond a line's
   end), and its line }
+function TSciEdit.MarginAt(X: Integer): Integer;
+var
+  M, Right: Integer;
+begin
+  Result := -1;
+  Right := 0;
+  for M := MARGIN_NUMBERS to MARGIN_FOLD do
+  begin
+    Inc(Right, Sci(SCI_GETMARGINWIDTHN, M));
+    if (Result < 0) and (X < Right) then Result := M;
+  end;
+end;
+
 procedure TSciEdit.SampleClicked(X, Y: Integer);
 var
-  M, Right, Margin, P, Line: Integer;
+  Margin, P, Line: Integer;
   AtEnd: Boolean;
 begin
   if not Assigned(FOnSampleClick) then Exit;
@@ -2691,13 +2745,12 @@ begin
     FOnSampleClick(Self, -1, Line, SampleLens);
     Exit;
   end;
-  Margin := -1;
-  Right := 0;
-  for M := MARGIN_NUMBERS to MARGIN_FOLD do
+  if LineValuesAt(X, Y, Line) then
   begin
-    Inc(Right, Sci(SCI_GETMARGINWIDTHN, M));
-    if (Margin < 0) and (X < Right) then Margin := M;
+    FOnSampleClick(Self, -1, Line, SampleValues);
+    Exit;
   end;
+  Margin := MarginAt(X);
   Line := LineFromPos(Sci(SCI_POSITIONFROMPOINT, X, Y));
   if Margin < 0 then P := Sci(SCI_POSITIONFROMPOINTCLOSE, X, Y) else P := -1;
   FOnSampleClick(Self, P, Line, Margin);
@@ -4371,9 +4424,11 @@ const
   MaxBlocksText = 8 * 1024 * 1024; // a larger text gets no block structure
   MaxMarks = 20000;                // the scroll bar's markers gathered at most
 
-procedure TSciEdit.FillIndicator(Ind, Pos, Len: Integer);
+{ the value after the indicator: choosing the current indicator sets Scintilla's fill value back to 1 }
+procedure TSciEdit.FillIndicator(Ind, Pos, Len, Value: Integer);
 begin
   Sci(SCI_SETINDICATORCURRENT, Ind);
+  Sci(SCI_SETINDICATORVALUE, Value);
   Sci(SCI_INDICATORFILLRANGE, Pos, Len);
 end;
 
@@ -4403,18 +4458,27 @@ begin
     if P > N then P := N;
     if P + L > N then L := N - P;
     if (P < 0) or (L <= 0) then Continue;
-    if Length(Values) > 0 then Sci(SCI_SETINDICATORVALUE, Values[K] + 1) else Sci(SCI_SETINDICATORVALUE, K + 1);
-    FillIndicator(Ind, P, L);
+    if Length(Values) > 0 then FillIndicator(Ind, P, L, Values[K] + 1) else FillIndicator(Ind, P, L, K + 1);
   end;
-  Sci(SCI_SETINDICATORVALUE, 1);      // the value every other fill takes
 end;
 
 procedure TSciEdit.ShowErrors(const Starts, Lens: array of Integer; Count: Integer);
+begin
+  ShowProblems(IND_ERROR, Starts, Lens, Count);
+end;
+
+procedure TSciEdit.ShowWarnings(const Starts, Lens: array of Integer; Count: Integer);
+begin
+  ShowProblems(IND_WARNING, Starts, Lens, Count);
+end;
+
+{ the ranges of errors or warnings (Ind) under their wavy line, range K's value K + 1; the scroll bar's markers }
+procedure TSciEdit.ShowProblems(Ind: Integer; const Starts, Lens: array of Integer; Count: Integer);
 var
   None: array of Integer;
 begin
   if not Ready then Exit;
-  FillRanges(IND_ERROR, Starts, Lens, None, Count);
+  FillRanges(Ind, Starts, Lens, None, Count);
   FMarksDirty := True;
   MarksChanged;
 end;
@@ -4429,14 +4493,25 @@ end;
 
 function TSciEdit.ErrorAt(Pos: Integer; out S, E: Integer): Integer;
 begin
+  Result := ProblemAt(IND_ERROR, Pos, S, E);
+end;
+
+function TSciEdit.WarningAt(Pos: Integer; out S, E: Integer): Integer;
+begin
+  Result := ProblemAt(IND_WARNING, Pos, S, E);
+end;
+
+{ the error or warning (Ind) under Pos: its index (-1: none), its range }
+function TSciEdit.ProblemAt(Ind, Pos: Integer; out S, E: Integer): Integer;
+begin
   S := Pos;
   E := Pos;
   Result := -1;
   if not Ready or (Pos < 0) or (Pos >= TextLength) then Exit;
-  Result := Sci(SCI_INDICATORVALUEAT, IND_ERROR, Pos) - 1;
+  Result := Sci(SCI_INDICATORVALUEAT, Ind, Pos) - 1;
   if Result < 0 then Exit;
-  S := Sci(SCI_INDICATORSTART, IND_ERROR, Pos);
-  E := Sci(SCI_INDICATOREND, IND_ERROR, Pos);
+  S := Sci(SCI_INDICATORSTART, Ind, Pos);
+  E := Sci(SCI_INDICATOREND, Ind, Pos);
 end;
 
 { the next range of an indicator from P on: P its start, E its end; False when there is none
@@ -5090,6 +5165,7 @@ begin
   Ranges(IND_IDENT, ElementFore(C, eeBraceMatch));
   Ranges(IND_IDENTDECL, ElementFore(C, eeBraceMatch));
   Markers(RightMask, mlRight);
+  Ranges(IND_WARNING, ElementFore(C, eeWarning), mlRight);
   Ranges(IND_ERROR, ErrorMarkColor(C), mlRight);
 end;
 
@@ -5807,17 +5883,14 @@ begin
       end;
     if FSyncCount = 0 then Exit;
     ClearIndicator(IND_SYNC);
-    Sci(SCI_SETINDICATORCURRENT, IND_SYNC);
     for K := 0 to N - 1 do
     begin
       W := System.Copy(Text, Starts[K] + 1, Lens[K]);
       if Pascal then W := UpperCase(W);
       I := Integer(Names.Objects[Names.IndexOf(W)]);
       if I >= 0 then Continue;
-      Sci(SCI_SETINDICATORVALUE, -I);
-      Sci(SCI_INDICATORFILLRANGE, A + Starts[K], Lens[K]);
+      FillIndicator(IND_SYNC, A + Starts[K], Lens[K], -I);
     end;
-    Sci(SCI_SETINDICATORVALUE, 1);
   finally
     Names.Free;
   end;
@@ -5853,10 +5926,7 @@ begin
     while (B < E.TextLength) and IdentTab[E.CharAt(B)] do Inc(B);
     if B > A then
     begin
-      E.Sci(SCI_SETINDICATORCURRENT, IND_SYNC);
-      E.Sci(SCI_SETINDICATORVALUE, E.FSyncGroup + 1);
-      E.Sci(SCI_INDICATORFILLRANGE, A, B - A);
-      E.Sci(SCI_SETINDICATORVALUE, 1);
+      E.FillIndicator(IND_SYNC, A, B - A, E.FSyncGroup + 1);
     end;
   end;
   SyncRuns(E, S, En, V, N);
@@ -6767,7 +6837,7 @@ end;
 procedure TSciEdit.MarkerChanged(Marker: Integer);
 begin
   if Marker >= MK_BREAK_INVALID_LINE then RefreshLineColours;   // (it sets FLineMarks)
-  if Marker <> MK_CODEDOT then
+  if Marker <> MK_OVERRIDE then
   begin
     FMarksDirty := True;
     ScheduleIdle;
@@ -6806,16 +6876,26 @@ begin
   if Ready then Result := Sci(SCI_MARKERNEXT, FromLine, Mask) else Result := -1;
 end;
 
-{ The text of a marked line in its kind's colour (the Color page): the execution point before
-  the error line before the breakpoints, as the line's background (the last marker drawn). }
-procedure TSciEdit.RefreshLineColours;
 const
-  Elements: array[0..4] of TEditorElement = (eeExecutionPoint, eeErrorLine, eeEnabledBreak,
+  { the lines with a band, by the marker that draws it - the execution point before the error line before the
+    breakpoints, as the line's background (the last marker drawn) -, and the elements of their colours }
+  LineBandElements: array[0..4] of TEditorElement = (eeExecutionPoint, eeErrorLine, eeEnabledBreak,
     eeDisabledBreak, eeInvalidBreak);
-  Marks: array[0..4] of Integer = (MK_EXEC_LINE, MK_ERROR_LINE, MK_BREAK_LINE,
+  LineBandMarks: array[0..4] of Integer = (MK_EXEC_LINE, MK_ERROR_LINE, MK_BREAK_LINE,
     MK_BREAK_DISABLED_LINE, MK_BREAK_INVALID_LINE);
+
+{ the band of a line's markers M (LineBandMarks' index; -1: none) }
+function LineBand(M: Integer): Integer;
+begin
+  Result := 0;
+  while (Result <= High(LineBandMarks)) and (M and (1 shl LineBandMarks[Result]) = 0) do Inc(Result);
+  if Result > High(LineBandMarks) then Result := -1;
+end;
+
+{ The text of a marked line in its band's colour (the Color page); the values at its end too }
+procedure TSciEdit.RefreshLineColours;
 var
-  L, S, E, K, M: Integer;
+  L, S, E, K: Integer;
 begin
   FLineForeDirty := False;
   ClearIndicator(IND_LINEFORE);
@@ -6823,23 +6903,18 @@ begin
   FLineMarks := L >= 0;      // the lines' markers as they are now (deleted lines take theirs along)
   while L >= 0 do
   begin
-    M := Sci(SCI_MARKERGET, L);
+    K := LineBand(Sci(SCI_MARKERGET, L));
     S := PosFromLine(L);
     E := LineEndPos(L);
-    for K := 0 to High(Marks) do
-      if M and (1 shl Marks[K]) <> 0 then
-      begin
-        if E > S then
-        begin
-          { one indicator for every kind of line: the colour is the range's value }
-          Sci(SCI_SETINDICATORVALUE, SC_INDICVALUEBIT or SciColor(ElementFore(EditorOptions.Colors, Elements[K])));
-          FillIndicator(IND_LINEFORE, S, E - S);
-          Sci(SCI_SETINDICATORVALUE, 1);
-        end;
-        Break;
-      end;
+    if (K >= 0) and (E > S) then
+    begin
+      { one indicator for every kind of line: the colour is the range's value }
+      FillIndicator(IND_LINEFORE, S, E - S,
+        SC_INDICVALUEBIT or SciColor(ElementFore(EditorOptions.Colors, LineBandElements[K])));
+    end;
     L := MarkerNext(L + 1, MK_LINE_MASK);
   end;
+  if Length(FValueLines) > 0 then WriteLineNotes;
 end;
 
 procedure TSciEdit.ShowUnused(const Starts, Lens, Hints: array of Integer; Count: Integer);
@@ -6875,23 +6950,124 @@ begin
   TopDoc := Sci(SCI_DOCLINEFROMVISIBLE, Top);
   TopSub := Top - Sci(SCI_VISIBLEFROMDOCLINE, TopDoc);
   Sci(SCI_ANNOTATIONCLEARALL);
-  Sci(SCI_EOLANNOTATIONCLEARALL);
+  SetLength(FLensEndLines, 0);
+  SetLength(FLensEndTexts, 0);
   for I := 0 to Count - 1 do
     if AtEnd[I] then
     begin
-      SciS(SCI_EOLANNOTATIONSETTEXT, Lines[I], Texts[I]);
-      Sci(SCI_EOLANNOTATIONSETSTYLE, Lines[I], STYLE_CODE_LENS);
+      SetLength(FLensEndLines, Length(FLensEndLines) + 1);
+      SetLength(FLensEndTexts, Length(FLensEndLines));
+      FLensEndLines[High(FLensEndLines)] := Lines[I];
+      FLensEndTexts[High(FLensEndTexts)] := Texts[I];
     end
     else
     begin
       SciS(SCI_ANNOTATIONSETTEXT, Lines[I], Texts[I]);
       Sci(SCI_ANNOTATIONSETSTYLE, Lines[I], STYLE_CODE_LENS);
     end;
+  WriteLineNotes;
   { the room of a control laid into the text went with the annotations: written again before its line's lens }
   if FInset <> nil then FInset.WriteRoom;
   if TopSub >=Sci(SCI_WRAPCOUNT, TopDoc) + Sci(SCI_ANNOTATIONGETLINES, TopDoc) then TopSub := 0;
   I := Sci(SCI_VISIBLEFROMDOCLINE, TopDoc) + TopSub;
   if I <> Sci(SCI_GETFIRSTVISIBLELINE) then Sci(SCI_SETFIRSTVISIBLELINE, I);
+end;
+
+procedure TSciEdit.ShowLineValues(const Lines: array of Integer; const Texts: array of string;
+  const Changed: array of Boolean; Count: Integer);
+var
+  I: Integer;
+begin
+  if not Ready or ((Count = 0) and (Length(FValueLines) = 0)) then Exit;
+  SetLength(FValueLines, Count);
+  SetLength(FValueTexts, Count);
+  SetLength(FValueChanged, Count);
+  for I := 0 to Count - 1 do
+  begin
+    FValueLines[I] := Lines[I];
+    FValueTexts[I] := Texts[I];
+    FValueChanged[I] := Changed[I];
+  end;
+  WriteLineNotes;
+end;
+
+{ the index of Line in Lines (-1: none) }
+function IndexOfLine(const Lines: array of Integer; Line: Integer): Integer;
+begin
+  Result := High(Lines);
+  while (Result >= 0) and (Lines[Result] <> Line) do Dec(Result);
+end;
+
+{ the index of the values of line Line (-1: none) }
+function TSciEdit.LineValueIndex(Line: Integer): Integer;
+begin
+  Result := IndexOfLine(FValueLines, Line);
+end;
+
+function TSciEdit.LineValues(Line: Integer): string;
+var
+  I: Integer;
+begin
+  I := LineValueIndex(Line);
+  if I >= 0 then Result := FValueTexts[I] else Result := '';
+end;
+
+function TSciEdit.LineValuesDump: string;
+const
+  Mark: array[Boolean] of string = ('', '*');
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to High(FValueLines) do
+    Result := Result + Format('%d%s: %s;', [FValueLines[I] + 1, Mark[FValueChanged[I]], FValueTexts[I]]);
+end;
+
+{ the text of the lens at line Line's end ('' none) }
+function TSciEdit.LensEndText(Line: Integer): string;
+var
+  I: Integer;
+begin
+  I := IndexOfLine(FLensEndLines, Line);
+  if I >= 0 then Result := FLensEndTexts[I] else Result := '';
+end;
+
+const
+  LineNoteGap = '   ';   // between the values and a lens of the same line's note
+
+{ the notes at the lines' ends: a lens's in the Code lens colour, the values of a line in theirs with its lens after
+  them }
+procedure TSciEdit.WriteLineNotes;
+var
+  I, K: Integer;
+begin
+  Sci(SCI_EOLANNOTATIONCLEARALL);
+  for I := 0 to High(FLensEndLines) do
+    if LineValueIndex(FLensEndLines[I]) < 0 then
+    begin
+      SciS(SCI_EOLANNOTATIONSETTEXT, FLensEndLines[I], FLensEndTexts[I]);
+      Sci(SCI_EOLANNOTATIONSETSTYLE, FLensEndLines[I], STYLE_CODE_LENS);
+    end;
+  for K := 0 to High(FValueLines) do
+  begin
+    if (FValueLines[K] < 0) or (FValueLines[K] >= LineCount) then Continue;
+    if LensEndText(FValueLines[K]) <> '' then
+      SciS(SCI_EOLANNOTATIONSETTEXT, FValueLines[K], FValueTexts[K] + LineNoteGap + LensEndText(FValueLines[K]))
+    else
+      SciS(SCI_EOLANNOTATIONSETTEXT, FValueLines[K], FValueTexts[K]);
+    Sci(SCI_EOLANNOTATIONSETSTYLE, FValueLines[K], LineValuesStyle(K));
+  end;
+end;
+
+{ the style of the values K: on a line with a band in the band's text colour }
+function TSciEdit.LineValuesStyle(K: Integer): Integer;
+var
+  B: Integer;
+begin
+  B := LineBand(MarkerGet(FValueLines[K]));
+  if B >= 0 then Result := STYLE_LINE_VALUES_BAND + 2 * B + Ord(FValueChanged[K])
+  else if FValueChanged[K] then Result := STYLE_LINE_VALUES_CHANGED
+  else Result := STYLE_LINE_VALUES;
 end;
 
 { S without its first N lines (lines end in #10, an annotation's); '' when it has no more }
@@ -6928,14 +7104,14 @@ begin
   if N > 0 then Sci(Msg, Line, Integer(PChar(Result)));
 end;
 
-function TSciEdit.LensAt(X, Y: Integer; out Line: Integer; out AtEnd: Boolean): Boolean;
+{ the line of the display row at client Y (False: none, or left of the text): the row's place in it - Sub of its
+  Wraps rows, rows of annotations after them }
+function TSciEdit.LineRowAt(X, Y: Integer; out Line, Sub, Wraps: Integer): Boolean;
 var
-  H, Disp, Sub, Wraps, Lead, XA, XB, P: Integer;
-  T: string;
+  H, Disp: Integer;
 begin
   Result := False;
   Line := -1;
-  AtEnd := False;
   H := TextHeight;
   if not Ready or (H <= 0) or (Y < 0) or (X < TextAreaLeft) then Exit;
   Disp := Sci(SCI_GETFIRSTVISIBLELINE) + Y div H;
@@ -6943,6 +7119,40 @@ begin
   if (Line < 0) or (Line >= LineCount) then Exit;
   Sub := Disp - Sci(SCI_VISIBLEFROMDOCLINE, Line);
   Wraps := Sci(SCI_WRAPCOUNT, Line);
+  Result := True;
+end;
+
+{ where the text of line Line's note at its end begins (a blank or two after the line), and its style }
+function TSciEdit.LineNoteLeft(Line: Integer; out Style: Integer): Integer;
+var
+  I: Integer;
+begin
+  I := LineValueIndex(Line);
+  if I < 0 then Style := STYLE_CODE_LENS else Style := LineValuesStyle(I);
+  Result := Sci(SCI_POINTXFROMPOSITION, 0, LineEndPos(Line)) + 2 * SciS(SCI_TEXTWIDTH, Style, ' ');
+end;
+
+function TSciEdit.LineValuesAt(X, Y: Integer; out Line: Integer): Boolean;
+var
+  Sub, Wraps, XA, Style: Integer;
+  V: string;
+begin
+  Result := False;
+  if not LineRowAt(X, Y, Line, Sub, Wraps) or (Sub <> Wraps - 1) then Exit;
+  V := LineValues(Line);
+  if V = '' then Exit;
+  XA := LineNoteLeft(Line, Style);
+  Result := (X >= XA) and (X < XA + SciS(SCI_TEXTWIDTH, Style, V));
+end;
+
+function TSciEdit.LensAt(X, Y: Integer; out Line: Integer; out AtEnd: Boolean): Boolean;
+var
+  Sub, Wraps, Lead, XA, XB, P, Style: Integer;
+  T, V: string;
+begin
+  Result := False;
+  AtEnd := False;
+  if not LineRowAt(X, Y, Line, Sub, Wraps) then Exit;
   if Sub >= Wraps then
   begin
     { a line of its own below the line - the annotation's row under the pointer (rows of a control laid
@@ -6958,12 +7168,14 @@ begin
   end
   else if Sub = Wraps - 1 then
   begin
-    { a note after the line's end, a blank or two away from it }
-    T := AnnotationOf(SCI_EOLANNOTATIONGETTEXT, Line);
+    { a note after the line's end, a blank or two away from it: the lens after the values there are }
+    T := LensEndText(Line);
     if T = '' then Exit;
     AtEnd := True;
-    XA := Sci(SCI_POINTXFROMPOSITION, 0, LineEndPos(Line));
-    XB := XA + 2 * SciS(SCI_TEXTWIDTH, STYLE_CODE_LENS, ' ') + SciS(SCI_TEXTWIDTH, STYLE_CODE_LENS, T);
+    V := LineValues(Line);
+    XA := LineNoteLeft(Line, Style);
+    if V <> '' then Inc(XA, SciS(SCI_TEXTWIDTH, Style, V + LineNoteGap));
+    XB := XA + SciS(SCI_TEXTWIDTH, Style, T);
   end
   else
     Exit;
@@ -7536,7 +7748,7 @@ begin
   Modified := ThemeFore(eeModifiedLine);
   for I := 0 to 9 do
     DefineImageMarker(MK_BOOKMARK0 + I, IconRGBA(TSdIcon(Ord(iiBookmark0) + I)));
-  DefineImageMarker(MK_CODEDOT, IconRGBA(iiCodeDot));
+  DefineImageMarker(MK_OVERRIDE, IconRGBA(iiOverriding));
   DefineImageMarker(MK_BREAK_INVALID, IconRGBA(iiBreakInvalid));
   DefineImageMarker(MK_BREAK_DISABLED, IconRGBA(iiBreakDisabled));
   DefineImageMarker(MK_BREAK, IconRGBA(iiBreakpoint));
@@ -7577,6 +7789,8 @@ begin
   LineFore(IND_FINDTEXT, eeSearchMatch);
   Sci(SCI_INDICSETSTYLE, IND_ERROR, INDIC_SQUIGGLE);
   Sci(SCI_INDICSETFORE, IND_ERROR, SciColor(ErrorMarkColor(EditorOptions.Colors)));
+  Sci(SCI_INDICSETSTYLE, IND_WARNING, INDIC_SQUIGGLE);
+  Sci(SCI_INDICSETFORE, IND_WARNING, SciColor(ThemeFore(eeWarning)));
   Sci(SCI_INDICSETSTYLE, IND_LINEFORE, INDIC_TEXTFORE);
   Sci(SCI_INDICSETFLAGS, IND_LINEFORE, SC_INDICFLAG_VALUEFORE);
   LineFore(IND_UNUSED, eeUnused);
@@ -7603,8 +7817,15 @@ begin
   end;
   Sci(SCI_INDICSETSTYLE, IND_GUIDE, INDIC_HIDDEN);
   Sci(SCI_INDICSETSTYLE, IND_AUTOCLOSE, INDIC_HIDDEN);
-  { Code Lens: the editor's font in the Code lens colour on the text's ground }
+  { Code Lens: the editor's font in the Code lens colour on the text's ground; the values of a stop in theirs }
   DiffStyle(STYLE_CODE_LENS, ThemeFore(eeCodeLens), ThemeBack(eePlainText));
+  ElementNoteStyle(STYLE_LINE_VALUES, eeInlineValue, ThemeFore(eeInlineValue), False);
+  ElementNoteStyle(STYLE_LINE_VALUES_CHANGED, eeInlineValueChanged, ThemeFore(eeInlineValueChanged), False);
+  for I := 0 to High(LineBandElements) do
+  begin
+    ElementNoteStyle(STYLE_LINE_VALUES_BAND + 2 * I, eeInlineValue, ThemeFore(LineBandElements[I]), False);
+    ElementNoteStyle(STYLE_LINE_VALUES_BAND + 2 * I + 1, eeInlineValueChanged, ThemeFore(LineBandElements[I]), True);
+  end;
   if FHideAnnotations then Sci(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_HIDDEN)
   else Sci(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_STANDARD);
   Sci(SCI_EOLANNOTATIONSETVISIBLE, EOLANNOTATION_STANDARD);
@@ -7627,6 +7848,17 @@ begin
   Sci(SCI_STYLESETSIZE, Style, EditorOptions.FontSize);
   Sci(SCI_STYLESETCHARACTERSET, Style, Sci(SCI_STYLEGETCHARACTERSET, STYLE_DEFAULT));
   StyleSet(Style, Fore, Back, False, Italic);
+end;
+
+{ a note's style: the colour Fore on the text's ground, element E's font styles (Bold: bold in any case) }
+procedure TSciEdit.ElementNoteStyle(Style: Integer; E: TEditorElement; Fore: TColor; Bold: Boolean);
+var
+  C: TEditorColor;
+begin
+  C := EditorOptions.Colors[E];
+  DiffStyle(Style, Fore, ThemeBack(eePlainText), C.Italic);
+  Sci(SCI_STYLESETBOLD, Style, Ord(C.Bold or Bold));
+  Sci(SCI_STYLESETUNDERLINE, Style, Ord(C.Underline));
 end;
 
 { DiffView's one margin: text, as wide as DiffMarginChars digits in its style and a little room }

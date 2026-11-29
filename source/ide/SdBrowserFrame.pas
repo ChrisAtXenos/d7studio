@@ -282,8 +282,6 @@ end;
 
 procedure TSdBrowser.DetailsChanged;
 begin
-  if not Details and ((FLast = DetailTree) or (FLast = DetailList)) then
-    if View = ViewClasses then FLast := ClassTree else FLast := SymList;
   FillDetail;
 end;
 

@@ -11,6 +11,47 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.0.9.2] - 2026-11-29
+
+### Added
+
+- **Code editor**: Code inspections: Error Insight also warns about code that compiles but is likely wrong or unclear
+  - an object freed outside try ... finally, `raise` of a typecast, `Format` arguments that do not match the format,
+  an empty except block, a function that never sets its Result, an override without `inherited`, `Destroy` called
+  instead of `Free`, `Exit` in a finally block, a Boolean compared with True or False, a name assigned to itself, an
+  empty statement, `with`. Warnings get an amber wavy line and *[Warning]* rows in the Error List, several a quick fix
+  (Alt+Enter). The new *Editor Options ▸ Inspections* page turns them on or off, each one too; the colour is the
+  themes' new *Warnings* element.
+- **Code editor**: *Search ▸ Type Hierarchy* (Ctrl+H, also in the editor's menu) shows the class or interface at the
+  caret in the new *Type Hierarchy* view: its ancestors and the classes derived from it, its supertypes (with the
+  interfaces it implements) or its subtypes (an interface's implementing classes too), and beside the tree the chosen
+  type's members, marked where a method overrides or is overridden. Methods that override an ancestor's or are
+  overridden get an icon in the gutter; its tip names the methods and a click goes to them. *Editor Options ▸ Code
+  Insight ▸ Show override markers in the gutter* (on).
+- **Debugger**: While the program is stopped, the values of the variables each line names stand at the line's end -
+  from the routine's `begin` to the line it stopped on, for the frame the Call Stack shows: `I = 3, Limit = 5`, also
+  members, elements and dereferences such as `R.X`, `Items[I]` or `P^.Next`. A line where a value changed since the
+  last stop is drawn in another colour. *Tools ▸ Debugger Options ▸ General ▸ Show values inline* (on) and *Value
+  length*; the colours are the editor themes' *Inline values* and *Changed inline values*.
+
+### Fixed
+
+- **Code editor**: The text on the execution point's line, a breakpoint's line and the error line is drawn in the
+  foreground colour its element has in *Editor Options ▸ Color* again, in the editor and in the page's sample. It was
+  always black.
+- **Code editor**: The tip over an error that Error Insight underlines shows that error's message, and the tip over
+  faded unused code shows that code's hint. Before, they showed the file's first error or hint.
+- **IDE**: Design packages in Delphi 7's `Bin` folder that add to the IDE's menus - Borland's Integrated Translation
+  Environment, or a vendor's package its installer put there - load once the main window is there, as in Delphi 7.
+  Before, they loaded earlier and could fail; such a failure could also keep other packages' components off the
+  palette and stop D7 Studio's AI and Git experts from loading.
+- **Experts**: An expert's menu icons are drawn with their transparent colour left out also when the expert names that
+  colour the way Windows' palette functions do (Devart's UniDAC menu showed its icons on a pink square).
+- **RTL/VCL**: A page control whose tabs are buttons (`Style` `tsButtons` or `tsFlatButtons`) draws the background of
+  its pages again while the visual styles are on. Wizards that hide their tabs that way - Delphi 7's XML Data Binding
+  wizard, Devart's UniDAC Migration Wizard - showed their check boxes and radio buttons on black, with older content
+  showing through.
+
 ## [1.0.9.1] - 2026-11-29
 
 ### Added
@@ -632,7 +673,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.1...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.2...HEAD
+[1.0.9.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.1...v1.0.9.2
 [1.0.9.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.0...v1.0.9.1
 [1.0.9.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.8.0...v1.0.9.0
 [1.0.8.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.7.0...v1.0.8.0

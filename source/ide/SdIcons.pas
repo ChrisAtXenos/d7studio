@@ -122,7 +122,10 @@ type
     { Search | Call Hierarchy and its view: the callers of a routine, the routines it calls }
     iiCallers, iiCallees,
     { Search | Go to Symbol }
-    iiGotoSymbol);
+    iiGotoSymbol,
+    { Search | Type Hierarchy and its view's Class Hierarchy; the gutter's markers of a method that overrides an
+      ancestor's and of one that descendants override }
+    iiTypeHierarchy, iiOverriding, iiOverridden);
 
 const
   { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items.
@@ -151,6 +154,8 @@ procedure IconButton(Button: TBitBtn; Icon: TSdIcon);
   over Ground, the colour it is shown on (a component's palette bitmap; the caller frees it) }
 function IconTile(Icon: TSdIcon; Size: Integer; Ground: TColor): TBitmap;
 function IconRGBA(Icon: TSdIcon): string;     // 16*16*4 bytes, R G B A, top-down
+{ ... of the N-th image added after the command icons (AddExtraIcon, an expert's image list adds); '' none }
+function ExtraIconRGBA(N: Integer): string;
 { the images for disabled commands (SdUI.UIDisabledImages), greyed as Visual Studio greys them }
 function DisabledIcons: HIMAGELIST;
 { an image after the command icons (an expert's, INTAServices.AddMasked): Bmp's 16 x 16 top left,
@@ -411,11 +416,14 @@ begin
   if (IconList = nil) or (Bmp = nil) or (Bmp.Width = 0) or (Bmp.Height = 0) then Exit;
   TakeDirectImages;
   SetLength(Pix, 256);
-  Mask := ColorToRGB(MaskColor);
+  { the colour's RGB alone: a mask colour may carry Windows' palette-relative flag in its top
+    byte ($02FF00FF), which the bitmap's pixels never have }
+  Mask := ColorToRGB(MaskColor) and $FFFFFF;
   for Y := 0 to 15 do
     for X := 0 to 15 do
     begin
-      if (X < Bmp.Width) and (Y < Bmp.Height) then C := Bmp.Canvas.Pixels[X, Y] else C := Mask;
+      if (X < Bmp.Width) and (Y < Bmp.Height) then C := ColorToRGB(Bmp.Canvas.Pixels[X, Y]) and $FFFFFF
+      else C := Mask;
       if (MaskColor <> clNone) and (C = Mask) then Pix[Y * 16 + X] := 0
       else
         Pix[Y * 16 + X] := $FF000000 or Cardinal(GetRValue(C)) shl 16 or Cardinal(GetGValue(C)) shl 8 or
@@ -515,24 +523,36 @@ var
 
 { made once: every editor defines its markers with them at each change of its options
   (SdSciEdit's SetupMarkers) }
-function IconRGBA(Icon: TSdIcon): string;
+{ the 256 pixels of Pix from First as R G B A bytes (they are kept B G R A); Pix too short: transparent }
+function PixelsRGBA(const Pix: TIconPixels; First: Integer): string;
 var
   P: Integer;
   V: Cardinal;
 begin
-  Result := RGBAImages[Icon];
-  if Result <> '' then Exit;
   SetLength(Result, 16 * 16 * 4);
-  { B G R A -> R G B A }
   for P := 0 to 255 do
   begin
-    V := IconPixel(Icon, P);
+    if (First >= 0) and (First + P < Length(Pix)) then V := Pix[First + P] else V := 0;
     Result[P * 4 + 1] := Chr((V shr 16) and $FF);
     Result[P * 4 + 2] := Chr((V shr 8) and $FF);
     Result[P * 4 + 3] := Chr(V and $FF);
     Result[P * 4 + 4] := Chr(V shr 24);
   end;
+end;
+
+function IconRGBA(Icon: TSdIcon): string;
+begin
+  Result := RGBAImages[Icon];
+  if Result <> '' then Exit;
+  if (Icon = iiNone) or not NeedPixels then Result := PixelsRGBA(nil, -1)
+  else Result := PixelsRGBA(Pixels, (Ord(Icon) - 1) * 256);
   RGBAImages[Icon] := Result;
+end;
+
+function ExtraIconRGBA(N: Integer): string;
+begin
+  if (N < 0) or ((N + 1) * 256 > Length(ExtraPixels)) then Result := ''
+  else Result := PixelsRGBA(ExtraPixels, N * 256);
 end;
 
 function AddLargeIcon(List: HIMAGELIST; Icon: TSdIcon): Integer;

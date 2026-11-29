@@ -33,6 +33,9 @@ type
     cbDisableMultipleEvaluators: TCheckBox;
     cbDebugSpawnedProcesses: TCheckBox;
     cbCOMCrossProcess: TCheckBox;
+    cbInlineValues: TCheckBox;
+    lbInlineValueLength: TLabel;
+    ecInlineValueLength: TEdit;
     gbPath: TGroupBox;
     dgLabel1: TLabel;
     lbDebugDcu: TLabel;
@@ -99,6 +102,7 @@ type
     procedure ColorsDrawItem(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
     procedure ColorSelect(Sender: TObject);
     procedure UnlimitedClick(Sender: TObject);
+    procedure InlineValuesClick(Sender: TObject);
     procedure OSListClick(Sender: TObject);
     procedure OSDrawItem(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
     procedure OSRuleClick(Sender: TObject);
@@ -163,6 +167,8 @@ begin
     cbDisableMultipleEvaluators.Checked := FOpts.NoMultipleEvaluators;
     cbDebugSpawnedProcesses.Checked := FOpts.DebugSpawned;
     cbCOMCrossProcess.Checked := FOpts.COMCrossProcess;
+    cbInlineValues.Checked := FOpts.InlineValues;
+    ecInlineValueLength.Text := IntToStr(FOpts.InlineValueLength);
     ddDebugSymbolSearchPath.Text := FOpts.SymbolPath;
     ddDebugDCUPath.Text := FOpts.DCUPath;
     cbShowInherited.Checked := FOpts.InspShowInherited;
@@ -185,6 +191,7 @@ begin
     FLoading := False;
   end;
   UnlimitedClick(nil);
+  InlineValuesClick(nil);
   lstbxColors.ItemIndex := 0;
   ColorsClick(nil);
   FillLang;
@@ -203,6 +210,8 @@ begin
   FOpts.NoMultipleEvaluators := cbDisableMultipleEvaluators.Checked;
   FOpts.DebugSpawned := cbDebugSpawnedProcesses.Checked;
   FOpts.COMCrossProcess := cbCOMCrossProcess.Checked;
+  FOpts.InlineValues := cbInlineValues.Checked;
+  FOpts.InlineValueLength := ValidInlineValueLength(StrToIntDef(ecInlineValueLength.Text, FOpts.InlineValueLength));
   FOpts.SymbolPath := Trim(ddDebugSymbolSearchPath.Text);
   FOpts.DCUPath := Trim(ddDebugDCUPath.Text);
   FOpts.InspShowInherited := cbShowInherited.Checked;
@@ -236,6 +245,12 @@ procedure TDebuggerOptionsFrame.UnlimitedClick(Sender: TObject);
 begin
   ecLogLength.Enabled := not cbUnlimited.Checked;
   lbLogLength.Enabled := ecLogLength.Enabled;
+end;
+
+procedure TDebuggerOptionsFrame.InlineValuesClick(Sender: TObject);
+begin
+  ecInlineValueLength.Enabled := cbInlineValues.Checked;
+  lbInlineValueLength.Enabled := ecInlineValueLength.Enabled;
 end;
 
 { --- Event Log colours: a kind at a time, the list shows them --- }

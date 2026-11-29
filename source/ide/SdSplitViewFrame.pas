@@ -69,7 +69,7 @@ type
       into the paint's buffer - only DrawHeader calls it }
     procedure DrawHeaderLine(const R: TRect; Images: TCustomImageList; ImageIndex: Integer;
       const Text: string);
-    procedure DetailsChanged; virtual;              // Details was switched
+    procedure DetailsChanged; virtual;              // Details was switched (FLast is on a side shown)
     procedure InvalidateHeader;
     { a list view with one column: the column as wide as the list (without its scroll bar).
       TListColumn.Width keeps the value and sends nothing when it is the same again: set while
@@ -364,6 +364,8 @@ procedure TSdSplitView.SetDetails(Value: Boolean);
 begin
   if Value = FDetails then Exit;
   FDetails := Value;
+  { the second side hidden: the commands act on the first }
+  if not FDetails and (FSeconds.IndexOf(FLast) >= 0) then FLast := ShownFirst;
   Arrange;
   DetailsChanged;
 end;

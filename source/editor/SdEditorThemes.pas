@@ -42,9 +42,10 @@ type
     eeIndentGuide, eeBlanks, eeFolding, eeModifiedLine, eeSavedLine, eeScrollBar,
     { Highlighting }
     eeBraceMatch, eeBraceBad, eeWordMatch, eeIdentMatch, eeIdentDecl, eeOccurrence,
-    eeRainbow1, eeRainbow2, eeRainbow3, eeUnused, eeCodeLens,
+    eeRainbow1, eeRainbow2, eeRainbow3, eeUnused, eeCodeLens, eeWarning,
     { Debugger }
-    eeExecutionPoint, eeEnabledBreak, eeDisabledBreak, eeInvalidBreak, eeErrorLine,
+    eeExecutionPoint, eeEnabledBreak, eeDisabledBreak, eeInvalidBreak, eeErrorLine, eeInlineValue,
+    eeInlineValueChanged,
     { Code Insight: the completion list }
     eeCompletion, eeCompProcedure, eeCompFunction, eeCompProperty, eeCompVariable,
     eeCompConstant, eeCompType, eeCompUnit, eeCompLabel, eeCompAbstract);
@@ -93,7 +94,8 @@ const
     egEditor, egEditor, egEditor, egEditor,
     egHighlighting, egHighlighting, egHighlighting, egHighlighting, egHighlighting,
     egHighlighting, egHighlighting, egHighlighting, egHighlighting, egHighlighting, egHighlighting,
-    egDebugger, egDebugger, egDebugger, egDebugger, egDebugger,
+    egHighlighting,
+    egDebugger, egDebugger, egDebugger, egDebugger, egDebugger, egDebugger, egDebugger,
     egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight,
     egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight);
   GroupCaptions: array[TEditorGroup] of string = ('Pascal', 'Editor', 'Highlighting', 'Debugger',
@@ -108,8 +110,9 @@ const
     'Saved lines', 'Scroll bars',
     'Matching bracket', 'Unmatched bracket', 'Matching words', 'Identifier occurrences',
     'Identifier declarations', 'Word occurrences', 'Rainbow brackets 1',
-    'Rainbow brackets 2', 'Rainbow brackets 3', 'Unused code', 'Code lens',
+    'Rainbow brackets 2', 'Rainbow brackets 3', 'Unused code', 'Code lens', 'Warnings',
     'Execution point', 'Breakpoint', 'Disabled breakpoint', 'Invalid breakpoint', 'Error line',
+    'Inline values', 'Changed inline values',
     'Completion list', 'Procedure', 'Function', 'Property', 'Variable', 'Constant', 'Type',
     'Unit', 'Label', 'Abstract method');
   { the keys of a theme's section }
@@ -121,8 +124,9 @@ const
     'Selection', 'SearchMatch', 'HotLink', 'CurrentLine', 'Caret', 'Gutter', 'RightMargin',
     'IndentGuides', 'Blanks', 'Folding', 'ModifiedLines', 'SavedLines', 'ScrollBars',
     'BracketMatch', 'BracketUnmatched', 'WordMatch', 'Identifiers', 'Declarations',
-    'Occurrences', 'Rainbow1', 'Rainbow2', 'Rainbow3', 'UnusedCode', 'CodeLens',
+    'Occurrences', 'Rainbow1', 'Rainbow2', 'Rainbow3', 'UnusedCode', 'CodeLens', 'Warnings',
     'ExecutionPoint', 'Breakpoint', 'DisabledBreakpoint', 'InvalidBreakpoint', 'ErrorLine',
+    'InlineValues', 'InlineValuesChanged',
     'CompletionList', 'CompletionProcedure', 'CompletionFunction', 'CompletionProperty',
     'CompletionVariable', 'CompletionConstant', 'CompletionType', 'CompletionUnit',
     'CompletionLabel', 'CompletionAbstract');
@@ -140,7 +144,9 @@ const
     [epFore, epBack], [epFore, epBack], [epFore], [epBack], [epFore], [epFore, epBack],
     [epFore], [epFore], [epFore], [epFore], [epFore], [epFore], [epFore],
     [epFore], [epFore], [epFore], [epBack], [epFore], [epBack], [epFore], [epFore], [epFore], [epFore], [epFore],
+    [epFore],
     [epFore, epBack], [epFore, epBack], [epFore, epBack], [epFore, epBack], [epFore, epBack],
+    [epFore, epStyle], [epFore, epStyle],
     [epFore, epBack], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle],
     [epFore, epStyle], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle]);
 

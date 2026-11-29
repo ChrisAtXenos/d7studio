@@ -308,7 +308,7 @@ IDE, area by area: what is new and what works better.
   group, the one opened last is the active project, and a double click makes any project the
   active one (*Add Existing Project* puts a package into the group).
 - **Integrated debugger**: breakpoints, watches, local variables, call stack, threads, modules,
-  event log, evaluate/modify, CPU and FPU views.
+  event log, evaluate/modify, CPU and FPU views; while stopped, the variables' values at the ends of the lines.
 - **Resources and type libraries**: a resource view (bitmaps, icons, cursors, string tables,
   version, manifest), Import Type Library, Import ActiveX Control and the Type Library view.
 - **Experts**: Open Tools API experts (packages and DLLs), GExperts and CnWizards among them. *Tools ▸ Environment
