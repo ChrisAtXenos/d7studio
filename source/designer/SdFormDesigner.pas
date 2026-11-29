@@ -2449,19 +2449,42 @@ end;
 { Wnd and the windows on it into DC, whose origin is Wnd's top left: Wnd itself through WM_PRINT
   (its frame, ground and client), then its shown children from the bottom of the z-order up, each
   inside its parent's client area. The default WM_PRINT paints the children from the top down: the
-  form covered the tiles and grab handles that lie over it. }
+  form covered the tiles and grab handles that lie over it.
+  Each child paints only what the screen shows of it: its window region, or its rectangle, less what
+  the siblings above it cover when it clips its siblings (WS_CLIPSIBLINGS, every VCL control); a
+  layered or WS_EX_TRANSPARENT sibling covers nothing. A child covered whole is not painted, nor
+  its children: at design time every control shows whatever its Visible, and panels a program shows
+  one at a time lie on each other - each painting in full made a picture of such a form take a
+  multiple of the time. }
 procedure PrintWindowTree(Wnd: HWND; DC: HDC);
+type
+  TShownChild = record
+    Wnd: HWND;
+    Rect: TRect;                     // in Wnd's window coordinates
+    Shows: HRGN;                     // what the screen shows of it, in the same coordinates
+  end;
 var
   C: HWND;
-  WR, R: TRect;
+  WR, R, Client, Box: TRect;
   O, P: TPoint;
-  Saved, Inner: Integer;
+  Saved, Inner, I, N: Integer;
+  Kids: array of TShownChild;
+  Covered, Own, Shows: HRGN;
 
   { R (Wnd's window coordinates) as the meta region: a window's own painting may select another
     clip region (the default WM_PRINT's frame does) but never paints outside this one }
   procedure ClipTo(const R: TRect);
   begin
     IntersectClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
+    SetMetaRgn(DC);
+  end;
+
+  { Rgn (Wnd's window coordinates) as the meta region, as ClipTo; SelectClipRgn takes device
+    coordinates: the viewport's origin is Wnd's top left }
+  procedure ClipToRgn(Rgn: HRGN);
+  begin
+    OffsetRgn(Rgn, O.X, O.Y);
+    SelectClipRgn(DC, Rgn);
     SetMetaRgn(DC);
   end;
 
@@ -2483,35 +2506,70 @@ begin
   end;
   C := GetWindow(Wnd, GW_CHILD);
   if C = 0 then Exit;
-  Saved := SaveDC(DC);
+  { the client area, in Wnd's window coordinates }
+  Windows.GetClientRect(Wnd, Client);
+  P := Point(0, 0);
+  Windows.ClientToScreen(Wnd, P);
+  OffsetRect(Client, P.X - WR.Left, P.Y - WR.Top);
+  { the shown children from the top of the z-order down, each with what the ones above leave of it }
+  N := 0;
+  Covered := CreateRectRgn(0, 0, 0, 0);
   try
-    { the client area, in Wnd's window coordinates }
-    Windows.GetClientRect(Wnd, R);
-    P := Point(0, 0);
-    Windows.ClientToScreen(Wnd, P);
-    OffsetRect(R, P.X - WR.Left, P.Y - WR.Top);
-    ClipTo(R);
-    GetViewportOrgEx(DC, O);
-    C := GetWindow(C, GW_HWNDLAST);
     while C <> 0 do
     begin
       if GetWindowLong(C, GWL_STYLE) and WS_VISIBLE <> 0 then
       begin
         GetWindowRect(C, R);
         OffsetRect(R, -WR.Left, -WR.Top);
-        Inner := SaveDC(DC);
-        try
-          ClipTo(R);
-          SetViewportOrgEx(DC, O.X + R.Left, O.Y + R.Top, nil);
-          PrintWindowTree(C, DC);
-        finally
-          RestoreDC(DC, Inner);
+        Own := CreateRectRgn(0, 0, 0, 0);
+        if GetWindowRgn(C, Own) in [SIMPLEREGION, COMPLEXREGION] then
+          OffsetRgn(Own, R.Left, R.Top)
+        else
+          SetRectRgn(Own, R.Left, R.Top, R.Right, R.Bottom);
+        Shows := CreateRectRgnIndirect(Client);
+        CombineRgn(Own, Own, Shows, RGN_AND);
+        if GetWindowLong(C, GWL_STYLE) and WS_CLIPSIBLINGS <> 0 then
+          CombineRgn(Shows, Own, Covered, RGN_DIFF)
+        else
+          CombineRgn(Shows, Own, 0, RGN_COPY);
+        if GetWindowLong(C, GWL_EXSTYLE) and (WS_EX_LAYERED or WS_EX_TRANSPARENT) = 0 then
+          CombineRgn(Covered, Covered, Own, RGN_OR);
+        DeleteObject(Own);
+        if GetRgnBox(Shows, Box) = NULLREGION then
+          DeleteObject(Shows)
+        else
+        begin
+          SetLength(Kids, N + 1);
+          Kids[N].Wnd := C;
+          Kids[N].Rect := R;
+          Kids[N].Shows := Shows;
+          Inc(N);
         end;
       end;
-      C := GetWindow(C, GW_HWNDPREV);
+      C := GetWindow(C, GW_HWNDNEXT);
+    end;
+  finally
+    DeleteObject(Covered);
+  end;
+  Saved := SaveDC(DC);
+  try
+    ClipTo(Client);
+    GetViewportOrgEx(DC, O);
+    for I := N - 1 downto 0 do
+    begin
+      Inner := SaveDC(DC);
+      try
+        ClipToRgn(Kids[I].Shows);
+        SetViewportOrgEx(DC, O.X + Kids[I].Rect.Left, O.Y + Kids[I].Rect.Top, nil);
+        PrintWindowTree(Kids[I].Wnd, DC);
+      finally
+        RestoreDC(DC, Inner);
+      end;
     end;
   finally
     RestoreDC(DC, Saved);
+    for I := 0 to N - 1 do
+      DeleteObject(Kids[I].Shows);
   end;
 end;
 

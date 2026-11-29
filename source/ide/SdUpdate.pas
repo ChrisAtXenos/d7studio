@@ -105,7 +105,7 @@ function RunUpdateSetup(const FileName: string): Boolean;
 implementation
 
 uses
-  ShellAPI, BCrypt, SdSettings, SdEnvOptions, SdFileNames, SdEncoding, SdUI, SdAboutDlg, SdMarkdown;
+  ShellAPI, BCrypt, SdSettings, SdEnvOptions, SdFileNames, SdEncoding, SdUI, SdSysInfo, SdMarkdown;
 
 function CurrentVersion: string;
 begin

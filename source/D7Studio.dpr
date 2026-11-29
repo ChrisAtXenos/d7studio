@@ -365,6 +365,8 @@ var
 begin
   KeepStartState;
   InstallCrashLog;
+  { before any design package or expert loads: older ones run code they made in data memory }
+  DepOffForProcess;
   try
     { D7 Studio is drawn with the visual styles of Windows: without them it does not start
       (the cloaked test instance leaves without a message) }

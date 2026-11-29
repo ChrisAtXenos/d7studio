@@ -544,9 +544,10 @@ Delphi 7 has none of them.
   the palette's arrangement, the code, menu and component templates and the Object Repository are Delphi 7's
   own - a component installed in either IDE is in both. _Tools ▸ Import Delphi 7 Settings..._ takes the rest
   of Delphi 7's settings (options, colours, key mapping, Tools menu, history) into D7 Studio's, one way.
-- **A crash log**: an unexpected error is written with its call stack to `error.log` next to the
-  settings. _Help ▸ Create Bug Report..._ turns it into `bugreport.txt` for an issue: the errors grouped,
-  their call stacks with procedures, lines and source, and the system, Delphi 7, the packages and experts.
+- **A crash log**: an unexpected error is written with D7 Studio's version and its call stack to `error.log` next
+  to the settings. _Help ▸ Create Bug Report..._ turns it into `bugreport.txt` for an issue: the errors grouped with
+  the versions that logged them, their call stacks with procedures, lines and source, and the system, Delphi 7, the
+  packages and experts.
 - **Updates from GitHub**: _Help ▸ Check for Updates..._, and once a day at start-up (_Tools ▸ Environment
   Options ▸ Preferences ▸ Check for updates at start-up_), look for a newer release. Its dialog
   shows what's new: the release notes of every version since yours; _Update_ downloads the setup, checks its SHA-256, closes D7 Studio and

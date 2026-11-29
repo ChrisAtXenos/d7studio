@@ -16,7 +16,11 @@ unit SdCrashLog;
   return addresses, resolved against the export tables of the loaded packages and, when the
   detailed map file (bin\D7Studio.map) exists, against the IDE's own procedures and lines (read
   by the debugger's map reader, TTD32Info.LoadFromMap). LogException appends the result to
-  <settings>\error.log. }
+  <settings>\error.log.
+
+  An entry begins with a line "yyyy-mm-dd hh:nn:ss  [<version>]  <context>  <class>: <message>": the
+  program's file version in brackets tells which build logged it, as the log outlives updates (no
+  brackets when the program has no version resource; entries of older versions have none). }
 
 interface
 
@@ -46,6 +50,9 @@ function FrameText(const Module: string; Offset: Cardinal; const Symbol: string)
 
 implementation
 
+uses
+  SdSysInfo;
+
 const
   cDelphiException = $0EEDFADE;
   MaxRaw = 3072;                 // stack DWORDs kept per capture (12 KB)
@@ -69,6 +76,8 @@ var
   Installed: Boolean;
   MapInfo: TTD32Info;            // the program's map file (MapLookup)
   MapLoaded: Boolean;
+  VersionTag: string;            // "[1.0.0.0]  " of every entry (LogVersionTag)
+  VersionRead: Boolean;
 
 function AddVectoredExceptionHandler(First: Cardinal; Handler: Pointer): Pointer; stdcall;
   external kernel32 name 'AddVectoredExceptionHandler';
@@ -303,16 +312,34 @@ begin
   end;
 end;
 
-{ an entry appended to the log: the time and Head, then Stack ('' none) and an empty line }
+{ the program's version as an entry carries it after the time, "[1.0.0.0]  "; '' without a version
+  resource - read once }
+function LogVersionTag: string;
+var
+  V: string;
+begin
+  if not VersionRead then
+  begin
+    VersionRead := True;
+    V := ProgramVersion;
+    if V <> '' then VersionTag := '[' + V + ']  ';
+  end;
+  Result := VersionTag;
+end;
+
+{ an entry appended to the log: the time, the version and Head, then Stack ('' none) and an empty
+  line }
 procedure WriteEntry(const LogFile, Head, Stack: string);
 var
   F: TextFile;
+  Tag: string;
 begin
   try
+    Tag := LogVersionTag;
     AssignFile(F, LogFile);
     if FileExists(LogFile) then Append(F) else Rewrite(F);
     try
-      Writeln(F, FormatDateTime(CrashTimeFormat, Now), '  ', Head);
+      Writeln(F, FormatDateTime(CrashTimeFormat, Now), '  ', Tag, Head);
       Write(F, Stack);
       Writeln(F);
     finally

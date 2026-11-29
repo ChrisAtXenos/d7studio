@@ -50,9 +50,6 @@ type
 var
   AboutDlg: TAboutDlg;
 
-{ the file version of the program's version resource, "1.0.0.0"; '' when it has none }
-function ProgramVersion: string;
-
 implementation
 
 uses
@@ -66,12 +63,6 @@ const
     end with the picture }
   ColumnRows = 10;
   FootRow = 6;
-
-{ the file version of the program's version resource, "1.0.0.0"; '' when it has none }
-function ProgramVersion: string;
-begin
-  Result := FileVersionOf(GetModuleName(HInstance));
-end;
 
 { the IDE's own code page and, when it differs, Windows' code page of programs - that of files
   that do not say otherwise, the compiler and the program being debugged }

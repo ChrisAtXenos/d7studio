@@ -51,6 +51,14 @@ checks its SHA-256 and starts it. Uninstalling D7 Studio gives Delphi 7 its own 
   dialogs and Windows' current look, and call the Windows API up to Windows 11. It stays binary
   compatible with Delphi 7: existing DCUs, packages and Borland's design packages still link and
   load, and programs start on Windows XP unless they opt into the newer features.
+- **Windows 11 components**: VCL controls for programs with the look of a native Windows 11
+  application - buttons, text fields, pickers, lists, trees, grids, a navigation pane, menus, command
+  bars, dialogs, cards, charts and more, drawn as WinUI 3 draws them, crisp at every scale - with the
+  window's Mica backdrop and title bar and light and dark themes that follow Windows. Setup installs
+  them into the patched Delphi 7 - the packages on four palette pages, the units on the library path,
+  the gallery in its `Demos` -; their sources are in `components\W11\`.
+
+Setup's Components page lists the two experts and the Windows 11 components, each on by default.
 
 ## Documents
 
@@ -60,6 +68,7 @@ checks its SHA-256 and starts it. Uninstalling D7 Studio gives Delphi 7 its own 
 | [source/FEATURES.md](source/FEATURES.md) | What D7 Studio's IDE has that Delphi 7's IDE does not, area by area |
 | [RELEASE-NOTES.md](RELEASE-NOTES.md) | The release notes: what changed in each version - the IDE, its experts, the modernized RTL/VCL and Setup |
 | [patch/MODERNIZATION.md](patch/MODERNIZATION.md) | The modernized RTL/VCL: its features and what a developer should know |
+| [components/W11/README.md](components/W11/README.md) | The Windows 11 components: building and installing them, using them, each component, themes, and writing controls of your own |
 | [patch/README.md](patch/README.md) | How the patch is made: compiled from source, no decompilation, none of Borland's files in it |
 | [source/THIRD-PARTY-NOTICES.md](source/THIRD-PARTY-NOTICES.md) | The icons: made from JetBrains' IntelliJ Platform icons (Apache License 2.0) - the licence, the notice and what was changed |
 | [LICENSE.txt](LICENSE.txt) | D7 Studio's license (MIT), the licenses of the parts made by others, and Delphi 7 |
@@ -83,6 +92,11 @@ Setup installs the first four, the notices and the license into Delphi 7's `Bin`
 - `demos\` - two demo programs: `modern` (ModernDemo), a tour of the modernized RTL/VCL - per-monitor
   DPI, Unicode, the current dialogs and look, the Windows API -, and `ota`, which exercises the Open
   Tools API in D7 Studio and in Delphi 7's IDE. Each has its README.
+- `components\W11\` - Windows 11 components for Delphi 7: VCL controls drawn as WinUI 3 draws them,
+  with the window's Mica backdrop and title bar and light and dark themes that follow Windows, in a
+  run-time and a design-time package, and `demo\`, their gallery. Setup installs them; to build them
+  yourself, a patched Delphi 7 compiles the two packages
+  ([components/W11/README.md](components/W11/README.md)).
 - `screenshots\` - the pictures at the top of this page, full size.
 - `scintilla\` - the code editor's component as Setup installs it beside `D7Studio.exe`: `Scintilla.dll`, built from
   Scintilla's source with D7 Studio's changes (texts shown inside a line: the parameter names), `Lexilla.dll`, and

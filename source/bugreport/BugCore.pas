@@ -12,8 +12,9 @@ unit BugCore;
 { bugreport.exe's work: D7 Studio's crash log (error.log, SdCrashLog) read back and written as a
   report for an issue.
 
-  An entry of the log is a line "yyyy-mm-dd hh:nn:ss  <context>  <class>: <message>" (the message
-  may go on over more lines), then its call stack, a line per frame "  <module> <offset>  <symbol>"
+  An entry of the log is a line "yyyy-mm-dd hh:nn:ss  [<version>]  <context>  <class>: <message>"
+  (the version of D7 Studio that logged it - older entries have none -; the message may go on over
+  more lines), then its call stack, a line per frame "  <module> <offset>  <symbol>"
   (the offset from the module's base, hex; the symbol a procedure of the program's map with
   "(<file>:<line>)", or an export "<name> + <hex>", or none), then an empty line.
 
@@ -23,10 +24,11 @@ unit BugCore;
   - the design packages and DLL experts Delphi 7 has installed (D7 Studio shares its lists);
   - the modules of the call stacks: where they are, their versions, their maps;
   - the errors grouped - the same class, message (addresses aside) and top of the stack -, newest
-    first, each with its count and the call stack of its newest entry: a frame the log left
-    without a symbol is resolved from the module's map when the map is of the module's build and
-    the module was not built after the error; a frame with a source line shows the lines around it
-    when the source is found;
+    first, each with its count, the versions that logged it and the call stack of its newest
+    entry: a frame the log left without a symbol is resolved from the module's map when the map is
+    of the module's build and the module was not built after the error - for D7 Studio itself,
+    when the error's version is the installed one; a frame with a source line shows the lines
+    around it when the source is found;
   - the log's entries themselves.
   The report is UTF-8 (with a BOM): the log is D7 Studio's text, UTF-8. }
 
@@ -69,13 +71,14 @@ type
     SrcFile: string;         // the source file as the map names it; '' unknown
     Line: Integer;
     FromMap: Boolean;        // resolved by this report
-    Stale: Boolean;          // the module was built after the error: its map does not apply
+    Stale: string;           // why the module's map does not apply to the error; '' it does
   end;
 
   TBugEntry = class
   public
     Time: TDateTime;
     TimeText: string;
+    Version: string;         // D7 Studio's version that logged it; '' not logged
     Context, ExClass, Msg: string;
     Frames: array of TBugFrame;
     Raw: TStringList;        // the entry's lines in the log
@@ -106,6 +109,7 @@ type
   private
     FOptions: TBugReportOptions;
     FLogDir, FStudioExe: string;
+    FStudioVersion: string;  // the version of FStudioExe; '' unknown
     FOut: TStringList;
     FEntries: TList;         // TBugEntry, as the log has them (oldest first)
     FLogged: Integer;        // entries in the log, before Last
@@ -132,7 +136,8 @@ type
     procedure WriteSettings;
     procedure WriteModules;
     procedure WriteErrors;
-    procedure WriteFrame(const F: TBugFrame);
+    function IsStudio(M: TBugModule): Boolean;
+    procedure WriteFrame(E: TBugEntry; const F: TBugFrame);
     procedure WriteLog;
   public
     constructor Create(const Options: TBugReportOptions);
@@ -233,8 +238,23 @@ end;
 
 { ---------------------------------------------------------------- the log's lines }
 
-{ "yyyy-mm-dd hh:nn:ss  <context>  <class>: <message>": the context ends at the first two blanks
-  that a class name and ": " follow (LogException; an empty context gives four blanks) }
+{ "[1.0.0.0]  " at the start of Rest: the version in E, Rest without it; else nothing changes }
+procedure TakeVersion(var Rest: string; E: TBugEntry);
+var
+  P, I: Integer;
+begin
+  if Copy(Rest, 1, 1) <> '[' then Exit;
+  P := Pos(']  ', Rest);
+  if P < 3 then Exit;
+  for I := 2 to P - 1 do
+    if not (Rest[I] in ['0'..'9', '.']) then Exit;
+  E.Version := Copy(Rest, 2, P - 2);
+  Delete(Rest, 1, P + 2);
+end;
+
+{ "yyyy-mm-dd hh:nn:ss  [<version>]  <context>  <class>: <message>", the version optional: the
+  context ends at the first two blanks that a class name and ": " follow (LogException; an empty
+  context gives four blanks) }
 function ParseHead(const S: string; E: TBugEntry): Boolean;
 var
   Y, Mo, D, H, Mi, Se, P, J: Integer;
@@ -254,6 +274,8 @@ begin
   E.Time := DT + TM;
   E.TimeText := Copy(S, 1, 19);
   Rest := Copy(S, 22, MaxInt);
+  E.Version := '';
+  TakeVersion(Rest, E);
   E.Context := Rest;
   E.ExClass := '';
   E.Msg := '';
@@ -377,6 +399,7 @@ begin
   FStudioExe := FLogDir + 'D7Studio.exe';
   if not FileExists(FStudioExe) then FStudioExe := ExtractFilePath(ParamStr(0)) + 'D7Studio.exe';
   if not FileExists(FStudioExe) then FStudioExe := '';
+  if FStudioExe <> '' then FStudioVersion := FileVersionOf(FStudioExe);
   FOut := TStringList.Create;
   FEntries := TList.Create;
   FGroups := TList.Create;
@@ -509,7 +532,10 @@ begin
     end;
 end;
 
-function GroupKey(E: TBugEntry): string;
+{ what two entries of one error share: the class, the message without addresses, the top of the
+  stack - a frame of D7 Studio's program (StudioName) with the entry's version, as the same offset
+  in two builds is other code }
+function GroupKey(E: TBugEntry; const StudioName: string): string;
 var
   I: Integer;
 begin
@@ -518,6 +544,7 @@ begin
   begin
     if I >= StackShown then Break;
     Result := Result + #1 + LowerCase(E.Frames[I].Module) + ':' + IntToHex(E.Frames[I].Offset, 8);
+    if SameText(E.Frames[I].Module, StudioName) then Result := Result + '@' + E.Version;
   end;
 end;
 
@@ -535,14 +562,15 @@ var
   Keys: TStringList;
   I, K: Integer;
   G: TBugGroup;
-  Key: string;
+  Key, StudioName: string;
 begin
+  if FStudioExe <> '' then StudioName := ExtractFileName(FStudioExe) else StudioName := 'D7Studio.exe';
   Keys := TStringList.Create;
   try
     Keys.Sorted := True;
     for I := 0 to FEntries.Count - 1 do
     begin
-      Key := GroupKey(TBugEntry(FEntries[I]));
+      Key := GroupKey(TBugEntry(FEntries[I]), StudioName);
       if Keys.Find(Key, K) then
         G := TBugGroup(Keys.Objects[K])
       else
@@ -615,8 +643,15 @@ begin
   end;
 end;
 
+{ the module is D7 Studio's program beside the log, whose version the entries name }
+function TBugReport.IsStudio(M: TBugModule): Boolean;
+begin
+  Result := (FStudioExe <> '') and SameText(M.FileName, FStudioExe);
+end;
+
 { every frame the log left without a symbol or a line: from its module's map - unless the module
-  was built after the error, when the offsets belong to another build }
+  was built after the error, or the error was logged by another version of D7 Studio than the one
+  beside the log, when the offsets belong to another build }
 procedure TBugReport.Resolve;
 var
   I, K, Line: Integer;
@@ -631,9 +666,14 @@ begin
     begin
       M := Module(E.Frames[K].Module);
       if (M.Info = nil) or ((E.Frames[K].Symbol <> '') and (E.Frames[K].Line > 0)) then Continue;
+      if IsStudio(M) and (E.Version <> '') and (FStudioVersion <> '') and (E.Version <> FStudioVersion) then
+      begin
+        E.Frames[K].Stale := Format('logged by %s, this is %s: not resolved', [E.Version, FStudioVersion]);
+        Continue;
+      end;
       if M.FileTime > E.Time + 1 / (24 * 60) then
       begin
-        E.Frames[K].Stale := True;
+        E.Frames[K].Stale := 'built after this error: not resolved';
         Continue;
       end;
       MapAddress(M.Info, E.Frames[K].Offset, Name, SrcFile, Line);
@@ -754,6 +794,8 @@ begin
   S := Format('%d for programs', [CP]);
   if CP = CP_UTF8 then S := S + ' (UTF-8 for every program: Windows'' beta option is on)';
   Field('Code page', S + ', user locale ' + UserLocaleName);
+  S := DepPolicyText;
+  if S <> '' then Field('DEP', S);
   for I := 0 to Screen.MonitorCount - 1 do
     with Screen.Monitors[I] do
     begin
@@ -856,7 +898,8 @@ begin
   end;
 end;
 
-procedure TBugReport.WriteFrame(const F: TBugFrame);
+{ a frame of E's call stack, with the source lines around its line }
+procedure TBugReport.WriteFrame(E: TBugEntry; const F: TBugFrame);
 var
   S, Src: string;
   Lines: TStringList;
@@ -864,7 +907,7 @@ var
   M: TBugModule;
 begin
   S := '    ' + FrameText(F.Module, F.Offset, FrameSymbolText(F.Symbol, F.SrcFile, F.Line));
-  if F.Stale then S := S + '  [built after this error: not resolved]'
+  if F.Stale <> '' then S := S + '  [' + F.Stale + ']'
   else if F.FromMap then S := S + '  [map]';
   Add(S);
   if (F.Line <= 0) or (FOptions.Context < 0) then Exit;
@@ -873,7 +916,9 @@ begin
   Lines := SourceLines(Src);
   if F.Line > Lines.Count then Exit;
   M := Module(F.Module);
-  if (M.FileTime <> 0) and (FileTime(Src) > M.FileTime + MapSlack) then
+  if IsStudio(M) and (E.Version <> '') and (FStudioVersion <> '') and (E.Version <> FStudioVersion) then
+    Add(Format('        (logged by %s, %s is of %s: the lines may have moved)', [E.Version, Src, FStudioVersion]))
+  else if (M.FileTime <> 0) and (FileTime(Src) > M.FileTime + MapSlack) then
     Add('        (' + Src + ' changed after ' + M.Name + ' was built: the lines may have moved)');
   First := F.Line - FOptions.Context;
   if First < 1 then First := 1;
@@ -884,12 +929,35 @@ begin
     else AddFmt('        %5d  %s', [I, Lines[I - 1]]);
 end;
 
+{ the group's different contexts (Versions False) or versions of D7 Studio (True), oldest first,
+  "a; b"; an empty one as Empty }
+function DistinctText(G: TBugGroup; Versions: Boolean; const Empty: string): string;
+var
+  Seen: TStringList;
+  K: Integer;
+  V: string;
+begin
+  Result := '';
+  Seen := TStringList.Create;
+  try
+    for K := 0 to G.Entries.Count - 1 do
+    begin
+      if Versions then V := TBugEntry(G.Entries[K]).Version else V := TBugEntry(G.Entries[K]).Context;
+      if Seen.IndexOf(V) >= 0 then Continue;
+      Seen.Add(V);
+      if Result <> '' then Result := Result + '; ';
+      if V = '' then Result := Result + Empty else Result := Result + V;
+    end;
+  finally
+    Seen.Free;
+  end;
+end;
+
 procedure TBugReport.WriteErrors;
 var
   I, K: Integer;
   G: TBugGroup;
   E: TBugEntry;
-  Contexts: TStringList;
   S: string;
 begin
   if FEntries.Count = 0 then
@@ -900,41 +968,27 @@ begin
     Exit;
   end;
   Heading(Format('Errors: %d, %d different (the newest first)', [FEntries.Count, FGroups.Count]));
-  Contexts := TStringList.Create;
-  try
-    for I := 0 to FGroups.Count - 1 do
+  for I := 0 to FGroups.Count - 1 do
+  begin
+    G := TBugGroup(FGroups[I]);
+    E := G.Newest;
+    Add('');
+    if G.Entries.Count = 1 then
+      S := 'once, ' + E.TimeText
+    else
+      S := Format('%d times, %s to %s', [G.Entries.Count, TBugEntry(G.Entries[0]).TimeText, E.TimeText]);
+    AddFmt('[%d] %s (%s)', [I + 1, E.ExClass, S]);
+    Field('Where', DistinctText(G, False, '(none)'));
+    Field('Version', DistinctText(G, True, '(not logged)'));
+    if E.Msg = '' then E.Msg := '(none)';
+    Field('Message', StringReplace(E.Msg, #13#10, #13#10 + StringOfChar(' ', 21), [rfReplaceAll]));
+    if Length(E.Frames) = 0 then
+      Add('  (no call stack logged)')
+    else
     begin
-      G := TBugGroup(FGroups[I]);
-      E := G.Newest;
-      Add('');
-      if G.Entries.Count = 1 then
-        S := 'once, ' + E.TimeText
-      else
-        S := Format('%d times, %s to %s', [G.Entries.Count, TBugEntry(G.Entries[0]).TimeText, E.TimeText]);
-      AddFmt('[%d] %s (%s)', [I + 1, E.ExClass, S]);
-      Contexts.Clear;
-      S := '';
-      for K := 0 to G.Entries.Count - 1 do
-        if Contexts.IndexOf(TBugEntry(G.Entries[K]).Context) < 0 then
-        begin
-          Contexts.Add(TBugEntry(G.Entries[K]).Context);
-          if S <> '' then S := S + '; ';
-          S := S + TBugEntry(G.Entries[K]).Context;
-        end;
-      if S = '' then S := '(none)';
-      Field('Where', S);
-      if E.Msg = '' then E.Msg := '(none)';
-      Field('Message', StringReplace(E.Msg, #13#10, #13#10 + StringOfChar(' ', 21), [rfReplaceAll]));
-      if Length(E.Frames) = 0 then
-        Add('  (no call stack logged)')
-      else
-      begin
-        Add('  Call stack:');
-        for K := 0 to Length(E.Frames) - 1 do WriteFrame(E.Frames[K]);
-      end;
+      Add('  Call stack:');
+      for K := 0 to Length(E.Frames) - 1 do WriteFrame(E, E.Frames[K]);
     end;
-  finally
-    Contexts.Free;
   end;
 end;
 

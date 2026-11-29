@@ -11,6 +11,43 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.1.0.0] - 2026-11-29
+
+### Added
+
+- **Components**: 100 Windows 11 components for Delphi 7: VCL controls drawn as WinUI 3 draws them - buttons, text, masked
+  and font fields, date, time, duration and colour pickers, lists, trees and tree lists, data and property grids, a
+  timeline, a navigation pane, menus, command bars, dialogs, cards, an accordion, charts and more - with the window's
+  Mica backdrop and title bar and light and dark themes that follow Windows; the task bar's progress, thumbnail buttons
+  and jump list, Windows 11's icons as an image list for the VCL's own controls and a layout that follows the window's
+  width; on four palette pages (W11 Input, W11 Collections, W11 Status, W11 Layout), and the W11Demo gallery. On a
+  form with a Windows 11 backdrop the VCL's own controls are composed with it and keep their text. Setup installs
+  them: their packages into `Projects\Bpl`, the design-time one added to Delphi 7's installed packages, their units
+  into `Components\W11` on Delphi 7's library path, the gallery into `Demos\W11Demo`. Their sources are in the
+  repository's `components\W11` folder.
+
+### Changed
+
+- **Setup**: A new Components page lists the AI assistant, Git and the Windows 11 components, each on by default; what
+  is left out is not installed, and an update without a part that was installed takes it out again.
+- **IDE**: D7 Studio turns Windows' Data Execution Prevention off for itself where Windows lets a program do so, as
+  older design packages and experts may run code they make in memory. *Help ▸ Create Bug Report* names Windows' DEP
+  policy.
+- **IDE**: The crash log, `error.log`, notes D7 Studio's version with every error, and *Help ▸ Create Bug Report*
+  shows which versions logged each error. An error logged before an update is no longer read against the new version's
+  map, and its source lines carry a note that they may have moved.
+
+### Fixed
+
+- **Setup**: An update or an uninstallation while a program outside Delphi 7's `Bin` had Delphi 7's run-time packages
+  loaded - a program built with run-time packages - stopped half-way, as the packages could not be replaced. Setup and
+  the uninstaller now name such programs too and wait until they are closed, before anything changes.
+- **IDE**: A file opened in the background while no file was shown - by an expert that opens a project's units, or by
+  a change to a project's source with no tab open - left its tab chosen with an empty page; the page now shows.
+- **Form designer**: Zooming a form whose panels or pages lie on each other at design time - the W11Demo gallery's
+  form among them - was slow, and the IDE stayed sluggish while the form was zoomed: every covered control was painted
+  for each picture. The zoomed view now paints only what shows, as the screen does.
+
 ## [1.0.9.3] - 2026-11-29
 
 ### Added
@@ -712,7 +749,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.3...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.0...HEAD
+[1.1.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.3...v1.1.0.0
 [1.0.9.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.2...v1.0.9.3
 [1.0.9.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.1...v1.0.9.2
 [1.0.9.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.0...v1.0.9.1

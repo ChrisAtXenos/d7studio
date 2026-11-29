@@ -75,6 +75,17 @@ Setup changes Delphi 7's own folder:
   and `GitExpert.bpl`, design packages that Setup adds to Delphi 7's installed packages, so that
   D7 Studio and Delphi 7's own IDE both load them (see "The IDE" below). Uninstalling takes them
   out of that list again.
+- **The Windows 11 components**: controls for programs with the look of Windows 11 - drawn as
+  WinUI 3 draws them, with the Mica backdrop, the title bar and light and dark themes -, on four
+  palette pages (W11 Input, W11 Collections, W11 Status, W11 Layout). Their packages go into
+  `Projects\Bpl` (`W11Components.bpl` with its `.dcp`, and `dclW11Components.bpl`, added to Delphi
+  7's installed packages like the experts), their units into `Components\W11`, which Setup adds to
+  Delphi 7's library path, and their gallery, `W11Demo`, into Delphi 7's `Demos`. Uninstalling
+  takes all of it out again.
+
+  Setup's **Components** page lists the two experts and the Windows 11 components, each on by
+  default: leave out what you do not want. One left out of an update is taken out of the
+  installation that had it.
 - **Two demos** go into Delphi 7's `Demos` folder, as sources to open and build: `ModernDemo`, a
   tour of the modernized RTL/VCL, and `OtaDemo`, the Open Tools API demo. Uninstalling removes them
   with what was built in them.
@@ -115,8 +126,10 @@ Uninstalling D7 Studio puts Delphi 7's `Bin`, `Lib` and `Source` back as they we
   and design windows, is deleted, for the user who uninstalls. What D7 Studio shares with Delphi 7
   (below) stays Delphi 7's.
 
-Close D7 Studio, Delphi 7 and any WinHelp window first: the uninstaller does not start while a
-program runs from `Bin` or the WinHelp viewer runs.
+Close D7 Studio, Delphi 7 and any WinHelp window first, and every program built with run-time
+packages: Setup and the uninstaller change nothing while a program runs from `Bin`, uses Delphi 7's
+run-time packages - wherever it runs from - or the WinHelp viewer runs. They name the programs and
+wait until you close them (Retry) or cancel.
 
 Options in Setup:
 - A Start menu group, *D7 Studio*: D7 Studio, this file, the comparison with Delphi 7's IDE, the
@@ -322,8 +335,8 @@ IDE, area by area: what is new and what works better.
   dockable view - stage, commit, discard, branches, fetch, pull, push, stashes -, the history,
   diffs and blame, and Git in the code editor's local menu (the editor's unsaved text included). It
   runs Git for Windows' `git.exe`.
-- Both experts are design packages that Setup installs (`AiHarness.bpl`, `GitExpert.bpl` in
-  Delphi 7's `Projects\Bpl`) and registers with Delphi 7, so both D7 Studio and Delphi 7's own IDE
+- Both experts are design packages that Setup installs unless they are left out on its Components
+  page (`AiHarness.bpl`, `GitExpert.bpl` in Delphi 7's `Projects\Bpl`) and registers with Delphi 7, so both D7 Studio and Delphi 7's own IDE
   load them (they use only Delphi 7's Tools API); Component ▸ Install Packages in either IDE turns
   them off or removes them for both.
 - **Delphi 7's keyboard defaults** and menus.

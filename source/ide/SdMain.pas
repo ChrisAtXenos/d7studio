@@ -1809,6 +1809,7 @@ type
     function FollowingPage(Page, Skip: TWinControl): TWinControl;
     function FollowingPageOf(Page: TWinControl; Going: TList; Skip: TWinControl): TWinControl;
     procedure ActivatePage(Page: TWinControl);
+    procedure ShowChosenPage;
     function ShowFileLine(const FileName: string; Line, Col: Integer): TEditorPage;
     procedure ShowPageLine(P: TEditorPage; Line, Col: Integer);
     procedure ShowPageCode(P: TEditorPage);
@@ -6479,6 +6480,7 @@ begin
   end;
   if not FClosing then FlushOtaOptions;
   if not FClosing and (FBookmarkView <> nil) then FBookmarkView.RefreshIfStale;
+  ShowChosenPage;
   UpdateActionStates;
   if (FDesignWindows <> nil) and not FClosing then FDesignWindows.Sync;
   { a newer release found in the background: its dialog once D7 Studio is the active program and no
@@ -11053,6 +11055,20 @@ begin
   if P.CodeView and P.Editor.CanFocus and Active then P.Editor.SetFocus;
   OtaModules.PageActivated(P);
   if not FClosing and (FFileExp <> nil) then FFileExp.ActiveFileChanged;
+end;
+
+{ the chosen tab's page shown when it is hidden (AppIdle). A file opened in the background (OpenFile
+  without Activate: an expert's IOTAModuleInfo.OpenModule, a project source changed with no tab open)
+  while no page is shown has the tab row's choice - its tab is the first - but stays hidden, so the
+  chosen tab showed the centre's ground. Callers that show a page themselves (OpenFileView: a form in
+  its designer) have done so before the IDE is idle. }
+procedure TMainForm.ShowChosenPage;
+var
+  D: TWinControl;
+begin
+  if FClosing or FClosingAll or not Showing then Exit;
+  D := ActiveDoc;
+  if (D <> nil) and not D.Visible then ActivatePage(D);
 end;
 
 procedure TMainForm.TabsChange(Sender: TObject);
