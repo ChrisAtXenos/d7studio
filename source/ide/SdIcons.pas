@@ -125,7 +125,9 @@ type
     iiGotoSymbol,
     { Search | Type Hierarchy and its view's Class Hierarchy; the gutter's markers of a method that overrides an
       ancestor's and of one that descendants override }
-    iiTypeHierarchy, iiOverriding, iiOverridden);
+    iiTypeHierarchy, iiOverriding, iiOverridden,
+    { View | Bookmarks and its view's Toggle Bookmark }
+    iiBookmarks, iiBookmarkToggle);
 
 const
   { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items.

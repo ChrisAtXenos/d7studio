@@ -12,19 +12,19 @@ unit SdBreakpointsView;
 { D7 Studio - the Breakpoints view (Delphi 7's breakpoint window): the debugger's breakpoints in a
   list with check boxes (the debugger's front end, SdDebugUI's TDebugController, fills it and keeps
   its OnChange and OnKeyDown), Delphi's two local menus - a breakpoint's on an item, the list's
-  elsewhere - and the actions only those menus have. A form made once (its list, menus and actions
-  in the .dfm), docked by the IDE - a child window then, without a border. The menus' Add items
-  (Run | Add Breakpoint) and the dock's commands at their end are the IDE's actions, given to them
-  in code (TMainForm.CreatePanes, AddDockItems). }
+  elsewhere - and the actions only those menus have. A view made once (TSdView: its list, menus and
+  actions in the .dfm), docked by the IDE. The menus' Add items (Run | Add Breakpoint) and the dock's
+  commands at their end are the IDE's actions, given to them in code (TMainForm.CreatePanes,
+  AddDockItems). The list gets the fixed-size font from the IDE (TMainForm.ApplyFixedFont). }
 
 interface
 
 uses
   Windows, Messages, Classes, Controls, Forms, ComCtrls, Menus, ActnList, SdUI, SdIcons, SdDbgEngine,
-  SdDebugUI, SdDialogs;
+  SdDebugUI, SdDialogs, SdBaseView;
 
 type
-  TBreakpointsView = class(TForm)
+  TBreakpointsView = class(TSdView)
     BreakList: TListView;
     Actions: TActionList;
     aBPDeleteAll: TAction;
@@ -70,55 +70,20 @@ type
     pmBreakItem19: TMenuItem;
     procedure BreakListContextPopup(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
     procedure BreakListDblClick(Sender: TObject);
-    procedure MenuPopup(Sender: TObject);
     procedure Command(Sender: TObject);
   private
     FDebug: TDebugController;
-    FOnMenuPopup: TNotifyEvent;
-  protected
-    procedure CreateParams(var Params: TCreateParams); override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
   public
-    constructor Create(AOwner: TComponent); override;
     { the actions' states: a breakpoint's commands while one is chosen, the list's while there are
       breakpoints (groups: while one has a group) }
-    procedure UpdateCommands;
+    procedure UpdateCommands; override;
     property Debug: TDebugController read FDebug write FDebug;
-    { a menu opens (before the view's states): the dock commands' states }
-    property OnMenuPopup: TNotifyEvent read FOnMenuPopup write FOnMenuPopup;
   end;
 
 implementation
 
 {$R *.dfm}
 
-constructor TBreakpointsView.Create(AOwner: TComponent);
-begin
-  inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font (the list
-    gets the fixed-size font from the IDE: TMainForm.ApplyFixedFont) }
-  UIApplyFont(Self);
-  InitIcons;
-  { the IDE's icons: the main form's list, there at run time only }
-  Actions.Images := IconList;
-  BreakPopup.Images := IconList;
-  BreakItemPopup.Images := IconList;
-  UIOwnerDrawMenus(Self);
-end;
-
-{ No flicker: the list fills the view, which the dock resizes with it - the view
-  paints nothing over it (WS_CLIPCHILDREN) and, a form, has no CS_HREDRAW / CS_VREDRAW }
-procedure TBreakpointsView.CreateParams(var Params: TCreateParams);
-begin
-  inherited CreateParams(Params);
-  Params.Style := Params.Style or WS_CLIPCHILDREN;
-end;
-
-{ the list covers the whole view: nothing of the form shows, nothing to erase }
-procedure TBreakpointsView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
-end;
 
 procedure TBreakpointsView.UpdateCommands;
 var
@@ -154,14 +119,7 @@ end;
   changed the selection) }
 procedure TBreakpointsView.BreakListDblClick(Sender: TObject);
 begin
-  UpdateCommands;
-  aBPViewSource.Execute;
-end;
-
-procedure TBreakpointsView.MenuPopup(Sender: TObject);
-begin
-  if Assigned(FOnMenuPopup) then FOnMenuPopup(Sender);
-  UpdateCommands;
+  RunCommand(aBPViewSource);
 end;
 
 { the commands of the menus that D7 Studio can do }

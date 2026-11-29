@@ -186,6 +186,14 @@ object WatchEditDlg: TWatchEditDlg
     Caption = '&Allow Function Calls'
     TabOrder = 13
   end
+  object cbUseVisualizer: TCheckBox
+    Left = 319
+    Top = 103
+    Width = 138
+    Height = 19
+    Caption = 'Use &visualizer'
+    TabOrder = 14
+  end
   object edTabName: TComboBox
     Left = 115
     Top = 41
@@ -193,7 +201,7 @@ object WatchEditDlg: TWatchEditDlg
     Height = 24
     DragCursor = crDefault
     ItemHeight = 0
-    TabOrder = 14
+    TabOrder = 15
   end
   object pnlFooter: TPanel
     Left = 0
@@ -203,7 +211,7 @@ object WatchEditDlg: TWatchEditDlg
     BevelOuter = bvNone
     Color = clBtnFace
     ParentBackground = False
-    TabOrder = 15
+    TabOrder = 16
     object lnFooter: TShape
       Left = 0
       Top = 0

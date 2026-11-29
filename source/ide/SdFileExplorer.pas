@@ -24,8 +24,8 @@ unit SdFileExplorer;
   Project, New File, New Folder, Rename (a unit through Rename Unit), Delete (to the Recycle Bin),
   Copy Path, Show in Explorer, Command Prompt Here, Find in Files Here, the pinned folders, Locate
   Active File and Follow the Editor (the active file chosen in the tree as the file area changes).
-  What reaches beyond the view the IDE does (TFileExplorerHost). A form made once, docked by the IDE:
-  its tool bar goes to its panel of the dock (TSdDockPanel.ToolBar), the dock's commands to the end
+  What reaches beyond the view the IDE does (TFileExplorerHost). A view made once (TSdView), docked by
+  the IDE: its tool bar goes to its panel of the dock (TSdDockPanel.ToolBar), the dock's commands to the end
   of its menu (TMainForm.AddDockItems); its settings in [File Explorer]. }
 
 interface
@@ -33,7 +33,7 @@ interface
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ComCtrls, CommCtrl, ToolWin, Menus,
   ActnList, StdCtrls, ExtCtrls, IniFiles,
-  SdUI, SdIcons, SdDock;
+  SdUI, SdIcons, SdDock, SdBaseView;
 
 type
   { what the IDE knows of a file: a project or unit of the project group, open in the file area,
@@ -64,7 +64,7 @@ type
     procedure FindInFolder(const Folder: string); virtual; abstract;
   end;
 
-  TFileExplorerView = class(TForm)
+  TFileExplorerView = class(TSdView)
     Bar: TToolBar;
     tbRefresh: TToolButton;
     tbLocate: TToolButton;
@@ -128,11 +128,9 @@ type
     spDelphiOnly: TMenuItem;
     spShowOutput: TMenuItem;
     spShowHidden: TMenuItem;
-    procedure ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
     procedure Command(Sender: TObject);
     procedure FilterEditChange(Sender: TObject);
     procedure FilterEditKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-    procedure MenuPopup(Sender: TObject);
     procedure TreeChange(Sender: TObject; Node: TTreeNode);
     procedure TreeDblClick(Sender: TObject);
     procedure TreeEdited(Sender: TObject; Node: TTreeNode; var S: string);
@@ -149,7 +147,6 @@ type
     FDirty: Boolean;                 // a watched folder changed while the view was hidden
     FEditing: Boolean;               // Rename edits the node's name (no edit by a click)
     FFollow: Boolean;
-    FOnMenuPopup: TNotifyEvent;
     procedure CloseWatches;
     procedure DeleteNodes(N: TTreeNode; ChildrenOnly: Boolean);
     procedure OpenWatches;
@@ -183,7 +180,6 @@ type
     { Name can be a file's or folder's name; False after a message }
     function ValidName(const Name: string): Boolean;
     procedure Choose(N: TTreeNode);
-    procedure RunCommand(A: TAction);
     procedure OpenNode(N: TTreeNode);
     procedure NewEntry(Folder: Boolean);
     procedure DeleteSelected;
@@ -195,13 +191,12 @@ type
     procedure StartDrag(N: TTreeNode);
     procedure DrawMark(N: TTreeNode; DC: HDC);
   protected
-    procedure CreateParams(var Params: TCreateParams); override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure Paint; override;
     procedure Resize; override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    procedure UpdateCommands; override;
     procedure Load(Ini: TCustomIniFile);
     procedure Save(Ini: TCustomIniFile);
     { the active project or the project group changed: the project's root, the files' marks }
@@ -220,8 +215,6 @@ type
     property Panel: TSdDockPanel read FPanel write FPanel;
     property Follow: Boolean read FFollow write SetFollow;
     property Pinned: TStringList read FPinned;
-    { a menu opens (before the view's states): the dock commands' states }
-    property OnMenuPopup: TNotifyEvent read FOnMenuPopup write FOnMenuPopup;
   end;
 
 { the icon of a file by its kind }
@@ -366,16 +359,7 @@ end;
 constructor TFileExplorerView.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
-  InitIcons;
-  { the IDE's icons: the main form's list, there at run time only }
-  Actions.Images := IconList;
-  Bar.Images := IconList;
-  FxPopup.Images := IconList;
-  ShowPopup.Images := IconList;
   Tree.Images := IconList;
-  UIOwnerDrawMenus(Self);
   UIFlatBorder(FilterEdit);
   UICueBanner(FilterEdit, UIFilterCue);
   TFxTreeHook.Create(Tree, True);
@@ -389,20 +373,6 @@ begin
   DeleteNodes(nil, False);
   FPinned.Free;
   inherited;
-end;
-
-{ No flicker: the box and the tree fill the view, which the dock resizes with them - the view
-  paints nothing over them (WS_CLIPCHILDREN) and, a form, has no CS_HREDRAW / CS_VREDRAW }
-procedure TFileExplorerView.CreateParams(var Params: TCreateParams);
-begin
-  inherited CreateParams(Params);
-  Params.Style := Params.Style or WS_CLIPCHILDREN;
-end;
-
-{ the box, the tree and the gap between them (Paint) cover the whole view: nothing to erase }
-procedure TFileExplorerView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
 end;
 
 const
@@ -1005,12 +975,11 @@ begin
   Result := MessageBox(Application.MainForm.Handle, PChar(Text), 'File Explorer', Flags);
 end;
 
-procedure TFileExplorerView.ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
+procedure TFileExplorerView.UpdateCommands;
 var
   Path: string;
   IsFile: Boolean;
 begin
-  Handled := True;
   Path := SelectedPath;
   IsFile := (Path <> '') and not SelectedIsFolder;
   aFxOpen.Enabled := IsFile;
@@ -1030,13 +999,6 @@ begin
   aFxCollapseAll.Enabled := Tree.Items.Count > 0;
 end;
 
-procedure TFileExplorerView.RunCommand(A: TAction);
-var
-  Handled: Boolean;
-begin
-  ActionsUpdate(A, Handled);
-  if A.Enabled then A.Execute;
-end;
 
 procedure TFileExplorerView.Command(Sender: TObject);
 var
@@ -1114,18 +1076,10 @@ begin
   if (N <> nil) and (N = Tree.Selected) and not NodeIsFolder(N) then OpenNode(N);
 end;
 
-{ the tree's keys: Enter opens, F2 renames, Del deletes (keys of the tree, not shortcuts of the IDE) }
+{ the tree's keys: Enter opens, F2 renames, Del deletes }
 procedure TFileExplorerView.TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
-  if Tree.IsEditing or (Shift <> []) then Exit;
-  case Key of
-    VK_RETURN: RunCommand(aFxOpen);
-    VK_F2: RunCommand(aFxRename);
-    VK_DELETE: RunCommand(aFxDelete);
-  else
-    Exit;
-  end;
-  Key := 0;
+  CommandKey(Key, Shift, Tree.IsEditing, aFxOpen, aFxRename, aFxDelete);
 end;
 
 procedure TFileExplorerView.TreeEditing(Sender: TObject; Node: TTreeNode; var AllowEdit: Boolean);
@@ -1292,12 +1246,5 @@ begin
   end;
 end;
 
-procedure TFileExplorerView.MenuPopup(Sender: TObject);
-var
-  Handled: Boolean;
-begin
-  if Assigned(FOnMenuPopup) then FOnMenuPopup(Sender);
-  ActionsUpdate(nil, Handled);
-end;
 
 end.

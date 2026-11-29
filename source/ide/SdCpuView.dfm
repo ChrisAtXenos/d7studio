@@ -1,4 +1,4 @@
-object CpuView: TSdCpuView
+inherited CpuView: TSdCpuView
   Left = 0
   Top = 0
   BorderStyle = bsNone

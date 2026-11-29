@@ -16,16 +16,16 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, Menus, ActnList, SdUI,
-  SdDbgEngine, SdTabStrip;
+  SdDbgEval, SdDbgEngine, SdTabStrip, SdBaseView;
 
 type
   { Delphi's Debug Inspector: the expression (the ones inspected before in its list), its value,
     the tabs Data (fields, elements - or the value itself), Methods (with their signatures) and
     Properties, two columns each, and the type of the chosen row at the bottom. Filled again at
     every stop, empty while the program runs. A double click on a row inspects it (Descend). A
-    form made once (its expression box, its rows and their events in the .dfm; the tabs in code),
-    docked by the IDE. }
-  TSdInspectorView = class(TForm)
+    view made once (TSdView: its expression box, its rows and their events in the .dfm; the tabs in
+    code), docked by the IDE; Paint fills the ground around them. }
+  TSdInspectorView = class(TSdView)
     ExprBox: TComboBox;
     RowList: TListBox;
     MenuActions: TActionList;
@@ -65,6 +65,7 @@ type
     FInfoTop, FListTop, FStatusTop, FLineH: Integer;
     FNameW: Integer;                // the widest name of the tab
     FOnDescend: TNotifyEvent;
+    FOnVisualize: TDbgVarsEvent;
     procedure TabsChange(Sender: TObject);
     procedure Load;
     procedure Fill;
@@ -74,7 +75,6 @@ type
   protected
     procedure Resize; override;
     procedure Paint; override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
   public
     constructor Create(AOwner: TComponent); override;
     procedure Inspect(Dbg: TDebugger; const Expr: string);   // show Expr (it heads the list)
@@ -89,6 +89,8 @@ type
     property SortByName: Boolean read FSortByName write SetSortByName;
     property Dynamic: Boolean read FDynamic write SetDynamic;   // Show Dynamic Properties
     property OnDescend: TNotifyEvent read FOnDescend write FOnDescend;   // a double click on a row
+    { the IDE's part of the visualizers, on the value and the rows of Data and Properties }
+    property OnVisualize: TDbgVarsEvent read FOnVisualize write FOnVisualize;
   end;
 
 implementation
@@ -106,8 +108,7 @@ const
 constructor TSdInspectorView.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
+  PaintsUnderChildren := True;
   FDynamic := True;
   ExprBox.DoubleBuffered := True;
   RowList.DoubleBuffered := True;
@@ -119,12 +120,6 @@ begin
   FTabs.Tabs.Add('Properties');
   FTabs.TabIndex := 0;
   FTabs.OnChange := TabsChange;
-end;
-
-{ Paint fills the whole view: nothing to erase first }
-procedure TSdInspectorView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
 end;
 
 
@@ -261,10 +256,16 @@ begin
   FInfo := '';
   FInfoType := '';
   if (FDbg <> nil) and (FDbg.State = dsPaused) and (Expression <> '') then
-    if not FDbg.Inspect(Expression, FDynamic, V, FRows[0], FRows[1], FRows[2], Err) then
+    if not FDbg.Inspect(Expression, FDynamic, V, FRows[0], FRows[1], FRows[2], Err, True) then
       FInfo := Err
     else
     begin
+      CallVarsEvent(FOnVisualize, V);
+      if Assigned(FOnVisualize) then
+      begin
+        FOnVisualize(FRows[0]);
+        FOnVisualize(FRows[2]);
+      end;
       FInfo := V.Value;
       FInfoType := V.TypeName;
       if not V.Expandable then

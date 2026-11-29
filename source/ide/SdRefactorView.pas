@@ -15,14 +15,15 @@ unit SdRefactorView;
   changes';
   beside the tree the chosen file before and after the refactoring, compared in the code editor as the
   History tab compares (SdDiffPane) - inline or side by side (Side by Side) -, the chosen change in
-  view. Apply makes the changes, Discard drops them. A form made once (its controls in the .dfm), docked by the IDE. }
+  view. Apply makes the changes, Discard drops them. A view made once (TSdView: its controls in the .dfm),
+  docked by the IDE. }
 
 interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls,
   ToolWin, Menus, ActnList, ImgList,
-  SdUI, SdIcons, SdRefactor, SdDiffPane, SdTextDiff, SdEncoding;
+  SdUI, SdIcons, SdRefactor, SdDiffPane, SdTextDiff, SdEncoding, SdBaseView;
 
 type
   { a change opened: its file and line }
@@ -30,7 +31,7 @@ type
   { the encoding of a file's text as the refactoring read it }
   TRefEncodingEvent = function(const FileName: string): TSdEncoding of object;
 
-  TRefactoringsView = class(TForm)
+  TRefactoringsView = class(TSdView)
     Bar: TToolBar;
     tbApply: TToolButton;
     tbDiscard: TToolButton;
@@ -50,10 +51,8 @@ type
     procedure aApplyExecute(Sender: TObject);
     procedure aDiscardExecute(Sender: TObject);
     procedure aSideBySideExecute(Sender: TObject);
-    procedure ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
     procedure TreeChange(Sender: TObject; Node: TTreeNode);
     procedure TreeDblClick(Sender: TObject);
-    procedure RefPopupPopup(Sender: TObject);
     procedure TreeMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure TreeKeyPress(Sender: TObject; var Key: Char);
@@ -62,7 +61,6 @@ type
     FOnApply: TNotifyEvent;
     FOnDiscard: TNotifyEvent;
     FOnOpen: TRefOpenEvent;
-    FOnMenuPopup: TNotifyEvent;
     FOnEncoding: TRefEncodingEvent;
     FOnZoom: TNotifyEvent;
     FPane: TSdDiffPane;
@@ -71,12 +69,10 @@ type
     procedure PaneOpenLine(Sender: TObject);
     procedure PaneZoomed(Sender: TObject);
     procedure Toggle(Node: TTreeNode);
-  protected
-    procedure CreateParams(var Params: TCreateParams); override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    procedure UpdateCommands; override;
     { a refactoring's changes to show (the view owns it from now on) }
     procedure ShowPlan(R: TRefactoring);
     { no changes any more }
@@ -93,8 +89,6 @@ type
     property OnEncoding: TRefEncodingEvent read FOnEncoding write FOnEncoding;
     { Ctrl+wheel in the comparison: the editors' zoom changed }
     property OnZoom: TNotifyEvent read FOnZoom write FOnZoom;
-    { the menu opens (before its own states): the dock commands' states }
-    property OnMenuPopup: TNotifyEvent read FOnMenuPopup write FOnMenuPopup;
   end;
 
 var
@@ -111,14 +105,7 @@ uses
 constructor TRefactoringsView.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
-  InitIcons;
   Tree.Images := IconList;
-  Actions.Images := IconList;
-  RefPopup.Images := IconList;
-  Bar.Images := IconList;
-  UIOwnerDrawMenus(Self);
   UITreeNoDblClickToggle(Tree);
   FPane := TSdDiffPane.Create(Self);
   FPane.Parent := DiffHost;
@@ -136,18 +123,6 @@ begin
   inherited Destroy;
 end;
 
-{ No flicker: the tree and the preview fill the view - the view paints nothing over them
-  (WS_CLIPCHILDREN) and, a form, has no CS_HREDRAW / CS_VREDRAW }
-procedure TRefactoringsView.CreateParams(var Params: TCreateParams);
-begin
-  inherited CreateParams(Params);
-  Params.Style := Params.Style or WS_CLIPCHILDREN;
-end;
-
-procedure TRefactoringsView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
-end;
 
 procedure TRefactoringsView.OptionsChanged;
 begin
@@ -335,12 +310,11 @@ begin
   ShowChange(Tree.Selected);
 end;
 
-procedure TRefactoringsView.ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
+procedure TRefactoringsView.UpdateCommands;
 begin
   aApply.Enabled := (FPlan <> nil) and (FPlan.EditCount > 0);
   aDiscard.Enabled := FPlan <> nil;
   aSideBySide.Checked := RefactorSideBySide;
-  Handled := True;
 end;
 
 { a box of a file or a change: the changes below it made or left out; the comparison shows the file as it will be }
@@ -376,9 +350,5 @@ begin
   CheckBoxKeyPress(Key);
 end;
 
-procedure TRefactoringsView.RefPopupPopup(Sender: TObject);
-begin
-  if Assigned(FOnMenuPopup) then FOnMenuPopup(Sender);
-end;
 
 end.

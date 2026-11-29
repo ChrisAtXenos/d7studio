@@ -2663,8 +2663,7 @@ var
   P: TEditorPage;
 begin
   P := Page;
-  Result := (P <> nil) and (BookmarkID in [0..9]) and
-    (P.Editor.MarkerNext(0, 1 shl (MK_BOOKMARK0 + BookmarkID)) >= 0);
+  Result := (P <> nil) and (P.BookmarkLine(BookmarkID) >= 0);
   if not Result then Exit;
   P.Editor.BlockMoveBegin(True);
   P.GotoBookmark(BookmarkID);
@@ -2707,13 +2706,11 @@ end;
 
 function TSdOtaEditView.GetBookmarkPos(BookmarkID: Integer): TOTACharPos;
 var
-  E: TSciEdit;
   L: Integer;
 begin
   Result := OtaCharPos(0, 0);
-  E := Ed;
-  if (E = nil) or not (BookmarkID in [0..9]) then Exit;
-  L := E.MarkerNext(0, 1 shl (MK_BOOKMARK0 + BookmarkID));
+  if Ed = nil then Exit;
+  L := Page.BookmarkLine(BookmarkID);
   if L >= 0 then Result := OtaCharPos(L + 1, Page.BookmarkCol(BookmarkID));
 end;
 

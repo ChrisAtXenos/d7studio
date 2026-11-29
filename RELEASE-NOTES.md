@@ -11,6 +11,45 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.0.9.3] - 2026-11-29
+
+### Added
+
+- **Debugger**: Debugger visualizers. Wherever the debugger shows a value - the value tip, Local Variables, the Watch
+  List, the inline values, the Debug Inspector, Evaluate/Modify - a `TDateTime`, `TDate` or `TTime` shows as a date
+  and time in Windows' formats with its number after it, a `TColor` by its name (`clBtnFace`, else `$00FF8000`) with a
+  swatch of the colour, a `TStringList` its number of lines and its first lines (opened, its lines come before its
+  fields; another `TStrings` where function calls are allowed), a Variant its type after its value (a `varDate` as a
+  date, a variant array its element type and bounds), and a set opens into its members - an enumeration's every value
+  with True or False. The new *Tools ▸ Debugger Options ▸ Visualizers* page turns each on or off; Watch Properties'
+  *Use visualizer* shows one watch as before.
+- **IDE**: Unit dependency graph. The Diagram tab has a *Units* mode beside *Classes*, and *Project ▸ Unit
+  Dependencies* opens it for the active project: every unit the project uses, a line from each unit to the units it
+  uses (dashed through its implementation's uses clause), the units of a circular reference and the lines between
+  them in red. On a unit it shows that unit, the units it uses and the units that use it. Delphi's and other
+  libraries' units are grey boxes of their names, which *Delphi's Units* hides; a unit's box opens to list its two
+  uses clauses, and a double click goes to the unit or to the name in the clause. The lines of the chosen unit are
+  highlighted. *Why Does A Use B?* in the diagram's menu lists in Search Results every place where A names something
+  of B, or the shortest chain of units through which A uses B.
+- **IDE**: Bookmarks view. *View ▸ Bookmarks* lists the bookmarks of every open file in the order of the file tabs:
+  each bookmark's number, a name you can give it (F2), the file, the line and the line's text. A double click or
+  Enter goes to the bookmark. Its tool bar and menu set a bookmark on the caret's line (the first free number) or
+  take away the line's bookmarks, go to the previous or next bookmark across all open files, and rename, delete or
+  delete all bookmarks. The list follows the bookmarks as the text changes.
+
+### Fixed
+
+- **Setup**: Users can write to Delphi 7's `Lib` and `Projects` folders, as to its `Bin`, so that *Component ▸
+  Install Component* and package builds work without administrator rights: Delphi 7's default user package
+  (`Lib\dclusr.dpk`) and the packages' output folder (`Projects\Bpl`) are there. Uninstalling puts the folders'
+  permissions back.
+- **IDE**: *Component ▸ Install Component* and the package editor's *Add* say which folder they cannot write to,
+  before they change anything, instead of failing with an error.
+- **IDE**: With Borland's Integrated Translation Environment (`dclite70`) installed, the design packages loaded after
+  it - Devart's UniDAC among them - put their components on the palette again, and D7 Studio's AI and Git experts load.
+  Loading it brought Delphi 7's own IDE core into play, which took over the calls packages make to register their
+  components and desktop windows.
+
 ## [1.0.9.2] - 2026-11-29
 
 ### Added
@@ -673,7 +712,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.2...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.3...HEAD
+[1.0.9.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.2...v1.0.9.3
 [1.0.9.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.1...v1.0.9.2
 [1.0.9.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.0...v1.0.9.1
 [1.0.9.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.8.0...v1.0.9.0

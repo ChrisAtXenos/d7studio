@@ -9,9 +9,8 @@
 
 unit SdCodeExplorer;
 
-{ D7 Studio - the Code Explorer: Delphi 7's. A form made once (its
-  tree, menu, actions and timers in the .dfm), docked by the IDE -
-  a child window then, without a border. Its picture of the unit is TCodeInsight.GetExplorer's; the
+{ D7 Studio - the Code Explorer: Delphi 7's. A view made once (TSdView: its tree, menu, actions and
+  timers in the .dfm), docked by the IDE. Its picture of the unit is TCodeInsight.GetExplorer's; the
   categories, the order, the texts and the bold items follow Environment Options | Explorer
   (SdEnvOptions). What reaches beyond the view - the source shown in the editor, New and Rename
   writing it, the picture made again, View Editor, Properties - the IDE carries out (the On...
@@ -21,7 +20,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ComCtrls, CommCtrl, Menus,
-  ActnList, ExtCtrls, SdUI, SdIcons, SdCodeInsight, SdEnvOptions;
+  ActnList, ExtCtrls, SdUI, SdIcons, SdCodeInsight, SdEnvOptions, SdBaseView;
 
 type
   { what a node of the tree stands for: an item of the picture, a category's folder, New's edit }
@@ -56,7 +55,7 @@ type
   { the source written for Node's new name - ClassName its class or interface ('': the unit's) }
   TExpRenameEvent = function(Sender: TObject; Node: TCIExpNode; const ClassName, NewName: string): Boolean of object;
 
-  TCodeExplorerView = class(TForm)
+  TCodeExplorerView = class(TSdView)
     Tree: TTreeView;
     Actions: TActionList;
     aExpNew: TAction;
@@ -135,9 +134,6 @@ type
     procedure WMExpShowNew(var Message: TMessage); message WM_USER + 2;
     procedure WMExpHookEdit(var Message: TMessage); message WM_USER + 3;
     procedure EditHook(var Message: TMessage);
-  protected
-    procedure CreateParams(var Params: TCreateParams); override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -273,14 +269,7 @@ end;
 constructor TCodeExplorerView.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
-  InitIcons;
-  { the IDE's icons: the main form's list, there at run time only }
   Tree.Images := IconList;
-  Actions.Images := IconList;
-  ExpPopup.Images := IconList;
-  UIOwnerDrawMenus(Self);
   FItems := TList.Create;
   { a cancelled edit (Esc, the focus leaving): TCustomTreeView's, not published by TTreeView }
   TTreeAccess(Tree).OnCancelEdit := TreeCancelEdit;
@@ -301,19 +290,6 @@ begin
   inherited;
 end;
 
-{ No flicker: the tree fills the view, which the dock resizes with it - the view
-  paints nothing over it (WS_CLIPCHILDREN) and, a form, has no CS_HREDRAW / CS_VREDRAW }
-procedure TCodeExplorerView.CreateParams(var Params: TCreateParams);
-begin
-  inherited CreateParams(Params);
-  Params.Style := Params.Style or WS_CLIPCHILDREN;
-end;
-
-{ the tree covers the whole view: nothing of the form shows, nothing to erase }
-procedure TCodeExplorerView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
-end;
 
 function TCodeExplorerView.NewItem(AKind: TExpItemKind): TExpItem;
 begin

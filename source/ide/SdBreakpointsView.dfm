@@ -1,4 +1,4 @@
-object BreakpointsView: TBreakpointsView
+inherited BreakpointsView: TBreakpointsView
   Left = 0
   Top = 0
   BorderStyle = bsNone

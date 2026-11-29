@@ -104,6 +104,10 @@ function ForceDirectoriesU(const Path: string): Boolean;
 function TempFolder: string;
 { the folder Dir (with its backslash) and everything in it deleted, as far as it can be }
 procedure RemoveTree(const Dir: string);
+{ a file can be made in the folder Dir: a probe file made and deleted again. False also when Dir is
+  not there. Under Program Files without administrator rights it is False: D7 Studio's manifest
+  asks for no file virtualization, which redirects Delphi 7's own writes there }
+function DirWritable(const Dir: string): Boolean;
 { an Explorer window on the folder of FileName with the file selected (a folder: the folder itself) }
 procedure ShowInExplorer(const FileName: string);
 { the file or folder Path to the Recycle Bin, without Windows' questions and progress; False when
@@ -598,6 +602,18 @@ var
 begin
   SetString(Result, Buf, GetTempPath(MAX_PATH, Buf));
   Result := IncludeTrailingPathDelimiter(Result);
+end;
+
+function DirWritable(const Dir: string): Boolean;
+var
+  H: THandle;
+  W: WideString;
+begin
+  W := WidePath(IncludeTrailingPathDelimiter(Dir) + Format('~d7s%x.tmp', [GetCurrentProcessId]));
+  H := CreateFileW(PWideChar(W), GENERIC_WRITE, 0, nil, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY or
+    FILE_FLAG_DELETE_ON_CLOSE, 0);
+  Result := H <> INVALID_HANDLE_VALUE;
+  if Result then CloseHandle(H);
 end;
 
 procedure ShowInExplorer(const FileName: string);

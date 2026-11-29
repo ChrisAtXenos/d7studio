@@ -57,6 +57,10 @@ procedure DeskDropModule(Module: HMODULE);
 function DeskMakeForm(const FormName: string): TCustomForm;
 { test mode: 'fields=name,... created=n shown=n sent=created,shown' }
 function DeskDebugText: string;
+{ DeskUtil's and DeskForm's procedure variables set to D7 Studio's (above): at start-up, and again
+  after a module loaded (SdDesignHost.InstallIdeHooks) - Delphi 7's IDE core, which a package may
+  bring along, sets its own as it initializes }
+procedure InstallDeskHooks;
 
 implementation
 

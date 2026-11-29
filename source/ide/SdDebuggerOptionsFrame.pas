@@ -19,7 +19,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls, CheckLst, ActnList,
-  SdDebuggerOptions;
+  SdDbgEval, SdDebuggerOptions;
 
 type
   TDebuggerOptionsFrame = class(TFrame)
@@ -82,6 +82,10 @@ type
     rgResumeOptions: TRadioGroup;
     AddExButton: TButton;
     RemoveExButton: TButton;
+    tsVisualizers: TTabSheet;
+    lbVisualizers: TLabel;
+    lbVisualizerHint: TLabel;
+    VisualizerList: TCheckListBox;
     Footer: TPanel;
     cbIntegratedDebugging: TCheckBox;
     Actions: TActionList;
@@ -106,6 +110,7 @@ type
     procedure OSListClick(Sender: TObject);
     procedure OSDrawItem(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
     procedure OSRuleClick(Sender: TObject);
+    procedure VisualizerListClick(Sender: TObject);
   private
     FOpts: TDebuggerOptions;
     FLoading: Boolean;
@@ -140,12 +145,15 @@ end;
 procedure TDebuggerOptionsFrame.LoadOptions;
 var
   K: TEventKind;
+  V: TDbgVisualizer;
 begin
   FOpts := DebuggerOptions;
   FOpts.LangExceptions := Copy(DebuggerOptions.LangExceptions, 0, Length(DebuggerOptions.LangExceptions));
   FOpts.OSExceptions := Copy(DebuggerOptions.OSExceptions, 0, Length(DebuggerOptions.OSExceptions));
   lstbxColors.Items.Clear;
   for K := Low(K) to High(K) do lstbxColors.Items.Add(EventKindNames[K]);
+  VisualizerList.Items.Clear;
+  for V := Low(V) to High(V) do VisualizerList.Items.Add(VisualizerNames[V]);
   LoadControls;
 end;
 
@@ -156,6 +164,8 @@ begin
 end;
 
 procedure TDebuggerOptionsFrame.LoadControls;
+var
+  V: TDbgVisualizer;
 begin
   FLoading := True;
   try
@@ -187,6 +197,7 @@ begin
     chkbxUseLogColors.Checked := FOpts.LogUseColors;
     cbDelphiExcept.Checked := FOpts.StopOnDelphi;
     cbCPPExcept.Checked := FOpts.StopOnCpp;
+    for V := Low(V) to High(V) do VisualizerList.Checked[Ord(V)] := FOpts.Visualizers[V];
   finally
     FLoading := False;
   end;
@@ -194,6 +205,8 @@ begin
   InlineValuesClick(nil);
   lstbxColors.ItemIndex := 0;
   ColorsClick(nil);
+  VisualizerList.ItemIndex := 0;
+  VisualizerListClick(nil);
   FillLang;
   FillOS;
 end;
@@ -201,6 +214,7 @@ end;
 procedure TDebuggerOptionsFrame.SaveControls;
 var
   I: Integer;
+  V: TDbgVisualizer;
 begin
   FOpts.Integrated := cbIntegratedDebugging.Checked;
   FOpts.TD32Keys := cbTD32Commands.Checked;
@@ -232,6 +246,7 @@ begin
   FOpts.StopOnDelphi := cbDelphiExcept.Checked;
   FOpts.StopOnCpp := cbCPPExcept.Checked;
   for I := 0 to High(FOpts.LangExceptions) do FOpts.LangExceptions[I].Ignored := ExceptListBox.Checked[I];
+  for V := Low(V) to High(V) do FOpts.Visualizers[V] := VisualizerList.Checked[Ord(V)];
 end;
 
 { the folder lists of the paths: Delphi's ordered list editor }
@@ -251,6 +266,15 @@ procedure TDebuggerOptionsFrame.InlineValuesClick(Sender: TObject);
 begin
   ecInlineValueLength.Enabled := cbInlineValues.Checked;
   lbInlineValueLength.Enabled := ecInlineValueLength.Enabled;
+end;
+
+{ the visualizer chosen: what it shows, under the list }
+procedure TDebuggerOptionsFrame.VisualizerListClick(Sender: TObject);
+begin
+  if VisualizerList.ItemIndex >= 0 then
+    lbVisualizerHint.Caption := VisualizerHints[TDbgVisualizer(VisualizerList.ItemIndex)]
+  else
+    lbVisualizerHint.Caption := '';
 end;
 
 { --- Event Log colours: a kind at a time, the list shows them --- }

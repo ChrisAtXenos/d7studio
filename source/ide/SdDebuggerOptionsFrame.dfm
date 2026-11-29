@@ -514,6 +514,35 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
         TabOrder = 4
       end
     end
+    object tsVisualizers: TTabSheet
+      Caption = 'Visualizers'
+      TabVisible = False
+      object lbVisualizers: TLabel
+        Left = 9
+        Top = 9
+        Width = 61
+        Height = 15
+        Caption = '&Visualizers:'
+        FocusControl = VisualizerList
+      end
+      object lbVisualizerHint: TLabel
+        Left = 9
+        Top = 282
+        Width = 620
+        Height = 60
+        AutoSize = False
+        WordWrap = True
+      end
+      object VisualizerList: TCheckListBox
+        Left = 9
+        Top = 30
+        Width = 620
+        Height = 240
+        ItemHeight = 13
+        TabOrder = 0
+        OnClick = VisualizerListClick
+      end
+    end
   end
   object Footer: TPanel
     Left = 0

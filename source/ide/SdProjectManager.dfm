@@ -1,4 +1,4 @@
-object ProjectManagerView: TProjectManagerView
+inherited ProjectManagerView: TProjectManagerView
   Left = 0
   Top = 0
   BorderStyle = bsNone
@@ -146,7 +146,7 @@ object ProjectManagerView: TProjectManagerView
     end
   end
   object ProjPopup: TPopupMenu
-    OnPopup = ProjPopupPopup
+    OnPopup = MenuPopup
     Left = 72
     Top = 24
     object pmProjG1: TMenuItem

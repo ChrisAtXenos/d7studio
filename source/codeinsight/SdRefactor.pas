@@ -302,7 +302,6 @@ function NameForString(const Literal: string): string;
 { the parameters of the heading whose name token is K: TRefParam into Params (nil: not read); Open,
   Close - its brackets' tokens (-1: no list) }
 procedure HeadingParams(RT: TRawToks; const Src: string; K: Integer; Params: TList; out Open, Close: Integer);
-function IsRoutineKind(K: TCIKind): Boolean;
 { the tokens of A .. B (whole tokens) }
 function SelTokens(RT: TRawToks; A, B: Integer; out K0, K1: Integer): Boolean;
 { the statement whose head is the token W (with, for, while, on ... do; repeat): its last token }
@@ -2360,11 +2359,6 @@ begin
   Close := RT.MatchClose(Open);
   if Close < 0 then Exit;
   if Params <> nil then ReadParamList(Copy(Src, RT.T[Open].Start + 2, RT.T[Close].Start - RT.T[Open].Start - 1), Params);
-end;
-
-function IsRoutineKind(K: TCIKind): Boolean;
-begin
-  Result := K in [ckProcedure, ckFunction, ckConstructor, ckDestructor];
 end;
 
 function ChangeParamsTarget(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Pos: Integer;

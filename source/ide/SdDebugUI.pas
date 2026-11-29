@@ -16,28 +16,39 @@ unit SdDebugUI;
 interface
 
 uses
-  Windows, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls, SdUI, SdDialogs, SdDbgEngine,
-  SdDebuggerOptions, SdDebugViews, SdCpuView, SdDebugInspector, SdWatchViewFrame, SdSourceBPDlg, SdWatchEditDlg;
+  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls, SdUI, SdDialogs, SdDbgEval,
+  SdDbgEngine, SdDebuggerOptions, SdDebugViews, SdCpuView, SdDebugInspector, SdWatchViewFrame, SdSourceBPDlg, SdWatchEditDlg;
 
 type
   TDebugLocationEvent = procedure(const FileName: string; Line: Integer) of object;
   { a breakpoint is to be edited (KeyChanges False: where it is stays): True - handled, the IDE
     shows no dialog }
   TEditBreakpointEvent = function(BP: TDbgBreakpoint; KeyChanges: Boolean): Boolean of object;
+  { the types the source declares for Exprs at FileName's line Line (the frame shown): Types gets a
+    name for each, in their order ('' unknown) }
+  TDeclaredTypesEvent = procedure(const FileName: string; Line: Integer; Exprs, Types: TStrings) of object;
 
-  { the expressions and values behind the rows of one tree (Node.Data = index + 1): Local
-    Variables and the Watch List have one each, emptied when their tree is filled again (one list
-    for both grew at every refresh of the watches during a stop) }
+  { what is behind a row of a tree: its expression, its value, the swatch before the value }
+  TNodeText = record
+    Expr, Value: string;
+    Swatch: Boolean;
+    SwatchColor: TColor;
+  end;
+
+  { the rows of one tree (Node.Data = index + 1): Local Variables and the Watch List have one
+    each, emptied when their tree is filled again (one list for both grew at every refresh of the
+    watches during a stop) }
   TNodeTexts = class
   private
-    FExprs, FValues: TStringList;
+    FRows: array of TNodeText;
+    FCount: Integer;
+    function RowOf(Node: TTreeNode): Integer;          // -1: none
   public
-    constructor Create;
-    destructor Destroy; override;
     procedure Clear;
-    function Add(const Expr, Value: string): Pointer;   // the row's Data
+    function Add(const Expr, Value: string; Swatch: Boolean = False; SwatchColor: TColor = 0): Pointer;   // the row's Data
     function Expr(Node: TTreeNode): string;
     function Value(Node: TTreeNode; out S: string): Boolean;
+    function Swatch(Node: TTreeNode; out Color: TColor): Boolean;
   end;
 
   TDebugController = class
@@ -80,6 +91,9 @@ type
     FStopCount: Integer;
     FStopReason: TDbgStopReason;
     FOnEditBreakpoint: TEditBreakpointEvent;
+    FOnDeclaredTypes: TDeclaredTypesEvent;
+    FDeclKey: string;               // the stop and frame FDeclTypes are of
+    FDeclTypes: TStringList;        // the expressions asked for there, Objects their date type (0: none)
     procedure DbgStateChange(Sender: TObject);
     procedure PrepareSession(SourceDirs: TStrings);
     procedure ClearTimerTick(Sender: TObject);
@@ -97,6 +111,11 @@ type
     procedure WatchesMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure WatchesChange(Sender: TObject; Node: TTreeNode);
     procedure WatchCell(Sender: TObject; Node: TTreeNode; var Value: string; var Color: TColor);
+    function WatchSwatch(Sender: TObject; Node: TTreeNode; out Color: TColor): Boolean;
+    procedure LocalsProc(var Message: TMessage; Pass: TWndMethod);
+    function SwatchPad: string;
+    function EvalShown(const Expr: string; out V: TDbgVar; out Err: string; Calls, Visualize: Boolean): Boolean;
+    function ChildrenShown(const Expr: string; out Vars: TDbgVarArray; Calls, Visualize: Boolean): Boolean;
     procedure WatchGroupChange(Sender: TObject);
     function GroupList(Index: Integer): TList;
     function GroupOf(const Name: string): Integer;      // the group's index; a new group when there is none
@@ -247,7 +266,8 @@ type
     procedure LogFontChanged;
     { the watches as the values of the desktop's [Watches] (Environment Options | Preferences |
       Desktop and symbols): Delphi 7's 'expression',format,repeat count,digits,enabled,allow
-      calls,'group' - a value of an expression alone is read as well }
+      calls,'group' - a value of an expression alone is read as well; Objects not nil: a watch
+      without the visualizers (Use visualizer off) }
     procedure GetWatches(List: TStrings);
     procedure SetWatches(List: TStrings);
     procedure EvaluateDialog(const InitialExpr: string);
@@ -265,6 +285,12 @@ type
     property StopCount: Integer read FStopCount;
     property StopReason: TDbgStopReason read FStopReason;
     property OnEditBreakpoint: TEditBreakpointEvent read FOnEditBreakpoint write FOnEditBreakpoint;
+    { the visualizers of Debugger Options changed: the views show the values with them }
+    procedure VisualizersChanged;
+    { the IDE's part of the visualizers: the values of Vars whose declared type is TDateTime, TDate
+      or TTime (OnDeclaredTypes at the frame shown, asked once a stop) shown as dates }
+    procedure VisualizeVars(var Vars: TDbgVarArray);
+    property OnDeclaredTypes: TDeclaredTypesEvent read FOnDeclaredTypes write FOnDeclaredTypes;
     property OnLocation: TDebugLocationEvent read FOnLocation write FOnLocation;
     property OnStateChange: TNotifyEvent read FOnStateChange write FOnStateChange;
     property OnBreakpointsChanged: TNotifyEvent read FOnBreakpointsChanged write FOnBreakpointsChanged;
@@ -283,7 +309,7 @@ function FrameHeader(const F: TDbgFrame): string;
 implementation
 
 uses
-  SdFileNames, SdEvalDlg, SdSettings, SdCrashLog;
+  CommCtrl, SdFileNames, SdEvalDlg, SdSettings, SdCrashLog;
 
 function FrameHeader(const F: TDbgFrame): string;
 begin
@@ -291,50 +317,69 @@ begin
   else Result := Format('%s.$%.8x', [ChangeFileExt(F.ModuleName, ''), F.Address]);
 end;
 
+type
+  { Local Variables' custom draw: TDebugController.LocalsProc }
+  TLocalsHook = class(TUIWindowHook)
+  private
+    FOwner: TDebugController;
+  protected
+    procedure Hook(var Message: TMessage); override;
+  end;
+
+procedure TLocalsHook.Hook(var Message: TMessage);
+begin
+  FOwner.LocalsProc(Message, FOldProc);
+end;
+
 { ---------------------------------------------------------------- TNodeTexts }
-
-constructor TNodeTexts.Create;
-begin
-  inherited Create;
-  FExprs := TStringList.Create;
-  FValues := TStringList.Create;
-end;
-
-destructor TNodeTexts.Destroy;
-begin
-  FExprs.Free;
-  FValues.Free;
-  inherited Destroy;
-end;
 
 procedure TNodeTexts.Clear;
 begin
-  FExprs.Clear;
-  FValues.Clear;
+  FRows := nil;
+  FCount := 0;
 end;
 
-function TNodeTexts.Add(const Expr, Value: string): Pointer;
+function TNodeTexts.Add(const Expr, Value: string; Swatch: Boolean; SwatchColor: TColor): Pointer;
 begin
-  FExprs.Add(Expr);
-  FValues.Add(Value);
-  Result := Pointer(FExprs.Count);
+  if FCount = Length(FRows) then SetLength(FRows, FCount * 2 + 16);
+  FRows[FCount].Expr := Expr;
+  FRows[FCount].Value := Value;
+  FRows[FCount].Swatch := Swatch;
+  FRows[FCount].SwatchColor := SwatchColor;
+  Inc(FCount);
+  Result := Pointer(FCount);
+end;
+
+function TNodeTexts.RowOf(Node: TTreeNode): Integer;
+begin
+  Result := Integer(Node.Data) - 1;
+  if (Result < 0) or (Result >= FCount) then Result := -1;
 end;
 
 function TNodeTexts.Expr(Node: TTreeNode): string;
 var
   I: Integer;
 begin
-  I := Integer(Node.Data) - 1;
-  if (I >= 0) and (I < FExprs.Count) then Result := FExprs[I] else Result := '';
+  I := RowOf(Node);
+  if I >= 0 then Result := FRows[I].Expr else Result := '';
 end;
 
 function TNodeTexts.Value(Node: TTreeNode; out S: string): Boolean;
 var
   I: Integer;
 begin
-  I := Integer(Node.Data) - 1;
-  Result := (I >= 0) and (I < FValues.Count);
-  if Result then S := FValues[I] else S := '';
+  I := RowOf(Node);
+  Result := I >= 0;
+  if Result then S := FRows[I].Value else S := '';
+end;
+
+function TNodeTexts.Swatch(Node: TTreeNode; out Color: TColor): Boolean;
+var
+  I: Integer;
+begin
+  I := RowOf(Node);
+  Result := (I >= 0) and FRows[I].Swatch;
+  if Result then Color := FRows[I].SwatchColor else Color := clNone;
 end;
 
 { Text appended to a "cannot start" message when an antivirus product took the program away:
@@ -363,6 +408,9 @@ begin
   FLocalTexts := TNodeTexts.Create;
   FWatchTexts := TNodeTexts.Create;
   FLocated := TList.Create;
+  FDeclTypes := TStringList.Create;
+  FDeclTypes.Sorted := True;
+  FDeclTypes.CaseSensitive := True;
   FDbg := TDebugger.Create;
   FDbg.OnStateChange := DbgStateChange;
   FDbg.OnStop := DbgStop;
@@ -389,6 +437,7 @@ begin
   FLocalTexts.Free;
   FWatchTexts.Free;
   FLocated.Free;
+  FDeclTypes.Free;
   FreeWatches;
   FGroups.Free;
   inherited;
@@ -400,8 +449,10 @@ begin
   FCallStack := ACallStack;
   FLocals := ALocals;
   FLocals.OnExpanding := TreeExpanding;
+  TLocalsHook.Create(FLocals, True).FOwner := Self;
   FWatchView := AWatches;
   FWatchView.OnCell := WatchCell;
+  FWatchView.OnSwatch := WatchSwatch;
   FWatchView.OnGroupChange := WatchGroupChange;
   FWatches := AWatches.Tree;
   FWatches.OnExpanding := TreeExpanding;
@@ -427,6 +478,7 @@ begin
   FCpu := ACpu;
   FFpu := AFpu;
   FInspector := AInspector;
+  FInspector.OnVisualize := VisualizeVars;
 end;
 
 { a thread of Thread Status becomes the one inspected: its call stack, locals, CPU, location }
@@ -534,6 +586,7 @@ var
   I: Integer;
 begin
   FDbg.SourceDirs.Assign(SourceDirs);
+  FDbg.Visualizers := DebuggerVisualizers;
   if (FLog <> nil) and DebuggerOptions.LogClearOnRun then FLog.Items.Clear;
   FDbg.DebugSpawned := DebuggerOptions.DebugSpawned;
   { Debugger Options: Language Exceptions, OS Exceptions }
@@ -787,8 +840,9 @@ var
   N: TTreeNode;
 begin
   if Tree = FWatches then N := Tree.Items.AddChild(Parent, V.Name)
+  else if V.Swatch then N := Tree.Items.AddChild(Parent, V.Name + ': ' + SwatchPad + V.Value)
   else N := Tree.Items.AddChild(Parent, V.Name + ': ' + V.Value);
-  N.Data := TextsOf(Tree).Add(V.Expr, V.Value);
+  N.Data := TextsOf(Tree).Add(V.Expr, V.Value, V.Swatch, V.SwatchColor);
   if V.Expandable and (V.Expr <> '') then
     Tree.Items.AddChild(N, '');      // placeholder, filled when the node expands
 end;
@@ -799,23 +853,26 @@ var
   I: Integer;
   Tree: TTreeView;
   W: TWatchItem;
-  Calls: Boolean;
+  Calls, Visualize: Boolean;
 begin
   AllowExpansion := True;
   if (Node.Count = 1) and (Node.Item[0].Text = '') and (Node.Item[0].Data = nil) then
   begin
     Tree := TTreeView(Sender);
-    { the parts of a watch with Allow Function Calls are read as its value was: with calls }
+    { the parts of a watch are read as its value was: with calls when it allows them, with the
+      visualizers when it uses them }
     Calls := False;
+    Visualize := True;
     if Tree = FWatches then
     begin
       W := WatchOfNode(Node);
       Calls := (W <> nil) and W.AllowCalls;
+      Visualize := (W = nil) or W.UseVisualizer;
     end;
     Tree.Items.BeginUpdate;
     try
       Node.DeleteChildren;
-      if Paused and FDbg.GetChildren(TextsOf(Tree).Expr(Node), Vars, Calls) then
+      if Paused and ChildrenShown(TextsOf(Tree).Expr(Node), Vars, Calls, Visualize) then
         for I := 0 to High(Vars) do AddVarNode(Tree, Node, Vars[I]);
     finally
       Tree.Items.EndUpdate;
@@ -830,7 +887,8 @@ var
 begin
   List.Clear;
   for G := 0 to FGroups.Count - 1 do
-    for I := 0 to GroupList(G).Count - 1 do List.Add(TWatchItem(GroupList(G)[I]).DesktopText);
+    for I := 0 to GroupList(G).Count - 1 do
+      List.AddObject(TWatchItem(GroupList(G)[I]).DesktopText, TObject(Ord(not TWatchItem(GroupList(G)[I]).UseVisualizer)));
 end;
 
 { the watches of a desktop: their groups in the order they come, the first group shown }
@@ -843,6 +901,7 @@ begin
   for I := 0 to List.Count - 1 do
   begin
     W := TWatchItem.Create;
+    W.UseVisualizer := List.Objects[I] = nil;
     if W.ReadDesktop(List[I], FGroups[0]) then GroupList(GroupOf(W.Group)).Add(W) else W.Free;
   end;
   FGroup := 0;
@@ -953,7 +1012,7 @@ procedure TDebugController.FillWatchNode(N: TTreeNode; W: TWatchItem);
 var
   V: TDbgVar;
   Err, Value, E: string;
-  Expandable: Boolean;
+  Expandable, Swatch: Boolean;
 begin
   Inc(FFillingWatches);
   try
@@ -964,6 +1023,7 @@ begin
   N.Text := W.Expr;
   E := '';
   Expandable := False;
+  Swatch := False;
   if not Active then
   begin
     W.Address := 0;
@@ -971,9 +1031,10 @@ begin
   end;
   if not W.Enabled then Value := '<disabled>'
   else if not Paused then Value := '[process not accessible]'
-  else if FDbg.Evaluate(WatchEvalText(W), V, Err, W.AllowCalls) then
+  else if EvalShown(WatchEvalText(W), V, Err, W.AllowCalls, W.UseVisualizer) then
   begin
     Value := V.Value;
+    Swatch := V.Swatch;
     E := V.Expr;
     if E = '' then E := W.Expr;
     Expandable := V.Expandable;
@@ -991,7 +1052,7 @@ begin
     W.Address := 0;
     W.Size := 0;
   end;
-  N.Data := FWatchTexts.Add(E, Value);
+  N.Data := FWatchTexts.Add(E, Value, Swatch, V.SwatchColor);
   if Expandable and (E <> '') then FWatches.Items.AddChild(N, '');   // placeholder, filled when it opens
   FWatchView.SetChecked(N, W.Enabled);
 end;
@@ -1060,6 +1121,65 @@ begin
   if W = nil then Exit;
   if not W.Enabled then Color := clGrayText
   else if WatchBreaks(W) then Color := clRed;
+end;
+
+function TDebugController.WatchSwatch(Sender: TObject; Node: TTreeNode; out Color: TColor): Boolean;
+begin
+  Result := FWatchTexts.Swatch(Node, Color);
+end;
+
+{ the spaces a row of Local Variables keeps between its name and its value for the swatch drawn
+  there (LocalsDraw): as wide as the swatch of a row of the tree, in its font }
+function TDebugController.SwatchPad: string;
+var
+  DC: HDC;
+  Old: HGDIOBJ;
+  Space, Need: Integer;
+begin
+  DC := GetDC(0);
+  try
+    Old := SelectObject(DC, FLocals.Font.Handle);
+    Space := UITextWidth(DC, ' ');
+    SelectObject(DC, Old);
+  finally
+    ReleaseDC(0, DC);
+  end;
+  if FLocals.HandleAllocated then Need := UISwatchWidth(0, TreeView_GetItemHeight(FLocals.Handle))
+  else Need := UISwatchWidth(0, UIFontHeight(FLocals.Font) + 4);
+  if Space < 1 then Space := 1;
+  Result := StringOfChar(' ', (Need + Space - 1) div Space);
+end;
+
+{ Local Variables' rows are Windows': a row with a swatch gets it after Windows drew the row, where
+  its text keeps room for it (SwatchPad), after the name - the label's text is centred in its
+  rectangle. On the custom draw's own DC (the tree may paint into a buffer of its own) }
+procedure TDebugController.LocalsProc(var Message: TMessage; Pass: TWndMethod);
+var
+  CD: PNMTVCustomDraw;
+  Node: TTreeNode;
+  C: TColor;
+  R: TRect;
+  P: Integer;
+  Old: HGDIOBJ;
+begin
+  Pass(Message);
+  if (Message.Msg <> CN_NOTIFY) or (TWMNotify(Message).NMHdr^.code <> NM_CUSTOMDRAW) then Exit;
+  CD := PNMTVCustomDraw(TWMNotify(Message).NMHdr);
+  case CD.nmcd.dwDrawStage of
+    CDDS_PREPAINT: Message.Result := Message.Result or CDRF_NOTIFYITEMDRAW;
+    CDDS_ITEMPREPAINT: Message.Result := Message.Result or CDRF_NOTIFYPOSTPAINT;
+    CDDS_ITEMPOSTPAINT:
+      begin
+        Node := FLocals.Items.GetNode(HTreeItem(CD.nmcd.dwItemSpec));
+        if (Node = nil) or not FLocalTexts.Swatch(Node, C) then Exit;
+        P := Pos(': ', Node.Text);
+        if (P = 0) or not TreeView_GetItemRect(FLocals.Handle, HTreeItem(CD.nmcd.dwItemSpec), R, True) then Exit;
+        Old := SelectObject(CD.nmcd.hdc, FLocals.Font.Handle);
+        UIDrawSwatch(CD.nmcd.hdc, R.Left + (R.Right - R.Left - UITextWidth(CD.nmcd.hdc, Node.Text)) div 2 +
+          UITextWidth(CD.nmcd.hdc, Copy(Node.Text, 1, P + 1)), R.Top, R.Bottom, C);
+        SelectObject(CD.nmcd.hdc, Old);
+      end;
+  end;
 end;
 
 function TDebugController.WatchOfNode(N: TTreeNode): TWatchItem;
@@ -1230,8 +1350,11 @@ begin
     try
       FLocals.Items.Clear;
       FLocalTexts.Clear;
-      if Paused and FDbg.GetLocals(Vars) then
+      if Paused and FDbg.GetLocals(Vars, True) then
+      begin
+        VisualizeVars(Vars);
         for I := 0 to High(Vars) do AddVarNode(FLocals, nil, Vars[I]);
+      end;
       N := FLocals.Items.GetFirstNode;
       while N <> nil do
       begin
@@ -2307,13 +2430,104 @@ function TDebugController.TipValue(const Expr: string; out V: TDbgVar): Boolean;
 var
   Err: string;
 begin
-  Result := Paused and (Trim(Expr) <> '') and FDbg.Evaluate(Expr, V, Err, False);
+  Result := Paused and (Trim(Expr) <> '') and EvalShown(Expr, V, Err, False, True);
 end;
 
 function TDebugController.TipChildren(const Expr: string; out Vars: TDbgVarArray): Boolean;
 begin
   Vars := nil;
-  Result := Paused and FDbg.GetChildren(Expr, Vars);
+  Result := Paused and ChildrenShown(Expr, Vars, False, True);
+end;
+
+{ --- the visualizers --- }
+
+{ the debugger's Evaluate and GetChildren for a view: with the visualizers - the IDE's part too -
+  when Visualize }
+function TDebugController.EvalShown(const Expr: string; out V: TDbgVar; out Err: string;
+  Calls, Visualize: Boolean): Boolean;
+begin
+  Result := FDbg.Evaluate(Expr, V, Err, Calls, Visualize);
+  if Result and Visualize then CallVarsEvent(VisualizeVars, V);
+end;
+
+function TDebugController.ChildrenShown(const Expr: string; out Vars: TDbgVarArray; Calls,
+  Visualize: Boolean): Boolean;
+begin
+  Result := FDbg.GetChildren(Expr, Vars, Calls, Visualize);
+  if Result and Visualize then VisualizeVars(Vars);
+end;
+
+procedure TDebugController.VisualizersChanged;
+begin
+  FDbg.Visualizers := DebuggerVisualizers;
+  if Paused then RefreshViews;
+end;
+
+const
+  DateTypes: array[1..3] of string = ('TDateTime', 'TDate', 'TTime');
+
+{ the index of T in DateTypes, 0: none }
+function DateTypeIndex(const T: string): Integer;
+begin
+  for Result := High(DateTypes) downto Low(DateTypes) do
+    if SameText(T, DateTypes[Result]) then Exit;
+  Result := 0;
+end;
+
+{ V may be a date: a Double (the debug information knows no TDateTime) of an expression }
+function MayBeDate(const V: TDbgVar): Boolean;
+begin
+  Result := V.IsFloat and SameText(V.TypeName, 'Double') and (V.Expr <> '');
+end;
+
+procedure TDebugController.VisualizeVars(var Vars: TDbgVarArray);
+var
+  I, K: Integer;
+  Key, T, S: string;
+  Ask, Types: TStringList;
+  F: TDbgFrame;
+begin
+  if not (dvDateTime in FDbg.Visualizers) or not Assigned(FOnDeclaredTypes) or (FDbg.CurrentFrame < 0) or
+    (FDbg.CurrentFrame > High(FFrames)) then Exit;
+  F := FFrames[FDbg.CurrentFrame];
+  if (F.FileName = '') or (F.Line <= 0) then Exit;
+  Key := Format('%d:%d', [FDbg.StandCount, FDbg.CurrentFrame]);
+  if Key <> FDeclKey then
+  begin
+    FDeclKey := Key;
+    FDeclTypes.Clear;
+  end;
+  Ask := TStringList.Create;
+  Types := TStringList.Create;
+  try
+    for I := 0 to High(Vars) do
+      if MayBeDate(Vars[I]) and (FDeclTypes.IndexOf(Vars[I].Expr) < 0) and (Ask.IndexOf(Vars[I].Expr) < 0) then
+        Ask.Add(Vars[I].Expr);
+    if Ask.Count > 0 then
+    begin
+      FOnDeclaredTypes(F.FileName, F.Line, Ask, Types);
+      for I := 0 to Ask.Count - 1 do
+      begin
+        K := 0;
+        if I < Types.Count then K := DateTypeIndex(Types[I]);
+        FDeclTypes.AddObject(Ask[I], TObject(K));
+      end;
+    end;
+  finally
+    Ask.Free;
+    Types.Free;
+  end;
+  for I := 0 to High(Vars) do
+    if MayBeDate(Vars[I]) then
+    begin
+      K := FDeclTypes.IndexOf(Vars[I].Expr);
+      if (K < 0) or (Integer(FDeclTypes.Objects[K]) = 0) then Continue;
+      T := DateTypes[Integer(FDeclTypes.Objects[K])];
+      S := DbgDateTimeText(Vars[I].FloatValue, T);
+      if S = '' then Continue;
+      Vars[I].Value := S + ' (' + Vars[I].Value + ')';
+      Vars[I].TypeName := T;
+    end;
 end;
 
 procedure TDebugController.EvalModified(Sender: TObject);
@@ -2330,7 +2544,7 @@ end;
 
 procedure TDebugController.EvaluateDialog(const InitialExpr: string);
 begin
-  TEvalDlg.Execute(FOwner, FDbg, InitialExpr, EvalModified);
+  TEvalDlg.Execute(FOwner, FDbg, InitialExpr, EvalModified, VisualizeVars);
 end;
 
 end.

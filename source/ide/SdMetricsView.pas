@@ -16,22 +16,22 @@ unit SdMetricsView;
   glyph, Left / Right and + / - open and close it; a double click or Enter opens its code
   (OnOpen). Hints tell what a column counts and a value's limits. Run / Run on Unit ask the IDE
   to compute them (OnRun), Options opens their page of Environment Options (OnOptions), Export
-  writes them as HTML or CSV, Copy a row's values. A form made once, docked by the IDE: its tool
-  bar goes to its panel of the dock (TSdDockPanel.ToolBar), the dock's commands to the end of its
+  writes them as HTML or CSV, Copy a row's values. A view made once (TSdView), docked by the IDE: its
+  tool bar goes to its panel of the dock (TSdDockPanel.ToolBar), the dock's commands to the end of its
   menu (TMainForm.AddDockItems). }
 
 interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ComCtrls, CommCtrl, ToolWin,
-  Menus, ActnList, Clipbrd, SdUI, SdIcons, SdMetrics;
+  Menus, ActnList, Clipbrd, SdUI, SdIcons, SdMetrics, SdBaseView;
 
 type
   { UnitOnly: Run on Unit - the file shown, else the active project }
   TMetricRunEvent = procedure(Sender: TObject; UnitOnly: Boolean) of object;
   TMetricOpenEvent = procedure(Sender: TObject; const FileName: string; Line: Integer) of object;
 
-  TMetricsView = class(TForm)
+  TMetricsView = class(TSdView)
     Bar: TToolBar;
     tbRun: TToolButton;
     tbRunUnit: TToolButton;
@@ -66,9 +66,7 @@ type
     pmSep3: TMenuItem;
     pmExport: TMenuItem;
     pmOptions: TMenuItem;
-    procedure ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
     procedure Command(Sender: TObject);
-    procedure MenuPopup(Sender: TObject);
     procedure MetricListCustomDrawItem(Sender: TCustomListView; Item: TListItem;
       State: TCustomDrawState; var DefaultDraw: Boolean);
     procedure MetricListColumnClick(Sender: TObject; Column: TListColumn);
@@ -90,7 +88,7 @@ type
     FGlyphHit: Boolean;                // the last press was on a row's glyph (no double click then)
     FOnRun: TMetricRunEvent;
     FOnOpen: TMetricOpenEvent;
-    FOnOptions, FOnMenuPopup: TNotifyEvent;
+    FOnOptions: TNotifyEvent;
     function NodeAt(Item: TListItem): TMetricNode;
     function SelectedNode: TMetricNode;
     function Shown(N: TMetricNode): Boolean;
@@ -99,18 +97,14 @@ type
     procedure ShowSortMark;
     procedure SetOpened(N: TMetricNode; Opened, Below: Boolean);
     procedure Toggle(N: TMetricNode);
-    procedure UpdateCommands;
-    procedure RunCommand(A: TAction);
     procedure ExportResults;
     function RowText(N: TMetricNode): string;
     { the hint of a point of the list (client coordinates): a column's header or a value; False none }
     function HintAt(P: TPoint; out Text: string; out Area: TRect): Boolean;
-  protected
-    procedure CreateParams(var Params: TCreateParams); override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    procedure UpdateCommands; override;
     { the results of a run (the view owns Root from now on; nil: none), with the settings they were
       computed with }
     procedure ShowResults(Root: TMetricNode; const Settings: TMetricSettings);
@@ -129,8 +123,6 @@ type
     property OnRun: TMetricRunEvent read FOnRun write FOnRun;
     property OnOpen: TMetricOpenEvent read FOnOpen write FOnOpen;
     property OnOptions: TNotifyEvent read FOnOptions write FOnOptions;
-    { a menu opens (before the view's states): the dock commands' states }
-    property OnMenuPopup: TNotifyEvent read FOnMenuPopup write FOnMenuPopup;
   end;
 
 implementation
@@ -204,13 +196,6 @@ constructor TMetricsView.Create(AOwner: TComponent);
 
 begin
   inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
-  InitIcons;
-  { the IDE's icons: the main form's list, there at run time only }
-  Actions.Images := IconList;
-  Bar.Images := IconList;
-  MetricsPopup.Images := IconList;
   MetricList.SmallImages := IconList;
   { the glyphs of a row with children, closed and open: IconList's images, their alpha kept }
   FGlyphs := TImageList.Create(Self);
@@ -218,7 +203,6 @@ begin
   AddGlyph(iiNodeCollapsed);
   AddGlyph(iiNodeExpanded);
   MetricList.StateImages := FGlyphs;
-  UIOwnerDrawMenus(Self);
   THintHook.Create(MetricList, True).FView := Self;
   MetricList.ShowHint := True;
   MetricList.Hint := ' ';
@@ -233,19 +217,6 @@ begin
   inherited Destroy;
 end;
 
-{ No flicker: the list fills the view, which the dock resizes with it - the view paints nothing
-  over it (WS_CLIPCHILDREN) and, a form, has no CS_HREDRAW / CS_VREDRAW }
-procedure TMetricsView.CreateParams(var Params: TCreateParams);
-begin
-  inherited CreateParams(Params);
-  Params.Style := Params.Style or WS_CLIPCHILDREN;
-end;
-
-{ the list covers the whole view: nothing of the form shows, nothing to erase }
-procedure TMetricsView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
-end;
 
 { --- the rows --- }
 
@@ -659,11 +630,6 @@ end;
 
 { --- the commands --- }
 
-procedure TMetricsView.ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
-begin
-  UpdateCommands;
-  Handled := True;
-end;
 
 procedure TMetricsView.UpdateCommands;
 var
@@ -679,17 +645,6 @@ begin
   aMetCopy.Enabled := N <> nil;
 end;
 
-procedure TMetricsView.RunCommand(A: TAction);
-begin
-  UpdateCommands;
-  if A.Enabled then A.Execute;
-end;
-
-procedure TMetricsView.MenuPopup(Sender: TObject);
-begin
-  if Assigned(FOnMenuPopup) then FOnMenuPopup(Sender);
-  UpdateCommands;
-end;
 
 function TMetricsView.RowText(N: TMetricNode): string;
 var

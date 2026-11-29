@@ -18,7 +18,7 @@ unit SdDebuggerOptions;
 interface
 
 uses
-  SysUtils, Classes, Graphics, IniFiles;
+  SysUtils, Classes, Graphics, IniFiles, SdDbgEval;
 
 type
   { the kinds of the Event Log's messages: the Messages check boxes and the colours }
@@ -54,6 +54,8 @@ type
       cut to InlineValueLength characters }
     InlineValues: Boolean;
     InlineValueLength: Integer;
+    { Visualizers: the ones the views show values with }
+    Visualizers: array[TDbgVisualizer] of Boolean;
     { Event Log }
     LogClearOnRun, LogUnlimited, LogProcessInfo, LogUseColors: Boolean;
     LogLength: Integer;
@@ -70,6 +72,21 @@ const
   MinInlineValueLength = 10;        // an inline value cut shorter says nothing
   EventKindNames: array[TEventKind] of string = ('Breakpoint Message', 'Process Message',
     'Thread Message', 'Module Message', 'Output Message', 'Window Message', 'Comment');
+  { the visualizers as the Visualizers page lists them, and what each shows }
+  VisualizerNames: array[TDbgVisualizer] of string = ('Date and time (TDateTime, TDate, TTime)', 'TColor',
+    'TStrings', 'Variant', 'Sets');
+  VisualizerHints: array[TDbgVisualizer] of string = (
+    'TDateTime, TDate and TTime values in Windows'' short date and long time formats, the number after them ' +
+      'in brackets. The type is the one the source declares at the line the program stopped on.',
+    'TColor values by their names (clRed, clBtnFace), or as $00BBGGRR, with a swatch of the colour in the ' +
+      'Watch List, Local Variables and the value tip.',
+    'A TStringList''s number of lines and its first lines; opened, its lines come before its fields. Another ' +
+      'TStrings shows its lines where function calls are allowed: Evaluate/Modify, the Debug Inspector, a watch ' +
+      'with Allow Function Calls.',
+    'A Variant''s type after its value (''text'' (varString)), a varDate as a date, a variant array''s element ' +
+      'type and bounds.',
+    'A set opens into its members: every value of an enumeration with True or False, as the Object Inspector ' +
+      'shows a set; the members of another set.');
 
 var
   DebuggerOptions: TDebuggerOptions;
@@ -85,6 +102,8 @@ procedure AddOSRule(var Rules: TOSExceptionRules; Lo, Hi: Cardinal; const Name: 
 procedure IgnoredExceptionNames(L: TStrings);
 { a length of an inline value that says something: N, at least MinInlineValueLength }
 function ValidInlineValueLength(N: Integer): Integer;
+{ the visualizers switched on (Debugger Options | Visualizers) }
+function DebuggerVisualizers: TDbgVisualizers;
 
 implementation
 
@@ -134,6 +153,15 @@ begin
   Add($40010008, 'Control-Break', True);
 end;
 
+function DebuggerVisualizers: TDbgVisualizers;
+var
+  V: TDbgVisualizer;
+begin
+  Result := [];
+  for V := Low(V) to High(V) do
+    if DebuggerOptions.Visualizers[V] then Include(Result, V);
+end;
+
 function ValidInlineValueLength(N: Integer): Integer;
 begin
   if N < MinInlineValueLength then Result := MinInlineValueLength else Result := N;
@@ -142,6 +170,7 @@ end;
 procedure Factory(var O: TDebuggerOptions);
 var
   K: TEventKind;
+  V: TDbgVisualizer;
 begin
   O.Integrated := True;
   O.TD32Keys := False;
@@ -158,6 +187,7 @@ begin
   O.InspSortByName := False;
   O.InlineValues := True;
   O.InlineValueLength := 40;
+  for V := Low(V) to High(V) do O.Visualizers[V] := True;
   O.LogClearOnRun := False;
   O.LogUnlimited := False;
   O.LogProcessInfo := True;
@@ -182,8 +212,11 @@ end;
 
 { the values of [Debugger] (Delphi's names): each key once, for reading and writing }
 function DebuggerTable(var O: TDebuggerOptions): TSdOptions;
+const
+  VisualizerKeys: array[TDbgVisualizer] of string = ('Date Time', 'Color', 'Strings', 'Variant', 'Set');
 var
   K: TEventKind;
+  V: TDbgVisualizer;
 begin
   Result := nil;
   AddOptions(Result, [
@@ -212,6 +245,8 @@ begin
       OptBool('Log ' + EventKindNames[K], O.LogKinds[K]),
       OptColor(EventKindNames[K] + ' Foreground', O.LogColors[K].Fore),
       OptColor(EventKindNames[K] + ' Background', O.LogColors[K].Back)]);
+  for V := Low(V) to High(V) do
+    AddOptions(Result, [OptBool('Visualizer ' + VisualizerKeys[V], O.Visualizers[V])]);
   AddOptions(Result, [
     OptBool('Stop On Delphi Exceptions', O.StopOnDelphi),
     OptBool('Stop On C++ Exceptions', O.StopOnCpp)]);

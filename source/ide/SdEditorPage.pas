@@ -19,7 +19,7 @@ uses
   Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, SdTabStrip,
   TypInfo, SdSciDefs, SdSciEdit, SdEncoding, SdCodeInsight, SdDocComment, SdUnused, SdInspect, SdCodeLens, SdSciPeek, SdFormSrc, SdCompletion, SdDesignHost, SdKeymaps,
   SdFormDesigner, SdDesignUndo, SdDiagram, SdFileNames, SdHints, SdDbgEval, SdPageBar, SdZoom, SdHistory,
-  SdHistoryFrame, SdRichView;
+  SdHistoryFrame, SdRichView, SdUnitGraph;
 
 const
   CM_SD_DESIGNSTEP = WM_APP + 120;    // a change of the designer is over: one undo step
@@ -78,12 +78,21 @@ type
     function UndoBar: TWinControl; virtual;        // Undo / Redo of the code and design views (none: nil)
     { a page's History tab is made: its menus (the main form's) }
     procedure HistoryViewMade(View: TSdHistoryView); virtual;
+    { a page's Diagram tab is made: its menu (the main form's) }
+    procedure DiagramViewMade(View: TSdDiagramView); virtual;
+    { the Diagram tab's Units mode: the uses graph of the project FileName belongs to (its own when it is
+      a project's file), FileName's node in Focus; nil - none (the default). DiagramForeignUnits: Delphi's
+      units are shown, as boxes of their names (the default: they are) }
+    function UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph; virtual;
+    function DiagramForeignUnits: Boolean; virtual;
     { what Page's bar holds changed (Editor Options | Navigation bar, another kind of file): the
       bar of the page shown is arranged again }
     procedure PageBarChanged(Page: TEditorPage); virtual;
     { the text of a page changed at Position (LinesAdded lines more or fewer) / a component of its
       form was renamed: the Open Tools API's notifiers hear it }
     procedure PageEdited(Page: TEditorPage; Position, LinesAdded: Integer); virtual;
+    { a bookmark of Page was set, taken away or named }
+    procedure BookmarksChanged(Page: TEditorPage); virtual;
     { Error Insight's errors of a page are new (TEditorPage.Errors): the status bar and the list of the
       page shown follow them }
     procedure ErrorsChanged(Page: TEditorPage); virtual;
@@ -320,14 +329,19 @@ type
     FFsAge: Integer;             // ... the file's age there when it was read or written
     FFsBinary: Boolean;          // ... a binary form file, shown as text: written binary again
     FBookmarkCols: array[0..9] of Integer;   // the column of each bookmark (bytes into its line)
+    FBookmarkNames: array[0..9] of string;   // ... the name the Bookmarks view gave it ('' none)
     procedure ViewTabsChange(Sender: TObject);
+    function GetBookmarkName(N: Integer): string;
+    procedure SetBookmarkName(N: Integer; const Value: string);
     procedure UpdateViewTabs;
     procedure ShowView(TakeFocus: Boolean);
     { the form has changes not saved (its text, the designer's) }
     function FormChanged: Boolean;
     { a form's text as its file holds it: binary when the file is }
     function FormBytesOf(const Dfm: string): string;
-    procedure DiagramGoto(Sender: TObject; Line, Col: Integer);
+    procedure DiagramGoto(Sender: TObject; const FileName: string; Line, Col: Integer);
+    function GetDiagramUnits: Boolean;
+    procedure SetDiagramUnits(Value: Boolean);
     procedure PreviewLink(Sender: TObject; const Target: WideString);
     procedure ShowViewOf(Kind: TPageViewKind; Value, TakeFocus: Boolean);
     function GetDesignView: Boolean;
@@ -437,11 +451,20 @@ type
     procedure SetName(const NewName: TComponentName); override;
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
   public
-    { Delphi's bookmarks 0..9 (Toggle / Goto Bookmarks: the main form's actions, Shift+Ctrl+0..9 and Ctrl+0..9) }
+    { Delphi's bookmarks 0..9 (Toggle / Goto Bookmarks: the main form's actions, Shift+Ctrl+0..9 and Ctrl+0..9).
+      A change tells the IDE (TIDEServices.BookmarksChanged); a bookmark set anew has no name }
     procedure ToggleBookmark(N: Integer);
     procedure SetBookmark(N: Integer);
+    procedure DeleteBookmark(N: Integer);
+    { the caret line's bookmarks taken away - or, when it has none, the first number not in use set
+      there; False: all ten are in use elsewhere }
+    function ToggleLineBookmark: Boolean;
+    { bookmark N's line (0-based; -1: not set) and column (bytes into its line, no further than its end) }
+    function BookmarkLine(N: Integer): Integer;
     function BookmarkCol(N: Integer): Integer;
     procedure GotoBookmark(N: Integer);
+    { bookmark N's name ('' none: the Bookmarks view names it) }
+    property BookmarkNames[N: Integer]: string read GetBookmarkName write SetBookmarkName;
     { Complete Class at Cursor (Shift+Ctrl+C): SdFormSrc.FSCompleteClass, one undo step, the caret
       in the first new body; False: nothing to complete }
     function CompleteClass(FinishProperties: Boolean): Boolean;
@@ -682,6 +705,8 @@ type
     property DesignView: Boolean read GetDesignView;
     property DiagramView: Boolean read GetDiagramView;
     property Diagram: TSdDiagramView read GetDiagram;    // nil until the tab was first shown
+    { the Diagram tab shows the units' uses (Units mode), not the unit's classes; a change shows it again }
+    property DiagramUnits: Boolean read GetDiagramUnits write SetDiagramUnits;
     property HistoryView: Boolean read GetHistoryView;
     property History: TSdHistoryView read GetHistory;    // nil until the tab was first shown
     property PreviewView: Boolean read GetPreviewView;
@@ -806,6 +831,8 @@ type
   private
     FDiagram: TSdDiagramView;
     FWasShown: Boolean;          // shown before: its selection and place stay
+    FUnits: Boolean;             // Units mode: the units' uses, not the unit's classes
+    FShownUnits: Boolean;        // ... the mode it was shown in last
   public
     destructor Destroy; override;
     function Tab: string; override;
@@ -988,6 +1015,20 @@ procedure TIDEServices.HistoryViewMade(View: TSdHistoryView);
 begin
 end;
 
+procedure TIDEServices.DiagramViewMade(View: TSdDiagramView);
+begin
+end;
+
+function TIDEServices.UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph;
+begin
+  Focus := nil;
+  Result := nil;
+end;
+
+function TIDEServices.DiagramForeignUnits: Boolean;
+begin
+  Result := True;
+end;
 procedure TIDEServices.PageBarChanged(Page: TEditorPage);
 begin
 end;
@@ -1006,6 +1047,10 @@ begin
 end;
 
 procedure TIDEServices.PageEdited(Page: TEditorPage; Position, LinesAdded: Integer);
+begin
+end;
+
+procedure TIDEServices.BookmarksChanged(Page: TEditorPage);
 begin
 end;
 
@@ -3010,11 +3055,29 @@ begin
   if IDE <> nil then IDE.PageBarChanged(Self);
 end;
 
-procedure TEditorPage.DiagramGoto(Sender: TObject; Line, Col: Integer);
+{ a box or a member of the diagram: its declaration - in the page's code, or another file opened there }
+procedure TEditorPage.DiagramGoto(Sender: TObject; const FileName: string; Line, Col: Integer);
 begin
+  if (FileName <> '') and not SameText(FileName, FFileName) then
+  begin
+    if IDE <> nil then IDE.OpenFileAt(FileName, Line, Col);
+    Exit;
+  end;
   ShowDesign(False);
   GotoLine(Line, Col);
   if FEditor.CanFocus then FEditor.SetFocus;
+end;
+
+function TEditorPage.GetDiagramUnits: Boolean;
+begin
+  Result := TDiagramPageView(FViews[pvDiagram]).FUnits;
+end;
+
+procedure TEditorPage.SetDiagramUnits(Value: Boolean);
+begin
+  if Value = DiagramUnits then Exit;
+  TDiagramPageView(FViews[pvDiagram]).FUnits := Value;
+  FViews[pvDiagram].Refresh;
 end;
 
 { F12: from the code to the design view and back; from any other view to the code; from a Markdown
@@ -4561,15 +4624,10 @@ begin
   else if IDE <> nil then IDE.EditorCommand(Self, Cmd, Arg);
 end;
 
+{ one line per bookmark: setting it elsewhere moves it, setting it again removes it }
 procedure TEditorPage.ToggleBookmark(N: Integer);
-var
-  Line, Old: Integer;
 begin
-  { one line per bookmark: setting it elsewhere moves it, setting it again removes it }
-  Line := FEditor.CaretLine;
-  Old := FEditor.MarkerNext(0, 1 shl (MK_BOOKMARK0 + N));
-  FEditor.MarkerDeleteAll(MK_BOOKMARK0 + N);
-  if Old <> Line then SetBookmark(N);
+  if BookmarkLine(N) = FEditor.CaretLine then DeleteBookmark(N) else SetBookmark(N);
 end;
 
 { bookmark N at the cursor - its line (the marker) and its column, which Delphi's bookmarks keep
@@ -4582,15 +4640,64 @@ begin
   FEditor.MarkerDeleteAll(MK_BOOKMARK0 + N);
   FEditor.MarkerAdd(Line, MK_BOOKMARK0 + N);
   FBookmarkCols[N] := FEditor.CaretPos - FEditor.PosFromLine(Line);
+  FBookmarkNames[N] := '';
+  if IDE <> nil then IDE.BookmarksChanged(Self);
 end;
 
-{ the column of bookmark N: bytes into its line, no further than the line's end }
+procedure TEditorPage.DeleteBookmark(N: Integer);
+begin
+  FEditor.MarkerDeleteAll(MK_BOOKMARK0 + N);
+  FBookmarkNames[N] := '';
+  if IDE <> nil then IDE.BookmarksChanged(Self);
+end;
+
+function TEditorPage.ToggleLineBookmark: Boolean;
+var
+  N, Line: Integer;
+  Had: Boolean;
+begin
+  Result := True;
+  Line := FEditor.CaretLine;
+  Had := False;
+  for N := 0 to 9 do
+    if BookmarkLine(N) = Line then
+    begin
+      DeleteBookmark(N);
+      Had := True;
+    end;
+  if Had then Exit;
+  for N := 0 to 9 do
+    if BookmarkLine(N) < 0 then
+    begin
+      SetBookmark(N);
+      Exit;
+    end;
+  Result := False;
+end;
+
+function TEditorPage.BookmarkLine(N: Integer): Integer;
+begin
+  if (N < 0) or (N > 9) then Result := -1 else Result := FEditor.MarkerNext(0, 1 shl (MK_BOOKMARK0 + N));
+end;
+
+function TEditorPage.GetBookmarkName(N: Integer): string;
+begin
+  Result := FBookmarkNames[N];
+end;
+
+procedure TEditorPage.SetBookmarkName(N: Integer; const Value: string);
+begin
+  if FBookmarkNames[N] = Value then Exit;
+  FBookmarkNames[N] := Value;
+  if IDE <> nil then IDE.BookmarksChanged(Self);
+end;
+
 function TEditorPage.BookmarkCol(N: Integer): Integer;
 var
   Line: Integer;
 begin
   Result := 0;
-  Line := FEditor.MarkerNext(0, 1 shl (MK_BOOKMARK0 + N));
+  Line := BookmarkLine(N);
   if Line < 0 then Exit;
   Result := FBookmarkCols[N];
   if Result > FEditor.LineEndPos(Line) - FEditor.PosFromLine(Line) then
@@ -4613,7 +4720,7 @@ procedure TEditorPage.GotoBookmark(N: Integer);
 var
   Line: Integer;
 begin
-  Line := FEditor.MarkerNext(0, 1 shl (MK_BOOKMARK0 + N));
+  Line := BookmarkLine(N);
   if Line >= 0 then FEditor.GotoLineByte(Line, BookmarkCol(N), True);
 end;
 
@@ -5086,7 +5193,8 @@ begin
   FPage.FPageBar.Arrange([IDE.ZoomBar, IDE.UndoBar, IDE.DesignerBar], nil);
 end;
 
-{ the Diagram tab: the unit's classes, made again from its text whenever it is shown }
+{ the Diagram tab: the unit's classes - in Units mode the units' uses -, made again from the texts
+  whenever it is shown }
 
 destructor TDiagramPageView.Destroy;
 begin
@@ -5112,6 +5220,9 @@ end;
 function TDiagramPageView.Enter: TPageViewEntry;
 var
   Root: TCIStructNode;
+  Graph: TUnitGraph;
+  Focus: TUnitNode;
+  Keep: Boolean;
 begin
   if FDiagram = nil then
   begin
@@ -5120,16 +5231,29 @@ begin
     FDiagram.Parent := FPage.FViewFrame;
     FDiagram.Align := alClient;
     FDiagram.OnGoto := FPage.DiagramGoto;
+    if IDE <> nil then IDE.DiagramViewMade(FDiagram);
   end;
-  { the classes of the text as it is now - it may have changed since the tab was last shown }
-  Root := nil;
-  if (IDE <> nil) and (IDE.CodeInsight <> nil) then Root := IDE.CodeInsight.GetStructure(FPage.FFileName, FPage.GetSource);
-  try
-    FDiagram.ShowStructure(Root, FPage.UnitName, FWasShown);
-  finally
-    Root.Free;
+  Keep := FWasShown and (FShownUnits = FUnits);
+  if FUnits then
+  begin
+    Graph := nil;
+    Focus := nil;
+    if IDE <> nil then Graph := IDE.UnitGraph(FPage.FFileName, Focus);
+    FDiagram.ShowUnits(Graph, Focus, (IDE = nil) or IDE.DiagramForeignUnits, Keep);
+  end
+  else
+  begin
+    { the classes of the text as it is now - it may have changed since the tab was last shown }
+    Root := nil;
+    if (IDE <> nil) and (IDE.CodeInsight <> nil) then Root := IDE.CodeInsight.GetStructure(FPage.FFileName, FPage.GetSource);
+    try
+      FDiagram.ShowStructure(Root, FPage.UnitName, Keep);
+    finally
+      Root.Free;
+    end;
   end;
   FWasShown := True;
+  FShownUnits := FUnits;
   Result := veShow;
 end;
 

@@ -11,32 +11,28 @@ unit SdSearchResults;
 
 { D7 Studio - the Search Results view (Find in Files): a row per line found, "file(line): text".
   The item keeps the file name as it can be opened (the double click opens it there); the row shows
-  the line in Unicode as it was found. A form made once (its list in the .dfm), docked by the IDE -
-  a child window then, without a border. Its menu is the Messages view's (TMainForm's MsgPopup, whose
+  the line in Unicode as it was found. A view made once (TSdView: its list in the .dfm), docked by
+  the IDE. Its menu is the Messages view's (TMainForm's MsgPopup, whose
   commands act on either view), given to its list in code. }
 
 interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls,
-  SdUI, SdEncoding, SdFileNames;
+  SdUI, SdEncoding, SdFileNames, SdBaseView;
 
 type
   { a row opened: the file and line it names }
   TSearchOpenEvent = procedure(Sender: TObject; const FileName: string; Line: Integer) of object;
 
-  TSearchResultsView = class(TForm)
+  TSearchResultsView = class(TSdView)
     SearchList: TListBox;
     procedure SearchListDblClick(Sender: TObject);
     procedure SearchListDrawItem(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
   private
     FText: array of WideString;        // the rows as shown: real file names, each file's text in Unicode
     FOnOpen: TSearchOpenEvent;
-  protected
-    procedure CreateParams(var Params: TCreateParams); override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
   public
-    constructor Create(AOwner: TComponent); override;
     procedure Clear;
     { a new list of results: BeginResults empties the list, AddResult adds a row (Item the text the
       list keeps, Shown the row as it is drawn), EndResults ends the update }
@@ -50,26 +46,6 @@ implementation
 
 {$R *.dfm}
 
-constructor TSearchResultsView.Create(AOwner: TComponent);
-begin
-  inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
-end;
-
-{ No flicker: the list fills the view, which the dock resizes with it - the view
-  paints nothing over it (WS_CLIPCHILDREN) and, a form, has no CS_HREDRAW / CS_VREDRAW }
-procedure TSearchResultsView.CreateParams(var Params: TCreateParams);
-begin
-  inherited CreateParams(Params);
-  Params.Style := Params.Style or WS_CLIPCHILDREN;
-end;
-
-{ the list covers the whole view: nothing of the form shows, nothing to erase }
-procedure TSearchResultsView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
-end;
 
 procedure TSearchResultsView.Clear;
 begin

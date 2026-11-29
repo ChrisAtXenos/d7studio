@@ -11,8 +11,8 @@ unit SdObjTreeView;
 
 { D7 Studio - the Object TreeView: the components of the form of the active page, menu items, actions
   and collection items with them, a placed frame's
-  components under it. A form made once (its tree, its menu and the actions only that menu has in
-  the .dfm), docked by the IDE - a child window then, without a border. The menu's Hide and Help
+  components under it. A view made once (TSdView: its tree, its menu and the actions only that menu
+  has in the .dfm), docked by the IDE. The menu's Hide and Help
   and the dock's commands at its end are the IDE's (TMainForm.CreatePanes, AddDockItems); Add Item
   and Delete are carried out by the IDE (OnCommand). The form does not take the name of Delphi's
   (TObjectTreeView): experts look for that class. }
@@ -21,10 +21,10 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ComCtrls, Menus, ActnList, TypInfo,
-  SdUI, SdIcons, SdFormDesigner;
+  SdUI, SdIcons, SdFormDesigner, SdBaseView;
 
 type
-  TObjTreeView = class(TForm)
+  TObjTreeView = class(TSdView)
     Tree: TTreeView;
     Actions: TActionList;
     aObjTreeAdd: TAction;
@@ -38,14 +38,12 @@ type
     procedure TreeChange(Sender: TObject; Node: TTreeNode);
     procedure TreeDblClick(Sender: TObject);
     procedure TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-    procedure ObjTreePopupPopup(Sender: TObject);
     procedure CommandExecute(Sender: TObject);
   private
     FDesigner: TFormDesigner;
     FUpdating: Boolean;
     FStale: Boolean;          // the designer's components changed: the nodes may point to freed ones
     FOnCommand: TNotifyEvent;
-    FOnMenuPopup: TNotifyEvent;
     { ShowDesigner: the children of each component of the root, as lists through the indexes
       of Root.Components - FKidHead[I + 1] the first child of component I (of the root at 0),
       FKidNext[J] the one after child J; -1 ends a list }
@@ -56,8 +54,7 @@ type
     procedure AddCollections(Parent: TTreeNode; C: TComponent);
     function FindData(Data: Pointer): TTreeNode;
   protected
-    procedure CreateParams(var Params: TCreateParams); override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+    procedure MenuOpening(Menu: TPopupMenu); override;
   public
     constructor Create(AOwner: TComponent); override;
     procedure Clear;
@@ -72,8 +69,6 @@ type
     property Designer: TFormDesigner read FDesigner;
     { Add Item, Delete (also Del in the tree): Sender is the action }
     property OnCommand: TNotifyEvent read FOnCommand write FOnCommand;
-    { the menu opens (before its own states): the dock commands' states }
-    property OnMenuPopup: TNotifyEvent read FOnMenuPopup write FOnMenuPopup;
   end;
 
 implementation
@@ -83,28 +78,7 @@ implementation
 constructor TObjTreeView.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
-  InitIcons;
-  { the IDE's icons: the main form's list, there at run time only }
   Tree.Images := IconList;
-  Actions.Images := IconList;
-  ObjTreePopup.Images := IconList;
-  UIOwnerDrawMenus(Self);
-end;
-
-{ No flicker: the tree fills the view, which the dock resizes with it - the view
-  paints nothing over it (WS_CLIPCHILDREN) and, a form, has no CS_HREDRAW / CS_VREDRAW }
-procedure TObjTreeView.CreateParams(var Params: TCreateParams);
-begin
-  inherited CreateParams(Params);
-  Params.Style := Params.Style or WS_CLIPCHILDREN;
-end;
-
-{ the tree covers the whole view: nothing of the form shows, nothing to erase }
-procedure TObjTreeView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
 end;
 
 procedure TObjTreeView.Clear;
@@ -382,11 +356,10 @@ begin
 end;
 
 { Add Item and Delete, named and shown for the object of the node under the mouse }
-procedure TObjTreeView.ObjTreePopupPopup(Sender: TObject);
+procedure TObjTreeView.MenuOpening(Menu: TPopupMenu);
 var
   Obj: TPersistent;
 begin
-  if Assigned(FOnMenuPopup) then FOnMenuPopup(Sender);
   aObjTreeAdd.Visible := False;
   aObjTreeDelete.Visible := False;
   Obj := SelectedObject;

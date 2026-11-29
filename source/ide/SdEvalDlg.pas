@@ -15,7 +15,7 @@ unit SdEvalDlg;
 interface
 
 uses
-  SysUtils, Classes, Forms, StdCtrls, ExtCtrls, ActnList, SdDbgEngine;
+  SysUtils, Classes, Forms, StdCtrls, ExtCtrls, ActnList, SdDbgEval, SdDbgEngine;
 
 type
   TEvalDlg = class(TForm)
@@ -40,10 +40,12 @@ type
   private
     FDebugger: TDebugger;
     FOnModified: TNotifyEvent;
+    FOnVisualize: TDbgVarsEvent;
   public
-    { OnModified: a value of the program was changed (the debugger views show old values) }
+    { OnModified: a value of the program was changed (the debugger views show old values);
+      OnVisualize: the IDE's part of the visualizers, on the result }
     class procedure Execute(AOwner: TComponent; Debugger: TDebugger; const InitialExpr: string;
-      OnModified: TNotifyEvent);
+      OnModified: TNotifyEvent; OnVisualize: TDbgVarsEvent);
   end;
 
 var
@@ -73,8 +75,11 @@ var
   Err: string;
 begin
   if Trim(edExpr.Text) = '' then Exit;
-  if FDebugger.Evaluate(edExpr.Text, V, Err, True) then
-    mmResult.Text := V.Value
+  if FDebugger.Evaluate(edExpr.Text, V, Err, True, True) then
+  begin
+    CallVarsEvent(FOnVisualize, V);
+    mmResult.Text := V.Value;
+  end
   else
     mmResult.Text := Err;
   edExpr.SelectAll;
@@ -96,7 +101,7 @@ begin
 end;
 
 class procedure TEvalDlg.Execute(AOwner: TComponent; Debugger: TDebugger; const InitialExpr: string;
-  OnModified: TNotifyEvent);
+  OnModified: TNotifyEvent; OnVisualize: TDbgVarsEvent);
 var
   D: TEvalDlg;
 begin
@@ -104,6 +109,7 @@ begin
   try
     D.FDebugger := Debugger;
     D.FOnModified := OnModified;
+    D.FOnVisualize := OnVisualize;
     D.edExpr.Text := InitialExpr;
     if InitialExpr <> '' then D.aEvaluate.Execute;
     D.ShowModal;

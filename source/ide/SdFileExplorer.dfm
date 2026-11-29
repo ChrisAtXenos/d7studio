@@ -1,4 +1,4 @@
-object FileExplorerView: TFileExplorerView
+inherited FileExplorerView: TFileExplorerView
   Left = 0
   Top = 0
   BorderStyle = bsNone

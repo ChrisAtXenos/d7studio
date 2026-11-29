@@ -1,4 +1,4 @@
-object TodoListView: TTodoListView
+inherited TodoListView: TTodoListView
   Left = 0
   Top = 0
   BorderStyle = bsNone
@@ -185,7 +185,7 @@ object TodoListView: TTodoListView
     end
   end
   object TodoPopup: TPopupMenu
-    OnPopup = TodoPopupPopup
+    OnPopup = MenuPopup
     Left = 72
     Top = 24
     object pmTodo1: TMenuItem

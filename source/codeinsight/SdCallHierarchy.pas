@@ -348,7 +348,7 @@ begin
         for I := 0 to Names.Count - 1 do
         begin
           NU := TCINameUse(Names[I]);
-          if SdRefactor.IsRoutineKind(NU.Kind) and (NU.Key <> '') then
+          if IsRoutineKind(NU.Kind) and (NU.Key <> '') then
           begin
             Result := NodeForKey(NU.Key, NU.Name, NU.Kind);
             Break;
@@ -493,7 +493,7 @@ begin
       NU := TCINameUse(Names[I]);
       { a function's name assigned is its result, not a call; the compiler's own (Exit, Inc ...) are
         declared in no file }
-      if not SdRefactor.IsRoutineKind(NU.Kind) or (KeyFile(NU.Key) = '') or NU.Written then Continue;
+      if not IsRoutineKind(NU.Kind) or (KeyFile(NU.Key) = '') or NU.Written then Continue;
       if Keys.Find(NU.Key, K) then C := TCallNode(Keys.Objects[K])
       else
       begin

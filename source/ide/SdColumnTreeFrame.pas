@@ -31,6 +31,8 @@ type
   { the second column of a row and the colour of the row }
   TSdColumnCellEvent = procedure(Sender: TObject; Node: TTreeNode; var Value: string;
     var Color: TColor) of object;
+  { a colour's swatch before the second column of a row: True, and its colour }
+  TSdColumnSwatchEvent = function(Sender: TObject; Node: TTreeNode; out Color: TColor): Boolean of object;
 
   TSdColumnTree = class(TSdFrame)
     Header: THeaderControl;
@@ -43,6 +45,7 @@ type
     FShowHeaders: Boolean;
     FFrame: TRect;
     FOnCell: TSdColumnCellEvent;
+    FOnSwatch: TSdColumnSwatchEvent;
     procedure TreeProc(var Message: TMessage; Pass: TWndMethod);
     procedure DrawRow(const CD: TNMTVCustomDraw);
     procedure SetColWidth(Value: Integer);
@@ -66,6 +69,7 @@ type
     property ShowHeaders: Boolean read FShowHeaders write SetShowHeaders;
     property ColumnWidth: Integer read FColWidth write SetColWidth;    // the first column
     property OnCell: TSdColumnCellEvent read FOnCell write FOnCell;
+    property OnSwatch: TSdColumnSwatchEvent read FOnSwatch write FOnSwatch;
   end;
 
 implementation
@@ -263,7 +267,7 @@ var
   R, TR, NR, VR: TRect;
   DC: HDC;
   Value: string;
-  Color, Back: TColor;
+  Color, Back, Swatch: TColor;
   Focused: Boolean;
   OldFont: HGDIOBJ;
 begin
@@ -288,6 +292,11 @@ begin
   if NR.Right > NR.Left then
     UIText(DC, Node.Text, NR, DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX, Color);
   VR := Rect(Max(FColWidth, TR.Left) + 6, R.Top, R.Right - 2, R.Bottom);
+  if (VR.Right > VR.Left) and Assigned(FOnSwatch) and FOnSwatch(Self, Node, Swatch) then
+  begin
+    UIDrawSwatch(DC, VR.Left, R.Top, R.Bottom, Swatch);
+    Inc(VR.Left, UISwatchWidth(R.Top, R.Bottom));
+  end;
   if VR.Right > VR.Left then
     UIText(DC, Value, VR, DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX, Color);
   SelectObject(DC, OldFont);

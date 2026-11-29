@@ -292,6 +292,7 @@ type
     FLock: TRTLCriticalSection;
     FEng: TCIEngine;
     FOnGetSource: TCIGetSourceEvent;
+    function RangeTypeName(const FileName, Source: string; A, B: Integer): string;
     function GetSearchPath: TStrings;
     function GetDefines: TStrings;
     function GetUnitFiles: TStrings;
@@ -383,6 +384,10 @@ type
     { the type of the expression in A .. B as a type name to declare a variable with ('Integer',
       'string', 'TForm1' ...); '' unknown }
     function ExprTypeName(const FileName, Source: string; A, B: Integer): string;
+    { the types of Exprs - expressions as if written at the 0-based offset Pos of a file's text -
+      as ExprTypeName names them, into Types in their order ('' unknown); the text with them is
+      parsed once (the debugger's visualizers: the declared types at the line stopped on) }
+    procedure ExprTypeNames(const FileName, Source: string; Pos: Integer; Exprs, Types: TStrings);
     { the units on the search path (and beside FromFile) whose interface declares Name: 'Unit=kind'
       (kind: 'type', 'routine', 'variable', 'constant'), sorted }
     procedure UnitsDeclaring(const Name, FromFile: string; Units: TStrings);
@@ -5922,6 +5927,43 @@ begin
 end;
 
 function TCodeInsight.ExprTypeName(const FileName, Source: string; A, B: Integer): string;
+begin
+  EnterCriticalSection(FLock);
+  try
+    Result := RangeTypeName(FileName, Source, A, B);
+  finally
+    LeaveCriticalSection(FLock);
+  end;
+end;
+
+procedure TCodeInsight.ExprTypeNames(const FileName, Source: string; Pos: Integer; Exprs, Types: TStrings);
+var
+  Added: string;
+  Starts: array of Integer;
+  I: Integer;
+begin
+  Types.Clear;
+  if Exprs.Count = 0 then Exit;
+  { each as a statement of its own before the text at Pos }
+  SetLength(Starts, Exprs.Count);
+  Added := ' ';
+  for I := 0 to Exprs.Count - 1 do
+  begin
+    Starts[I] := Pos + Length(Added);
+    Added := Added + Exprs[I] + '; ';
+  end;
+  Added := Copy(Source, 1, Pos) + Added + Copy(Source, Pos + 1, MaxInt);
+  EnterCriticalSection(FLock);
+  try
+    for I := 0 to Exprs.Count - 1 do
+      Types.Add(RangeTypeName(FileName, Added, Starts[I], Starts[I] + Length(Exprs[I])));
+  finally
+    LeaveCriticalSection(FLock);
+  end;
+end;
+
+{ ExprTypeName inside the lock }
+function TCodeInsight.RangeTypeName(const FileName, Source: string; A, B: Integer): string;
 var
   Ctx: TCIContext;
 
@@ -6118,24 +6160,19 @@ var
   I0: Integer;
 begin
   Result := '';
-  EnterCriticalSection(FLock);
   try
+    Ctx := NewContext(FEng, FileName, Source, B);
+    if Ctx <> nil then
     try
-      Ctx := NewContext(FEng, FileName, Source, B);
-      if Ctx <> nil then
-      try
-        I0 := Ctx.TokCount;
-        while (I0 > 0) and (Ctx.Toks[I0 - 1].Start >= A) do Dec(I0);
-        Result := TypeOf(I0, Ctx.TokCount - 1);
-      finally
-        Ctx.Free;
-      end;
-    except
-      NoteExc;
-      Result := '';
+      I0 := Ctx.TokCount;
+      while (I0 > 0) and (Ctx.Toks[I0 - 1].Start >= A) do Dec(I0);
+      Result := TypeOf(I0, Ctx.TokCount - 1);
+    finally
+      Ctx.Free;
     end;
-  finally
-    LeaveCriticalSection(FLock);
+  except
+    NoteExc;
+    Result := '';
   end;
 end;
 

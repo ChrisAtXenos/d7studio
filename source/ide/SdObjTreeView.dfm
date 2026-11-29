@@ -1,4 +1,4 @@
-object ObjTreeView: TObjTreeView
+inherited ObjTreeView: TObjTreeView
   Left = 0
   Top = 0
   BorderStyle = bsNone
@@ -49,7 +49,7 @@ object ObjTreeView: TObjTreeView
     end
   end
   object ObjTreePopup: TPopupMenu
-    OnPopup = ObjTreePopupPopup
+    OnPopup = MenuPopup
     Left = 64
     Top = 16
     object pmObjTreeHide: TMenuItem

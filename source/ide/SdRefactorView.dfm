@@ -1,4 +1,4 @@
-object RefactoringsView: TRefactoringsView
+inherited RefactoringsView: TRefactoringsView
   Left = 0
   Top = 0
   BorderStyle = bsNone
@@ -115,7 +115,7 @@ object RefactoringsView: TRefactoringsView
     end
   end
   object RefPopup: TPopupMenu
-    OnPopup = RefPopupPopup
+    OnPopup = MenuPopup
     Left = 104
     Top = 80
     object pmApply: TMenuItem

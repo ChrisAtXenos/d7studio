@@ -1,4 +1,4 @@
-object MetricsView: TMetricsView
+inherited MetricsView: TMetricsView
   Left = 0
   Top = 0
   BorderStyle = bsNone

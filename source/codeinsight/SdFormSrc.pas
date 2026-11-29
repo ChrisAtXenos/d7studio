@@ -56,9 +56,11 @@ function FSRemoveEmptyMethods(var Source: string; const AClassName: string; Remo
 function FSRenameClass(var Source: string; const OldClassName, NewClassName: string): Boolean;
 function FSRenameFormVar(var Source: string; const AClassName, OldVarName, NewVarName: string): Boolean;
 procedure FSGetUses(const Source: string; InInterface: Boolean; Units: TStrings);
-{ the unit names of every uses clause of a source - a unit's two, a program's or a library's one;
-  from its tokens, without parsing it (both sides of a conditional directive count) }
-procedure UsesClauseNames(const Source: string; Units: TStrings);
+{ the unit names of every uses clause of a source - a unit's two, a program's or a library's one, a
+  package's contains clause; from its tokens, without parsing it (both sides of a conditional directive
+  count). Objects: the name's place, its line shl 10 or its column (1-based, as TUnitInfo keeps them);
+  ImplUnits - a unit's implementation clause goes there (nil: into Units too) }
+procedure UsesClauseNames(const Source: string; Units: TStrings; ImplUnits: TStrings = nil);
 { the parts of a text that take the units Names out of its uses clause whose word begins at
   UsesOfs: a pair of offsets A, B (B excluded) in Ranges for each unit, with its comma - the
   whole clause with its lines when none stays. False: a unit is not in the clause, or a compiler
@@ -1549,6 +1551,12 @@ begin
   end;
 end;
 
+{ the source starts with "package" (a .dpk) }
+function IsPackageSource(RT: TRawToks): Boolean;
+begin
+  Result := RT.IsId(RT.NextCode(-1), 'package');
+end;
+
 type
   TUsesEntry = record
     NameTok, StrTok, CommentTok, LastTok: Integer;
@@ -1605,20 +1613,74 @@ begin
   Result := (Cnt > 0) and (SemiTok >= 0);
 end;
 
-procedure UsesClauseNames(const Source: string; Units: TStrings);
+{ the tokens of Source up to its last uses clause - not its whole text: a unit's up to the first code
+  after the clauses that follow its implementation, a program's or library's after those that follow
+  its heading, a package's up to its end (the clauses on both sides of a conditional directive count) }
+function UsesClauseTokens(const Source: string): TRawToks;
+var
+  L: TPasLexer;
+  K, Head: Integer;
+  Started, InClause: Boolean;
+begin
+  Result := TRawToks.Create('');
+  Result.Src := Source;
+  L := RawLexer(Source, True);
+  try
+    Head := -1;
+    Started := False;
+    InClause := False;
+    while Result.Take(L, -1) do
+    begin
+      K := Result.N - 1;
+      if Result.T[K].Kind = tkComment then Continue;
+      if Head < 0 then
+      begin
+        { 0 a unit, 1 a program or library, 2 a package }
+        if Result.IsKw(K, kwUnit) then Head := 0
+        else if Result.IsId(K, 'package') then Head := 2
+        else Head := 1;
+        Continue;
+      end;
+      if Head = 2 then
+      begin
+        if Result.IsKw(K, kwEnd) then Break;
+        Continue;
+      end;
+      if not Started then
+      begin
+        if Head = 0 then Started := Result.IsKw(K, kwImplementation)
+        else Started := Result.IsSy(K, sySemicolon);
+      end
+      else if InClause then InClause := not Result.IsSy(K, sySemicolon)
+      else if Result.IsKw(K, kwUses) then InClause := True
+      else Break;
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+procedure UsesClauseNames(const Source: string; Units: TStrings; ImplUnits: TStrings = nil);
 var
   RT: TRawToks;
   I, Semi, K: Integer;
   Entries: TUsesEntries;
+  Pkg, Impl: Boolean;
+  L: TStrings;
 begin
-  RT := TRawToks.Create(Source);
+  RT := UsesClauseTokens(Source);
   try
+    Pkg := IsPackageSource(RT);
+    Impl := False;
     I := 0;
     while I < RT.N do
     begin
-      if RT.IsKw(I, kwUses) and ParseUsesEntries(RT, I, Semi, Entries) then
+      if RT.IsKw(I, kwImplementation) then Impl := True
+      else if (RT.IsKw(I, kwUses) or (Pkg and RT.IsId(I, 'contains'))) and ParseUsesEntries(RT, I, Semi, Entries) then
       begin
-        for K := 0 to High(Entries) do Units.Add(RT.Txt(Entries[K].NameTok));
+        if Impl and (ImplUnits <> nil) then L := ImplUnits else L := Units;
+        for K := 0 to High(Entries) do
+          with RT.T[Entries[K].NameTok] do L.AddObject(RT.Txt(Entries[K].NameTok), TObject(Line shl 10 or (Col and 1023)));
         I := Semi;
       end;
       Inc(I);
@@ -1915,12 +1977,6 @@ type
     AppTok, ClassTok, VarTok, EndTok: Integer;
   end;
   TCFList = array of TCFRec;
-
-{ the source starts with "package" (a .dpk) }
-function IsPackageSource(RT: TRawToks): Boolean;
-begin
-  Result := RT.IsId(RT.NextCode(-1), 'package');
-end;
 
 { The unit list of a project source: the uses clause of a program or library, the contains
   clause of a package (its requires clause names packages, not units). }

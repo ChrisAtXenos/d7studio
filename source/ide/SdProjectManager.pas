@@ -13,8 +13,8 @@ unit SdProjectManager;
   resource scripts, and the packages a package requires - after the group, as Delphi 7 shows them,
   the packages open beside it (its unbound packages); Delphi's tool bar (New, Remove, Activate -
   not its projects box; laid out by the dock: TSdDockPanel.ToolBar) and the local menu of its
-  nodes. A form made once (its tool bar, tree, menu and
-  actions in the .dfm), docked by the IDE - a child window then, without a border. The menu's
+  nodes. A view made once (TSdView: its tool bar, tree, menu and actions in the .dfm), docked by
+  the IDE. The menu's
   group commands are the main form's actions: the IDE sets them when it makes the view
   (TMainForm.CreatePanes), as a link to another module in the .dfm ("AppBuilder.ProjectBuildAll
   Command") is bound by a designer to the running IDE's own main form, also named AppBuilder; the
@@ -25,13 +25,13 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ComCtrls, CommCtrl, Menus, ActnList,
-  SdUI, SdIcons, SdDock, SdProject, SdProjectGroup;
+  SdUI, SdIcons, SdDock, SdProject, SdProjectGroup, SdBaseView;
 
 type
   { a node opened by a double click: the group's, a project's, a unit's or another one }
   TProjectNodeEvent = procedure(Sender: TObject; Node: TTreeNode) of object;
 
-  TProjectManagerView = class(TForm)
+  TProjectManagerView = class(TSdView)
     Bar: TToolBar;
     tbPMNew: TToolButton;
     tbPMRemove: TToolButton;
@@ -76,7 +76,6 @@ type
     procedure TreeDblClick(Sender: TObject);
     procedure CommandExecute(Sender: TObject);
     procedure StatusBarExecute(Sender: TObject);
-    procedure ProjPopupPopup(Sender: TObject);
   private
     FGroup: TSdProjectGroup;
     FPanel: TSdDockPanel;
@@ -85,13 +84,11 @@ type
     FActiveFile: string;             // the active project's file, its node in bold ('' none)
     FOnCommand: TNotifyEvent;
     FOnOpen: TProjectNodeEvent;
-    FOnMenuPopup: TNotifyEvent;
     function GroupNode: TTreeNode;
     function ProjectIndexOf(N: TTreeNode): Integer;
     function ProjectNodeIndex(N: TTreeNode): Integer;
   protected
-    procedure CreateParams(var Params: TCreateParams); override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+    procedure MenuOpening(Menu: TPopupMenu); override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -106,7 +103,7 @@ type
     { N is a project's node (a project of the group, a package beside it) }
     function IsProjectNode(N: TTreeNode): Boolean;
     { the enabled states of the view's own commands }
-    procedure UpdateCommands(Compiling, Debugging: Boolean; Active: TSdProject);
+    procedure UpdateCommands(Compiling, Debugging: Boolean; Active: TSdProject); reintroduce;
     { the project file of the chosen project node (or of the project a chosen node belongs to);
       '' none }
     function SelectedProject: string;
@@ -122,8 +119,6 @@ type
     { one of the view's actions but the status bar's: Sender is the action }
     property OnCommand: TNotifyEvent read FOnCommand write FOnCommand;
     property OnOpen: TProjectNodeEvent read FOnOpen write FOnOpen;
-    { the menu opens (before its own states): the dock commands' states }
-    property OnMenuPopup: TNotifyEvent read FOnMenuPopup write FOnMenuPopup;
   end;
 
 implementation
@@ -133,15 +128,7 @@ implementation
 constructor TProjectManagerView.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
-  InitIcons;
-  { the IDE's icons: the main form's list, there at run time only }
   Tree.Images := IconList;
-  Actions.Images := IconList;
-  ProjPopup.Images := IconList;
-  Bar.Images := IconList;
-  UIOwnerDrawMenus(Self);
   { a double click activates a project (or opens a unit), as Delphi's: it opens or closes no node }
   UITreeNoDblClickToggle(Tree);
   FTreeProjects := TStringList.Create;
@@ -153,20 +140,6 @@ begin
   inherited;
 end;
 
-{ No flicker: the tree fills the view, which the dock resizes with it - the view
-  paints nothing over it (WS_CLIPCHILDREN) and, a form, has no CS_HREDRAW / CS_VREDRAW }
-procedure TProjectManagerView.CreateParams(var Params: TCreateParams);
-begin
-  inherited CreateParams(Params);
-  Params.Style := Params.Style or WS_CLIPCHILDREN;
-end;
-
-{ the tree covers the whole view (the tool bar is the dock's to lay out): nothing of the form
-  shows, nothing to erase }
-procedure TProjectManagerView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
-end;
 
 { Without a window (its group floated or docked while hidden) the tree empties nothing: the VCL
   keeps its nodes and gives them back with the next window, their units gone by then. A tree
@@ -275,9 +248,8 @@ begin
   if FPanel <> nil then FPanel.ShowStatus := not FPanel.ShowStatus;
 end;
 
-procedure TProjectManagerView.ProjPopupPopup(Sender: TObject);
+procedure TProjectManagerView.MenuOpening(Menu: TPopupMenu);
 begin
-  if Assigned(FOnMenuPopup) then FOnMenuPopup(Sender);
   aPMStatusBar.Checked := (FPanel <> nil) and FPanel.ShowStatus;
 end;
 

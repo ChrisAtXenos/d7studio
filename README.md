@@ -43,8 +43,8 @@ checks its SHA-256 and starts it. Uninstalling D7 Studio gives Delphi 7 its own 
   Borland's design-time packages; the Object Inspector and Code Explorer in Delphi 7's layout; a
   File Explorer of the project's folders; IDE Insight (Ctrl+.), which finds any command, file,
   option page, component or desktop by name; a Markdown preview; a
-  Scintilla code editor with code insight (completion that adds the unit to the uses clause), names coloured by kind, Error Insight with code inspections, quick fixes and unused code faded, Code Lens reference counts, a call hierarchy, a type hierarchy with override markers in the gutter, Go to Symbol, Peek Definition, parameter names inside the line, a minimap, sticky scroll,
-  refactorings (Rename, Extract Method, Change Parameters ...), code metrics and a source formatter; the debugger, with the values of a stop at the lines' ends; light and dark themes. It loads Delphi 7's experts and design packages.
+  Scintilla code editor with code insight (completion that adds the unit to the uses clause), names coloured by kind, Error Insight with code inspections, quick fixes and unused code faded, Code Lens reference counts, a call hierarchy, a type hierarchy with override markers in the gutter, Go to Symbol, Peek Definition, parameter names inside the line, a minimap, sticky scroll, a bookmarks view,
+  refactorings (Rename, Extract Method, Change Parameters ...), code metrics, a unit dependency graph with its circular references and a source formatter; the debugger, with the values of a stop at the lines' ends and visualizers for dates, colours, string lists, Variants and sets; light and dark themes. It loads Delphi 7's experts and design packages.
 - **Two experts of its own**: an AI assistant and Git, as docked views of the IDE.
 - **The modernized RTL/VCL**: programs built with it can run with UTF-8 as their code page, scale
   per monitor (per-monitor DPI awareness V2), use the current file and folder dialogs, task

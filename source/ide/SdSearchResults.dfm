@@ -1,4 +1,4 @@
-object SearchResultsView: TSearchResultsView
+inherited SearchResultsView: TSearchResultsView
   Left = 0
   Top = 0
   BorderStyle = bsNone

@@ -1902,6 +1902,7 @@ begin
     Exit;
   end;
   InstallUtf8ShimsForModules;
+  InstallIdeHooks;
   @Init := GetProcAddress(M, VcsEntryPoint);
   if not Assigned(Init) then
   begin

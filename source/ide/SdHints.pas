@@ -145,6 +145,7 @@ type
     procedure Load(Node: TObject);
     procedure Toggle(Row: Integer);
     procedure Layout(Place: Boolean);
+    function SwatchWidth(Node: TObject): Integer;
     function RowAt(Y: Integer): Integer;
     procedure ScrollTo(Row: Integer);
     procedure SetHotRow(Row: Integer);
@@ -225,6 +226,8 @@ type
     Name, Value, TypeName, Expr: string;
     Level: Integer;
     Expandable, Expanded, Loaded: Boolean;
+    Swatch: Boolean;             // a colour's swatch before its value: SwatchColor
+    SwatchColor: TColor;
     Children: TList;             // its items once loaded (owned by the tip's list)
     Runs: TTipRuns;              // what its row shows as its value (ValueRuns) ...
     RunsMade, RunsOpen: Boolean; // ... made, for the item open or not (its type then)
@@ -1016,6 +1019,8 @@ begin
   N.Expr := V.Expr;
   N.Level := Level;
   N.Expandable := V.Expandable;
+  N.Swatch := V.Swatch;
+  N.SwatchColor := V.SwatchColor;
   FNodes.Add(N);
   Result := N;
 end;
@@ -1111,6 +1116,15 @@ begin
   Result := N.Runs;
 end;
 
+{ the width of the swatch before a row's value (0: none) - not while it is open and shows its type }
+function TSdValueTip.SwatchWidth(Node: TObject): Integer;
+begin
+  if TValueNode(Node).Swatch and not TValueNode(Node).RunsOpen then
+    Result := UISwatchWidth(0, FRowH)
+  else
+    Result := 0;
+end;
+
 { the rows anew (the items open), their columns, the size and the place: Place - first shown, the
   side of the line is chosen (below it where the rows fit, else above, else the side with more
   room); later the tip keeps its side and its edge at the line }
@@ -1153,7 +1167,7 @@ begin
   FValueX := NameRight + Gap;
   ValueW := 0;
   for I := 0 to FRows.Count - 1 do
-    ValueW := Max(ValueW, RunsWidth(DC, ValueRuns(TValueNode(FRows[I]))));
+    ValueW := Max(ValueW, SwatchWidth(TValueNode(FRows[I])) + RunsWidth(DC, ValueRuns(TValueNode(FRows[I]))));
   { a row - name and value - at most TipMaxChars characters wide; the values keep a quarter of
     that however deep the names go. A longer value ends in '...' }
   ValueW := Min(ValueW, Max(CodeWidth(TipMaxChars) - FValueX, CodeWidth(TipMaxChars div 4)));
@@ -1267,7 +1281,10 @@ begin
     T := Rect(X + FGlyph + GlyphGap, Y, R.Left + FValueX, Y + FRowH);
     UIText(DC, N.Name, T, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS, TipVariableColor);
     SelectObject(DC, Old);
-    DrawRunsCut(DC, ValueRuns(N), R.Left + FValueX, Rect(R.Left + FValueX, Y, R.Right, Y + FRowH));
+    X := R.Left + FValueX;
+    if SwatchWidth(N) > 0 then UIDrawSwatch(DC, X, Y, Y + FRowH, N.SwatchColor);
+    Inc(X, SwatchWidth(N));
+    DrawRunsCut(DC, ValueRuns(N), X, Rect(X, Y, R.Right, Y + FRowH));
   end;
 end;
 

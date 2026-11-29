@@ -370,6 +370,7 @@ type
     FStopFault: Boolean;
     FStopExcThreadId: Cardinal;
     FOverrideCtx: Boolean;
+    FVisualizers: TDbgVisualizers;
     FOvEIP, FOvEBP, FOvESP: Cardinal;
     FFrames: TFrameExArray;
     FFramesValid: Boolean;
@@ -453,7 +454,7 @@ type
     procedure SetEIP(T: TDbgThread; EIP: Cardinal);
     procedure ClearTrapFlag(T: TDbgThread);
     function NewEvaluator(T: TDbgThread; EIP, EBP: Cardinal; Top: Boolean): TDbgEvaluator;
-    function FrameEvaluator: TDbgEvaluator;
+    function FrameEvaluator(Visualize: Boolean = False): TDbgEvaluator;
     function ReadClassNameOf(Obj: Cardinal): string;
     function ReadExceptionMessage(Obj: Cardinal): string;
     { symbols }
@@ -604,18 +605,23 @@ type
     { the times the program stood for the IDE (a stop, a breakpoint's OnTrigger): what was read of it
       while it stood (its threads, its modules) is that of the last one }
     property StandCount: Integer read FStandCount;
-    function GetLocals(out Vars: TDbgVarArray): Boolean;
+    { the visualizers the IDE's views show values with (Debugger Options | Visualizers): the
+      evaluations with Visualize use them, the others give Delphi 7's text (the Open Tools API) }
+    property Visualizers: TDbgVisualizers read FVisualizers write FVisualizers;
+    function GetLocals(out Vars: TDbgVarArray; Visualize: Boolean = False): Boolean;
     { AllowCalls: methods, routines and properties read by a method are called (Evaluate/Modify,
       the Debug Inspector, a watch with Allow Function Calls - the parts of such a value too; not for
       hints, which must not run code) }
-    function Evaluate(const Expr: string; out V: TDbgVar; out Error: string; AllowCalls: Boolean = False): Boolean;
-    function GetChildren(const Expr: string; out Vars: TDbgVarArray; AllowCalls: Boolean = False): Boolean;
+    function Evaluate(const Expr: string; out V: TDbgVar; out Error: string; AllowCalls: Boolean = False;
+      Visualize: Boolean = False): Boolean;
+    function GetChildren(const Expr: string; out Vars: TDbgVarArray; AllowCalls: Boolean = False;
+      Visualize: Boolean = False): Boolean;
     function GetMembers(const Expr: string; Dynamic: Boolean; out Methods, Props: TDbgVarArray): Boolean;   // the Debug Inspector's
     { the value of Expr (Evaluate), the rows of its parts when it has some (GetChildren), its methods
       and properties (GetMembers) from one evaluation with calls - a method on its path runs once
       (the Debug Inspector's) }
     function Inspect(const Expr: string; Dynamic: Boolean; out V: TDbgVar; out Children, Methods,
-      Props: TDbgVarArray; out Error: string): Boolean;
+      Props: TDbgVarArray; out Error: string; Visualize: Boolean = False): Boolean;
     { Expr's truth in the frame inspected, decided as a breakpoint's condition is (zero, False, nil:
       false); the program's code may be called }
     function EvalBoolean(const Expr: string; out Value: Boolean; out Error: string): Boolean;
@@ -1426,7 +1432,8 @@ begin
 end;
 
 { an evaluator for the frame chosen in the call stack (CurrentFrame) of the inspected thread }
-function TDebugger.FrameEvaluator: TDbgEvaluator;
+{ the evaluator of the frame inspected; Visualize: with the views' visualizers }
+function TDebugger.FrameEvaluator(Visualize: Boolean): TDbgEvaluator;
 var
   Fx: TFrameExArray;
   A, EBP: Cardinal;
@@ -1443,6 +1450,7 @@ begin
     EBP := Fx[Idx].EBP;
   end;
   Result := NewEvaluator(FCurThread, A, EBP, (Idx = 0) and not FOverrideCtx);
+  if Visualize then Result.Visualizers := FVisualizers;
 end;
 
 function TDebugger.ReadClassNameOf(Obj: Cardinal): string;
@@ -5619,7 +5627,7 @@ begin
   end;
 end;
 
-function TDebugger.GetLocals(out Vars: TDbgVarArray): Boolean;
+function TDebugger.GetLocals(out Vars: TDbgVarArray; Visualize: Boolean): Boolean;
 var
   Ev: TDbgEvaluator;
 begin
@@ -5627,7 +5635,7 @@ begin
   Result := False;
   if (FState <> dsPaused) or (FCurThread = nil) then Exit;
   try
-    Ev := FrameEvaluator;
+    Ev := FrameEvaluator(Visualize);
     try
       Result := Ev.GetLocals(Vars);
     finally
@@ -5638,25 +5646,13 @@ begin
   end;
 end;
 
-{ the result of an evaluation of Expr before there is one }
-procedure InitVar(out V: TDbgVar; const Expr: string);
-begin
-  V.Name := Expr;
-  V.Expr := Expr;
-  V.Value := '';
-  V.TypeName := '';
-  V.Expandable := False;
-  V.Address := 0;
-  V.Size := 0;
-  V.CanModify := False;
-end;
-
-function TDebugger.Evaluate(const Expr: string; out V: TDbgVar; out Error: string; AllowCalls: Boolean): Boolean;
+function TDebugger.Evaluate(const Expr: string; out V: TDbgVar; out Error: string; AllowCalls,
+  Visualize: Boolean): Boolean;
 var
   Ev: TDbgEvaluator;
 begin
   Result := False;
-  InitVar(V, Expr);
+  InitDbgVar(V, Expr);
   Error := '';
   if (FState <> dsPaused) or (FCurThread = nil) then
   begin
@@ -5664,7 +5660,7 @@ begin
     Exit;
   end;
   try
-    Ev := FrameEvaluator;
+    Ev := FrameEvaluator(Visualize);
     try
       Ev.AllowCalls := AllowCalls;
       Result := Ev.Evaluate(Expr, V, Error);
@@ -5680,7 +5676,7 @@ begin
   end;
 end;
 
-function TDebugger.GetChildren(const Expr: string; out Vars: TDbgVarArray; AllowCalls: Boolean): Boolean;
+function TDebugger.GetChildren(const Expr: string; out Vars: TDbgVarArray; AllowCalls, Visualize: Boolean): Boolean;
 var
   Ev: TDbgEvaluator;
   Err: string;
@@ -5689,7 +5685,7 @@ begin
   Result := False;
   if (FState <> dsPaused) or (FCurThread = nil) then Exit;
   try
-    Ev := FrameEvaluator;
+    Ev := FrameEvaluator(Visualize);
     try
       Ev.AllowCalls := AllowCalls;
       Result := Ev.GetChildren(Expr, Vars, Err);
@@ -5723,12 +5719,12 @@ begin
 end;
 
 function TDebugger.Inspect(const Expr: string; Dynamic: Boolean; out V: TDbgVar; out Children, Methods,
-  Props: TDbgVarArray; out Error: string): Boolean;
+  Props: TDbgVarArray; out Error: string; Visualize: Boolean): Boolean;
 var
   Ev: TDbgEvaluator;
 begin
   Result := False;
-  InitVar(V, Expr);
+  InitDbgVar(V, Expr);
   Children := nil;
   Methods := nil;
   Props := nil;
@@ -5739,7 +5735,7 @@ begin
     Exit;
   end;
   try
-    Ev := FrameEvaluator;
+    Ev := FrameEvaluator(Visualize);
     try
       Ev.AllowCalls := True;
       Result := Ev.Inspect(Expr, Dynamic, V, Children, Methods, Props, Error);

@@ -37,6 +37,7 @@ type
     Format: TWatchFormat;
     RepeatCount, Digits: Integer;
     Enabled, AllowCalls: Boolean;
+    UseVisualizer: Boolean;                  // shown with the visualizers of Debugger Options
     Address, Size: Cardinal;
     constructor Create;
     procedure Assign(Src: TWatchItem);       // the settings (not Address and Size)
@@ -68,6 +69,7 @@ type
     edDigits: TEdit;
     cbEnabled: TCheckBox;
     cbAllowSideEffects: TCheckBox;
+    cbUseVisualizer: TCheckBox;
     edTabName: TComboBox;
     pnlFooter: TPanel;
     lnFooter: TShape;
@@ -103,6 +105,7 @@ begin
   Format := wfDefault;
   Digits := 18;
   Enabled := True;
+  UseVisualizer := True;
 end;
 
 procedure TWatchItem.Assign(Src: TWatchItem);
@@ -114,6 +117,7 @@ begin
   Digits := Src.Digits;
   Enabled := Src.Enabled;
   AllowCalls := Src.AllowCalls;
+  UseVisualizer := Src.UseVisualizer;
 end;
 
 function TWatchItem.DesktopText: string;
@@ -267,6 +271,7 @@ begin
   W.Digits := FDigits;
   W.Enabled := cbEnabled.Checked;
   W.AllowCalls := cbAllowSideEffects.Checked;
+  W.UseVisualizer := cbUseVisualizer.Checked;
 end;
 
 class function TWatchEditDlg.Execute(AOwner: TComponent; W: TWatchItem): Boolean;
@@ -284,6 +289,7 @@ begin
     D.Radio(W.Format).Checked := True;
     D.cbEnabled.Checked := W.Enabled;
     D.cbAllowSideEffects.Checked := W.AllowCalls;
+    D.cbUseVisualizer.Checked := W.UseVisualizer;
     Result := D.ShowModal = mrOk;
     if not Result then Exit;
     D.Take(W);

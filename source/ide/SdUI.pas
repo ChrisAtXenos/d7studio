@@ -378,6 +378,11 @@ function UISeparatorColor(Back: TColor): TColor;
 
 procedure UIFill(DC: HDC; const R: TRect; Color: TColor);
 procedure UIFrame(DC: HDC; const R: TRect; Color: TColor);           // a 1 px frame
+{ a colour's swatch before a text in a row from Top to Bottom (the debugger's TColor values): a
+  framed square two thirds of the row high at X, empty for clNone and clDefault; UISwatchWidth: the
+  width it takes with the gap after it }
+procedure UIDrawSwatch(DC: HDC; X, Top, Bottom: Integer; Color: TColor);
+function UISwatchWidth(Top, Bottom: Integer): Integer;
 procedure UIHLine(DC: HDC; X1, X2, Y: Integer; Color: TColor);
 procedure UIVLine(DC: HDC; X, Y1, Y2: Integer; Color: TColor);
 { dotted lines, every other pixel from X1 to X2 (from Y1 to Y2), the end excluded: on the even
@@ -428,9 +433,10 @@ procedure UIDrawTab(DC: HDC; const R: TRect; const Text: WideString; State: TUIB
   Side: TUITabSide; CloseBox: Boolean = False; CloseState: TUIButtonState = bsNormal;
   Images: TCustomImageList = nil; ImageIndex: Integer = -1; TextColor: TColor = clNone);
 const
-  { the title of a tab that tells of something wrong (the Error List while there are errors):
-    Windows' error red, readable on the chosen tab's window colour and on the others' face colour }
-  UIErrorTabText = TColor($003834D1);
+  { Windows' error red, readable on the window colour and on the face colour: what tells of something
+    wrong - the title of the Error List's tab while there are errors, a diagram's circular references }
+  UIErrorRed = TColor($003834D1);
+  UIErrorTabText = UIErrorRed;
 { what a tab is longer for an icon of Images before its title (0: none) }
 function UITabImageRoom(Images: TCustomImageList; ImageIndex: Integer): Integer;
 function UITabCloseRect(const R: TRect): TRect;   // the close box of a file tab in R
@@ -3071,6 +3077,31 @@ begin
   UIFill(DC, Rect(R.Left, R.Bottom - 1, R.Right, R.Bottom), Color);
   UIFill(DC, Rect(R.Left, R.Top, R.Left + 1, R.Bottom), Color);
   UIFill(DC, Rect(R.Right - 1, R.Top, R.Right, R.Bottom), Color);
+end;
+
+function UISwatchSize(Top, Bottom: Integer): Integer;
+begin
+  Result := ((Bottom - Top) * 2 + 1) div 3;
+  if Result < 6 then Result := 6;
+end;
+
+function UISwatchWidth(Top, Bottom: Integer): Integer;
+var
+  S: Integer;
+begin
+  S := UISwatchSize(Top, Bottom);
+  if S div 3 > 3 then Result := S + S div 3 else Result := S + 3;
+end;
+
+procedure UIDrawSwatch(DC: HDC; X, Top, Bottom: Integer; Color: TColor);
+var
+  S: Integer;
+  R: TRect;
+begin
+  S := UISwatchSize(Top, Bottom);
+  R := Bounds(X, Top + (Bottom - Top - S) div 2, S, S);
+  if (Color <> clNone) and (Color <> clDefault) then UIFill(DC, R, Color);
+  UIFrame(DC, R, clBtnShadow);
 end;
 
 procedure UIHLine(DC: HDC; X1, X2, Y: Integer; Color: TColor);

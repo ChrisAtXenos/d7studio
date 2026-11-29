@@ -1625,6 +1625,7 @@ begin
         Continue;
       end;
       InstallUtf8ShimsForModules;
+      InstallIdeHooks;
       OldInit := GetProcAddress(M, ExpertEntryPoint);
       @Init := GetProcAddress(M, WizardEntryPoint);
       if (OldInit = nil) and not Assigned(Init) then

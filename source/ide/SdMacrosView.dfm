@@ -1,4 +1,4 @@
-object MacrosView: TMacrosView
+inherited MacrosView: TMacrosView
   Left = 0
   Top = 0
   BorderStyle = bsNone

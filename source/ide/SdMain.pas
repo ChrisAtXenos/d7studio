@@ -29,7 +29,8 @@ uses
   SdPackageAddDlg, SdNavHistory, SdOptionsDlg, SdOtaCore, SdMessageView, SdResourceViewFrame, SdResources,
   SdResImage, SdResPage, SdOtaPalette, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
-  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix;
+  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdBookmarksView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix,
+  SdUnitGraph, SdDiagram;
 
 const
   WM_SDTESTKEY = WM_APP + 76;          // test mode: the postkey command's key, from the message loop (CMTestKey)
@@ -109,6 +110,7 @@ type
     procedure HistoryViewMade(View: TSdHistoryView); override;
     procedure PageBarChanged(Page: TEditorPage); override;
     procedure PageEdited(Page: TEditorPage; Position, LinesAdded: Integer); override;
+    procedure BookmarksChanged(Page: TEditorPage); override;
     procedure ErrorsChanged(Page: TEditorPage); override;
     procedure ComponentRenamed(Page: TEditorPage; const OldName, NewName: string); override;
     procedure EditorZoomed(Page: TEditorPage); override;
@@ -123,6 +125,9 @@ type
     procedure QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint); override;
     function LensCache: TLensCache; override;
     function TypeModel(const FileName: string): TCIBrowseModel; override;
+    procedure DiagramViewMade(View: TSdDiagramView); override;
+    function UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph; override;
+    function DiagramForeignUnits: Boolean; override;
     procedure OverrideMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint); override;
     function PeekPage(const FileName: string; out Opened: Boolean): TEditorPage; override;
     procedure ClosePeeked(Page: TEditorPage); override;
@@ -170,6 +175,10 @@ type
     MsgHintsList: TListBox;
     ErrorList: TListBox;
     DiagramBar: TToolBar;
+    tbDiagClasses: TToolButton;
+    tbDiagUnits: TToolButton;
+    tbDiagForeign: TToolButton;
+    tbDiagSep1: TToolButton;
     tbDiagExpandAll: TToolButton;
     tbDiagCollapseAll: TToolButton;
     tbDiagReset: TToolButton;
@@ -297,6 +306,10 @@ type
     aDiagExpandAll: TAction;
     aDiagCollapseAll: TAction;
     aDiagReset: TAction;
+    aDiagClasses: TAction;
+    aDiagUnits: TAction;
+    aDiagForeign: TAction;
+    aDiagWhyUses: TAction;
     aViewHistory: TAction;
     aHistPrevChange: TAction;
     aHistNextChange: TAction;
@@ -476,6 +489,16 @@ type
     QuickFixPopup: TPopupMenu;
     LensActions: TActionList;
     LensPopup: TPopupMenu;
+    DiagramPopup: TPopupMenu;
+    pmDiagWhyUses: TMenuItem;
+    pmDiagSep1: TMenuItem;
+    pmDiagClasses: TMenuItem;
+    pmDiagUnits: TMenuItem;
+    pmDiagForeign: TMenuItem;
+    pmDiagSep2: TMenuItem;
+    pmDiagExpandAll: TMenuItem;
+    pmDiagCollapseAll: TMenuItem;
+    pmDiagReset: TMenuItem;
     MainMenu: TMainMenu;
     FileMenu: TMenuItem;
     New1: TMenuItem;
@@ -813,7 +836,9 @@ type
     miViewMacros: TMenuItem;
     miViewFileExplorer: TMenuItem;
     miViewMetrics: TMenuItem;
+    miViewBookmarks: TMenuItem;
     miProjectMetrics: TMenuItem;
+    miUnitDependencies: TMenuItem;
     ThreadList: TListView;
     ModuleList: TListView;
     tbAlGrid: TToolButton;
@@ -851,7 +876,9 @@ type
     aViewMacros: TAction;
     aViewFileExplorer: TAction;
     aViewMetrics: TAction;
+    aViewBookmarks: TAction;
     aProjectMetrics: TAction;
+    aUnitDependencies: TAction;
     aMacroMenu: TAction;
     aRefMenu: TAction;
     aOpenFileAtCursor: TAction;
@@ -1172,6 +1199,7 @@ type
     procedure HistoryMenuPopup(Sender: TObject);
     procedure ActPreview(Sender: TObject);
     procedure PreviewMenuPopup(Sender: TObject);
+    procedure DiagramPopupPopup(Sender: TObject);
     procedure HistoryTimerTick(Sender: TObject);
     procedure ActProject(Sender: TObject);
     procedure ActPackage(Sender: TObject);
@@ -1328,6 +1356,14 @@ type
     FTypeModelGen: Integer;
     FTypeModelFiles: string;
     FOverrideFile, FOverrideClass: string;
+    { the Diagram tab's Units mode: the uses graph of a project (SdUnitGraph; nil: none) - the texts it was brought up
+      to date with (PagesTextGen), its project's files, the files of the pages open then -; Delphi's units shown in it
+      ([Layout] DiagramDelphiUnits) }
+    FUnitGraph: TUnitGraph;
+    FUnitGraphGen: Integer;
+    FUnitGraphKey: string;
+    FUnitGraphPages: TStringList;
+    FDiagramForeign: Boolean;
     FRefView: TRefactoringsView;     // Refactor: what a refactoring will change (SdRefactorView) ...
     FRefPanel: TSdDockPanel;         // ... its view of the dock
     FMacros: TSdMacroLibrary;        // the keystroke macros kept (SdMacros), [Macros] of the settings
@@ -1338,6 +1374,9 @@ type
     FFileExpPanel: TSdDockPanel;     // ... its view of the dock
     FMetricsView: TMetricsView;      // Project | Metrics: the results (SdMetricsView)
     FMetricsPanel: TSdDockPanel;     // ... its view of the dock
+    FBookmarkView: TBookmarksView;   // View | Bookmarks: the open files' bookmarks (SdBookmarksView)
+    FBookmarkPanel: TSdDockPanel;    // ... its view of the dock
+    FBookmarkHost: TBookmarkHost;    // ... what it asks of the IDE
     FMetricsCancel: Boolean;         // ... Esc pressed while they are computed
     FRefFiles: TStringList;          // while a refactoring is planned: the files it reaches (RefactorFiles) ...
     FRefSources: TStringList;        // ... the texts of those that are not open, as the editor reads them (CIGetSource)
@@ -1589,6 +1628,10 @@ type
     procedure ShowPlaceMenu(Places: TList; const ScreenPt: TPoint; Lead: TAction; LeadExecute: TNotifyEvent;
       Captions: TStrings; const Empty: string);
     function TypeModel(const FileName: string): TCIBrowseModel;
+    function ProjectOfFile(const FileName: string): TSdProject;
+    function UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph;
+    procedure ShowUnitDependencies;
+    procedure DiagramWhyUses;
     procedure ShowOverrideMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint);
     procedure OverrideHierarchyExecute(Sender: TObject);
     procedure ShowTypeHierarchy(const FileName, Source: string; Pos: Integer);
@@ -1768,6 +1811,7 @@ type
     procedure ActivatePage(Page: TWinControl);
     function ShowFileLine(const FileName: string; Line, Col: Integer): TEditorPage;
     procedure ShowPageLine(P: TEditorPage; Line, Col: Integer);
+    procedure ShowPageCode(P: TEditorPage);
     procedure SearchOpen(Sender: TObject; const FileName: string; Line: Integer);
     { the browse history (Back, Forward) }
     function PagePlace(Page: TEditorPage): TSdNavPlace;
@@ -1899,6 +1943,7 @@ type
     function RunWithoutDebugging: Boolean;
     { debugger callbacks }
     procedure DebugLocation(const FileName: string; Line: Integer);
+    procedure DebugDeclaredTypes(const FileName: string; Line: Integer; Exprs, Types: TStrings);
     procedure DebugRunning(Sender: TObject);
     procedure DebugStateChange(Sender: TObject);
     procedure StopDebugNow;
@@ -2035,7 +2080,7 @@ implementation
 uses
   ShlObj, SdDbgTD32, SdCompInfoDlg, SdNewItemsDlg, SdNewThreadDlg,
   SdPrintDlg, SdPasLex, SdWatchEditDlg, TypInfo, FileCtrl, CommCtrl, PropertyCategories,
-  SdFormatter, SdFormatterOptions, SdDiagram, SdPEHeader, ToolsAPI, SdOtaModules, SdOtaServices,
+  SdFormatter, SdFormatterOptions, SdPEHeader, ToolsAPI, SdOtaModules, SdOtaServices,
   SdOtaDesktop, SdOtaCodeInsight, SdOtaEditWindow, SdDesignMenus, SdHints, Dialogs, SdUpdateDlg,
   SdImportDlg;
 
@@ -2854,6 +2899,44 @@ begin
   FMain.DoFindInFiles;
 end;
 
+{ ---------------------------------------------------------------- the Bookmarks view's host }
+
+type
+  TBookmarkMainHost = class(TBookmarkHost)
+  private
+    FMain: TMainForm;
+  public
+    procedure GetPages(Pages: TList); override;
+    function ActivePage: TEditorPage; override;
+    procedure ShowPage(Page: TEditorPage); override;
+    procedure ShowStatus(const Text: string); override;
+  end;
+
+procedure TBookmarkMainHost.GetPages(Pages: TList);
+var
+  I: Integer;
+begin
+  for I := 0 to FMain.FDocs.Count - 1 do
+    if TObject(FMain.FDocs[I]) is TEditorPage then Pages.Add(FMain.FDocs[I]);
+end;
+
+function TBookmarkMainHost.ActivePage: TEditorPage;
+begin
+  Result := FMain.ActivePage;
+end;
+
+procedure TBookmarkMainHost.ShowPage(Page: TEditorPage);
+begin
+  FMain.NavMark;
+  FMain.ActivatePage(Page);
+  FMain.ShowPageCode(Page);
+end;
+
+procedure TBookmarkMainHost.ShowStatus(const Text: string);
+begin
+  FMain.FServices.ShowStatus(Text);
+end;
+
 function TTodoMainHost.CanEdit(Item: TSdTodoItem): Boolean;
 begin
   Result := FMain.TodoCanEdit(Item);
@@ -2937,6 +3020,7 @@ end;
 procedure TMainServices.PageChanged(Page: TEditorPage);
 begin
   if FMain.FClosing or FMain.FInPageChanged then Exit;
+  if FMain.FBookmarkView <> nil then FMain.FBookmarkView.MarkStale;
   FMain.FInPageChanged := True;
   try
     if Page = FMain.ActivePage then
@@ -3125,7 +3209,13 @@ end;
 procedure TMainServices.PageEdited(Page: TEditorPage; Position, LinesAdded: Integer);
 begin
   Inc(FMain.FTodoEdits);
+  if FMain.FBookmarkView <> nil then FMain.FBookmarkView.MarkStale;
   if not FMain.FClosing then OtaModules.PageEdited(Page, Position, LinesAdded);
+end;
+
+procedure TMainServices.BookmarksChanged(Page: TEditorPage);
+begin
+  if FMain.FBookmarkView <> nil then FMain.FBookmarkView.MarkStale;
 end;
 
 procedure TMainServices.ComponentRenamed(Page: TEditorPage; const OldName, NewName: string);
@@ -3173,6 +3263,21 @@ end;
 procedure TMainServices.PreviewViewMade(View: TSdRichView);
 begin
   View.PopupMenu := FMain.PreviewMenu;
+end;
+
+procedure TMainServices.DiagramViewMade(View: TSdDiagramView);
+begin
+  View.PopupMenu := FMain.DiagramPopup;
+end;
+
+function TMainServices.UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph;
+begin
+  Result := FMain.UnitGraph(FileName, Focus);
+end;
+
+function TMainServices.DiagramForeignUnits: Boolean;
+begin
+  Result := FMain.FDiagramForeign;
 end;
 
 procedure TMainServices.QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint);
@@ -3407,6 +3512,7 @@ begin
     MessageBox(Handle, PChar(ScintillaLoadError), AppTitle, MB_OK or MB_ICONERROR);
   FDebug := TDebugController.Create(Self);
   FDebug.OnLocation := DebugLocation;
+  FDebug.OnDeclaredTypes := DebugDeclaredTypes;
   FDebug.OnStateChange := DebugStateChange;
   FDebug.OnBreakpointsChanged := DebugBreakpointsChanged;
   FDebug.AddressFunc := ParseAddress;
@@ -3867,6 +3973,17 @@ begin
   FMacroPanel.FocusControl := FMacroView.MacroList;
   FMacroPanel.PopupMenu := FMacroView.MacroPopup;
   FDock.HidePanel(FMacroPanel);
+  { View | Bookmarks: the open files' bookmarks, a tab of the bottom group hidden until shown }
+  FBookmarkHost := TBookmarkMainHost.Create;
+  TBookmarkMainHost(FBookmarkHost).FMain := Self;
+  FBookmarkView := TBookmarksView.Create(Self);
+  FBookmarkView.Host := FBookmarkHost;
+  FBookmarkView.OnMenuPopup := PaneMenuPopup;
+  FBookmarkPanel := FDock.AddTab(FBookmarkView, 'Bookmarks', 'Bookmarks', FBottomPanels[BT_MESSAGES]);
+  FBookmarkPanel.ToolBar := FBookmarkView.Bar;
+  FBookmarkPanel.FocusControl := FBookmarkView.BookmarkList;
+  FBookmarkPanel.PopupMenu := FBookmarkView.BookmarkPopup;
+  FDock.HidePanel(FBookmarkPanel);
   { Project | Metrics: the code metrics of the active project or the unit shown }
   FMetricsView := TMetricsView.Create(Self);
   FMetricsView.OnMenuPopup := PaneMenuPopup;
@@ -3907,6 +4024,7 @@ begin
   FResPanel.PopupMenu := FResView.ResPopup;
   FResPanel.FocusControl := ResTree;
   FResPanel.ShowStatus := Settings.ReadBool('Layout', 'ResourceStatusBar', True);
+  FDiagramForeign := Settings.ReadBool('Layout', 'DiagramDelphiUnits', True);
   FDock.HidePanel(FResPanel);
   for I := 0 to High(FMachinePanels) do FDock.HidePanel(FMachinePanels[I]);
   FDock.OnPanelShow := DockPanelShow;
@@ -3933,7 +4051,7 @@ begin
   FBottomPanels[BT_TODO].PopupMenu := FTodoView.TodoPopup;
   AddDockItems([FProjView.ProjPopup, FCodeExp.ExpPopup, FObjTree.ObjTreePopup, FInspector.InspPopup, FCompBar.CompPopup, FWatchView.WatchPopup, FDebugInsp.DebugInspPopup,
     MsgHintsPopup, FBrowser.BrowserPopup, FCallView.CallPopup, FTypeView.TypePopup, FTypeLibView.TypeLibPopup, FResView.ResPopup, MsgPopup, FBreakView.BreakPopup,
-    FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefView.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FFileExp.FxPopup, DockPopup]);
+    FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefView.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FBookmarkView.BookmarkPopup, FFileExp.FxPopup, DockPopup]);
   { a view without a menu of its own - an expert's, made later too - has the dock's commands alone
     on its caption, its tab and its auto-hide tab (TSdDock.CaptionMenu) }
   FDock.CaptionMenu := DockPopup;
@@ -4878,6 +4996,7 @@ begin
     ApplyEditorOptions;
     FMetricsView.SettingsChanged(EnvOptions.Metrics);
     FDebug.LogFontChanged;
+    FDebug.VisualizersChanged;
     EventLogList.Invalidate;
     ShowInlineValues;
     SaveState;
@@ -4958,6 +5077,7 @@ begin
   end
   else if Panel.Control is TSdPackageView then RefreshPackageView(TSdPackageView(Panel.Control))
   else if Panel = FResPanel then RefreshResourceView
+  else if Panel = FBookmarkPanel then FBookmarkView.Refresh
   else if Panel = FBrowserPanel then
   begin
     if FBrowserFresh then FBrowserFresh := False else RebuildBrowser;
@@ -5018,6 +5138,7 @@ begin
   FTodo.Free;
   FTodoHost.Free;
   FFileExpHost.Free;
+  FBookmarkHost.Free;
   FMacros.Free;
   QuickFixClear;
   FQuickFixes.Free;
@@ -5028,6 +5149,8 @@ begin
   IDE := nil;
   FLensCache.Free;
   FTypeModel.Free;
+  FUnitGraph.Free;
+  FUnitGraphPages.Free;
   FUnitIndex.Free;
   FreeObjects(FLensPlaces);
   FLensPlaces.Free;
@@ -6153,6 +6276,7 @@ begin
   if V = nil then V := TSdPackageView(FPkgViews[0]);
   Settings.WriteInteger('Layout', 'PackageColumnWidth', V.ColumnWidth);
   Settings.WriteBool('Layout', 'ResourceStatusBar', FResPanel.ShowStatus);
+  Settings.WriteBool('Layout', 'DiagramDelphiUnits', FDiagramForeign);
   Settings.WriteInteger('Layout', 'ResourceColumnWidth', FResView.ColumnWidth);
   WriteOptions(HistorySwitchTable, Settings, 'Layout');
   if FTodo <> nil then FTodo.Save(Settings);
@@ -6354,6 +6478,7 @@ begin
     if FResPanel.Showing then RefreshResourceView;
   end;
   if not FClosing then FlushOtaOptions;
+  if not FClosing and (FBookmarkView <> nil) then FBookmarkView.RefreshIfStale;
   UpdateActionStates;
   if (FDesignWindows <> nil) and not FClosing then FDesignWindows.Sync;
   { a newer release found in the background: its dialog once D7 Studio is the active program and no
@@ -6531,6 +6656,13 @@ begin
   aDiagExpandAll.Enabled := (Dgm <> nil) and Dgm.CanExpand;
   aDiagCollapseAll.Enabled := (Dgm <> nil) and Dgm.CanCollapse;
   aDiagReset.Enabled := Dgm <> nil;
+  aDiagClasses.Enabled := Dgm <> nil;
+  aDiagUnits.Enabled := Dgm <> nil;
+  aDiagClasses.Checked := (Dgm <> nil) and not P.DiagramUnits;
+  aDiagUnits.Checked := (Dgm <> nil) and P.DiagramUnits;
+  aDiagForeign.Enabled := aDiagUnits.Checked;
+  aDiagForeign.Checked := FDiagramForeign;
+  aDiagWhyUses.Enabled := aDiagUnits.Checked;
   { the History tab: its tool bar and menu act on the page shown's }
   aViewHistory.Enabled := (P <> nil) and P.CanHistory;
   aViewHistory.Checked := aViewHistory.Enabled and P.HistoryView;
@@ -6695,6 +6827,7 @@ begin
   aGotoSymbol.Enabled := SearchSymbolCommand.Enabled;
   ProjectInformationCommand.Enabled := HasProj;
   aProjectMetrics.Enabled := HasProj;
+  aUnitDependencies.Enabled := HasProj;
   if FMetricsView <> nil then FMetricsView.SetState(HasProj, Pas);
   { Align to Grid, Bring to Front, Send to Back and Flip Children | Selected act on the selected
     controls, never on the form: enabled while one is selected; Flip Children | All mirrors the
@@ -8495,6 +8628,233 @@ begin
   finally
     Files.Free;
   end;
+end;
+
+{ the project FileName is the file of or a unit of: the active one, else one of the group's or of the packages beside
+  it; the active one when it is in none }
+function TMainForm.ProjectOfFile(const FileName: string): TSdProject;
+var
+  I: Integer;
+
+  function Owns(P: TSdProject): Boolean;
+  begin
+    Result := (P <> nil) and (SameText(P.FileName, FileName) or (P.FindUnit(FileName) <> nil));
+  end;
+
+begin
+  Result := FProject;
+  if Owns(FProject) or (FGroup = nil) then Exit;
+  for I := 0 to FGroup.AllCount - 1 do
+    if Owns(FGroup.AllProject(I)) then
+    begin
+      Result := FGroup.AllProject(I);
+      Exit;
+    end;
+end;
+
+{ the Diagram tab's Units mode: the uses graph of FileName's project (ProjectOfFile) - its file, its units and every
+  unit they reach, those in the project's folder or along its search path followed, the others ends (Delphi's) -,
+  made again when the project's files changed; after an edit only the files of the pages open now and of those open
+  at the last look (closed without saving: back as the disk has them) are read again, when their text changed.
+  FileName's node in Focus (a file outside the project is taken in with what it reaches) }
+function TMainForm.UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph;
+var
+  P: TSdProject;
+  Dirs: TStringList;
+  Roots, Reached: TList;
+  Key, Name: string;
+  I: Integer;
+  Changed: Boolean;
+
+  { what Node reaches, its uses found, and the circular references among all the graph has }
+  procedure ReachFrom(Node: TUnitNode);
+  begin
+    Roots.Clear;
+    if Node <> nil then Roots.Add(Node);
+    FUnitGraph.Reach(Roots, nil, nil, Reached);
+    FUnitGraph.FindCycles;
+  end;
+
+begin
+  Result := nil;
+  Focus := nil;
+  if FCodeInsight = nil then Exit;
+  P := ProjectOfFile(FileName);
+  Dirs := TStringList.Create;
+  Roots := TList.Create;
+  Reached := TList.Create;
+  try
+    Key := '';
+    if P <> nil then
+    begin
+      Dirs.Add(P.Dir);
+      AddPathList(Dirs, P.SearchPathList, P.Dir);
+      for I := 0 to Dirs.Count - 1 do Dirs[I] := IncludeTrailingPathDelimiter(ExpandFileName(Dirs[I]));
+      Key := P.FileName + #13 + Dirs.Text;
+      for I := 0 to P.UnitCount - 1 do Key := Key + P.Units[I].FileName + #13;
+    end;
+    if (FUnitGraph <> nil) and (FUnitGraphKey = Key) and (FUnitGraphGen <> PagesTextGen) then
+    begin
+      for I := 0 to PageCount - 1 do
+        if Pages[I].IsPascal and (FUnitGraphPages.IndexOf(Pages[I].FileName) < 0) then
+          FUnitGraphPages.Add(Pages[I].FileName);
+      Changed := False;
+      for I := 0 to FUnitGraphPages.Count - 1 do
+        if FUnitGraph.Refresh(FUnitGraphPages[I]) then Changed := True;
+      if Changed then
+        if P <> nil then ReachFrom(FUnitGraph.Find('<' + P.FileName)) else ReachFrom(nil);
+      FUnitGraphGen := PagesTextGen;
+    end;
+    if (FUnitGraph = nil) or (FUnitGraphKey <> Key) then
+    begin
+      FreeAndNil(FUnitGraph);
+      FUnitGraph := TUnitGraph.Create(FCodeInsight);
+      FUnitGraph.OwnDirs.Assign(Dirs);
+      if P <> nil then
+      begin
+        for I := 0 to P.UnitCount - 1 do
+          if SameText(ExtractFileExt(P.Units[I].FileName), '.pas') then
+            FUnitGraph.AddUnit(P.Units[I].Name, P.Units[I].FileName);
+        ReachFrom(FUnitGraph.ProjectNode(P.FileName));
+      end;
+      FUnitGraphGen := PagesTextGen;
+      FUnitGraphKey := Key;
+    end;
+    { the pages open now: the next look reads their files again when their text changed }
+    if FUnitGraphPages = nil then FUnitGraphPages := TStringList.Create;
+    FUnitGraphPages.Clear;
+    for I := 0 to PageCount - 1 do
+      if Pages[I].IsPascal then FUnitGraphPages.Add(Pages[I].FileName);
+    Result := FUnitGraph;
+    if IsProjectFile(FileName) then Focus := FUnitGraph.Find('<' + FileName)
+    else
+    begin
+      Name := ChangeFileExt(ExtractFileName(FileName), '');
+      Focus := FUnitGraph.Find(Name);
+    end;
+    if Focus = nil then
+    begin
+      { a file the project does not reach: its own uses, read now }
+      if IsProjectFile(FileName) then Focus := FUnitGraph.ProjectNode(FileName)
+      else Focus := FUnitGraph.AddUnit(Name, FileName);
+      ReachFrom(Focus);
+    end;
+  finally
+    Reached.Free;
+    Roots.Free;
+    Dirs.Free;
+  end;
+end;
+
+{ Project | Unit Dependencies: the active project's file, its Diagram tab in Units mode }
+procedure TMainForm.ShowUnitDependencies;
+var
+  Page: TEditorPage;
+begin
+  if FProject = nil then Exit;
+  Page := OpenFile(FProject.FileName, True);
+  if Page = nil then Exit;
+  Page.DiagramUnits := True;
+  Page.ShowDiagram(True);
+end;
+
+{ the Diagram tab's Why Does It Use It? for the two units of its LinkPair, in Search Results: a unit its clause names -
+  the place of the clause, then every name of the text that names a declaration of that unit; another - the shortest
+  chain of uses from the one to the other, each use's place in its clause }
+procedure TMainForm.DiagramWhyUses;
+var
+  P: TEditorPage;
+  Graph: TUnitGraph;
+  Focus, A, B: TUnitNode;
+  Direct: TUnitUse;
+  Path, Places: TList;
+  FromName, ToName, Text, Error, Msg: string;
+  I: Integer;
+  Place: TCIPlace;
+
+  { a place as Search Results lists it: the item keeps the usable name (the view's double click opens it), its
+    Unicode form is shown }
+  procedure AddPlace(const FileName: string; Line: Integer; const What: string);
+  begin
+    FSearchView.AddResult(Format('%s(%d): %s', [FileName, Line, What]),
+      DisplayPath(FileName) + WideString(Format('(%d): %s', [Line, What])));
+  end;
+
+  { the text of Line (1-based) of Source, trimmed }
+  function LineText(const Source: string; Line: Integer): string;
+  var
+    Ofs: Integer;
+  begin
+    Ofs := 0;
+    while (Line > 1) and (Ofs < Length(Source)) do
+    begin
+      Ofs := NextLineStart(Source, Ofs);
+      Dec(Line);
+    end;
+    Result := LineAround(Source, Ofs);
+  end;
+
+begin
+  P := ActivePage;
+  if (P = nil) or (P.Diagram = nil) or not P.Diagram.LinkPair(FromName, ToName) then
+  begin
+    StatusBar.Panels[spMessage].Text := 'Choose a unit, then a unit it uses or a unit of its uses clauses.';
+    Exit;
+  end;
+  Graph := UnitGraph(P.FileName, Focus);
+  if Graph = nil then Exit;
+  A := Graph.Find(FromName);
+  B := Graph.Find(ToName);
+  if (A = nil) or (B = nil) then Exit;
+  Direct := nil;
+  for I := 0 to A.UsesList.Count - 1 do
+    if SameText(TUnitUse(A.UsesList[I]).Name, ToName) then Direct := TUnitUse(A.UsesList[I]);
+  Path := TList.Create;
+  Places := TList.Create;
+  Screen.Cursor := crHourGlass;
+  try
+    FSearchView.BeginResults;
+    try
+      if Direct <> nil then
+      begin
+        if not FCodeInsight.ReadText(A.FileName, Text) then Text := '';
+        AddPlace(A.FileName, Direct.Line, LineText(Text, Direct.Line));
+        if not UnitUseReasons(FCodeInsight, A.FileName, Text, ToName, Places, Error) then Msg := Error
+        else
+        begin
+          for I := 0 to Places.Count - 1 do
+          begin
+            Place := TCIPlace(Places[I]);
+            AddPlace(Place.FileName, Place.Line, Trim(StringReplace(Place.LineText, #9, ' ', [rfReplaceAll])));
+          end;
+          if Places.Count = 0 then Msg := Format('%s names nothing of %s: its uses clause alone needs it.', [A.Name, B.Name])
+          else Msg := Format('%s names %s %d times.', [A.Name, B.Name, Places.Count]);
+        end;
+      end
+      else if Graph.Chain(A, B, Path) then
+      begin
+        Text := '';
+        for I := 0 to Path.Count - 1 do
+          with TUnitUse(Path[I]) do
+          begin
+            AddPlace(Owner.FileName, Line, Format('%s uses %s', [Owner.Name, Name]));
+            if I > 0 then Text := Text + ', ' + Owner.Name;
+          end;
+        Msg := Format('%s uses %s through %s.', [A.Name, B.Name, Copy(Text, 3, MaxInt)]);
+      end
+      else
+        Msg := Format('%s does not use %s.', [A.Name, B.Name]);
+    finally
+      FSearchView.EndResults;
+    end;
+  finally
+    Screen.Cursor := crDefault;
+    FreeObjects(Places);
+    Places.Free;
+    Path.Free;
+  end;
+  StatusBar.Panels[spMessage].Text := Msg;
+  ShowBottom(BT_SEARCH);
 end;
 
 { the methods behind the override marker of Line of Page as a menu at ScreenPt: Type Hierarchy of the method's class
@@ -11067,6 +11427,7 @@ begin
     if P = FValuesPage then FValuesPage := nil;
     if P = FNavPage then FNavPage := nil;
     if P.Editor = FFindRangeEd then FFindRangeEd := nil;
+    if FBookmarkView <> nil then FBookmarkView.PageGone(P);
     if P.Editor = FFindSkipEd then FFindSkipEd := nil;
     { the Code Explorer showed its unit }
     if P = FExpPage then ExpForget;
@@ -12001,7 +12362,12 @@ begin
     begin
       FDebug.GetWatches(L);
       D.WriteInteger('Watches', 'Count', L.Count);
-      for I := 0 to L.Count - 1 do D.WriteString('Watches', 'Watch' + IntToStr(I), L[I]);
+      for I := 0 to L.Count - 1 do
+      begin
+        D.WriteString('Watches', 'Watch' + IntToStr(I), L[I]);
+        { D7 Studio's own key beside Delphi 7's value, which stays as Delphi 7 reads it }
+        if L.Objects[I] <> nil then D.WriteBool('Watches', 'NoVisualizer' + IntToStr(I), True);
+      end;
     end;
     try
       D.UpdateFile;
@@ -12091,7 +12457,9 @@ begin
     LoadPackageEditors(D);
     if EnvOptions.DesktopSymbols and D.SectionExists('Watches') then
     begin
-      for I := 0 to D.ReadInteger('Watches', 'Count', 0) - 1 do L.Add(D.ReadString('Watches', 'Watch' + IntToStr(I), ''));
+      for I := 0 to D.ReadInteger('Watches', 'Count', 0) - 1 do
+        L.AddObject(D.ReadString('Watches', 'Watch' + IntToStr(I), ''),
+          TObject(Ord(D.ReadBool('Watches', 'NoVisualizer' + IntToStr(I), False))));
       FDebug.SetWatches(L);
     end;
   finally
@@ -12756,8 +13124,14 @@ end;
 { ... a page's line in its code view, the editor focused }
 procedure TMainForm.ShowPageLine(P: TEditorPage; Line, Col: Integer);
 begin
-  P.ShowDesign(False);
+  ShowPageCode(P);
   P.GotoLine(Line, Col);
+end;
+
+{ ... a page's code view, the editor focused }
+procedure TMainForm.ShowPageCode(P: TEditorPage);
+begin
+  P.ShowDesign(False);
   if P.Editor.CanFocus then P.Editor.SetFocus;
 end;
 
@@ -14141,6 +14515,28 @@ begin
     FValuesLine := Line;
     ShowInlineValues;
   end;
+end;
+
+{ the debugger's visualizers: the types the source declares for Exprs as if written at the start of
+  FileName's line Line (its first character that is no blank) }
+procedure TMainForm.DebugDeclaredTypes(const FileName: string; Line: Integer; Exprs, Types: TStrings);
+var
+  Src: string;
+  P, L: Integer;
+begin
+  Types.Clear;
+  if (FindPage(FileName) = nil) and not FileExistsU(FileName) then Exit;
+  Src := SourceOf(FileName);
+  P := 1;
+  L := 1;
+  while (L < Line) and (P <= Length(Src)) do
+  begin
+    if Src[P] = #10 then Inc(L);
+    Inc(P);
+  end;
+  if L < Line then Exit;
+  while (P <= Length(Src)) and (Src[P] in [' ', #9]) do Inc(P);
+  FCodeInsight.ExprTypeNames(FileName, Src, P - 1, Exprs, Types);
 end;
 
 { the program runs for longer than a step: what showed the last stop goes now }
@@ -17655,6 +18051,22 @@ begin
   UpdateActionStates;
 end;
 
+{ the Diagram tab's menu: Why Does It Use It? with the two units it would answer for (Units mode only) }
+procedure TMainForm.DiagramPopupPopup(Sender: TObject);
+var
+  FromName, ToName: string;
+  Units: Boolean;
+begin
+  Units := (ActivePage <> nil) and ActivePage.DiagramUnits;
+  pmDiagWhyUses.Visible := Units;
+  pmDiagSep1.Visible := Units;
+  if Units and (ActivePage.Diagram <> nil) and ActivePage.Diagram.LinkPair(FromName, ToName) then
+    aDiagWhyUses.Caption := Format('&Why Does %s Use %s?', [FromName, ToName])
+  else
+    aDiagWhyUses.Caption := '&Why Does It Use It?';
+  UpdateActionStates;
+end;
+
 { the Preview tab's commands, at the place its menu opened on }
 procedure TMainForm.ActPreview(Sender: TObject);
 var
@@ -17781,6 +18193,7 @@ begin
   else if Sender = aViewMacros then ViewDockPanel(FMacroPanel)
   else if Sender = aViewFileExplorer then ViewDockPanel(FFileExpPanel)
   else if Sender = aViewMetrics then ViewDockPanel(FMetricsPanel)
+  else if Sender = aViewBookmarks then ViewDockPanel(FBookmarkPanel)
   else if Sender = aViewErrorList then ViewDockPanel(FBottomPanels[BT_ERRORS])
   else if Sender = DebugBreakPointsCommand then ViewDockPanel(FBottomPanels[BT_BREAKS])
   else if Sender = DebugCallStackCommand then ViewDockPanel(FBottomPanels[BT_STACK])
@@ -17809,6 +18222,17 @@ begin
       else if Sender = aDiagCollapseAll then ExpandAll(False)
       else ResetView;
   end
+  else if (Sender = aDiagClasses) or (Sender = aDiagUnits) then
+  begin
+    if (ActivePage <> nil) and ActivePage.DiagramView then ActivePage.DiagramUnits := Sender = aDiagUnits;
+  end
+  else if Sender = aDiagForeign then
+  begin
+    { every page's Units mode follows; the one shown is drawn again }
+    FDiagramForeign := not FDiagramForeign;
+    if (ActivePage <> nil) and ActivePage.DiagramView and ActivePage.DiagramUnits then ActivePage.ShowDiagram(True, False);
+  end
+  else if Sender = aDiagWhyUses then DiagramWhyUses
   else if (Sender = ViewUnitCommand) or (Sender = ViewFormCommand) then
   begin
     if FProject = nil then Exit;
@@ -17936,13 +18360,30 @@ begin
   end;
 end;
 
+{ the folder of PackageFile can be written (its .dpk, .dof, .cfg): else said, naming the folder - under
+  Program Files it takes administrator rights, which Delphi 7 itself works around through Windows' file
+  virtualization }
+function PackageFolderWritable(Wnd: HWND; const PackageFile: string): Boolean;
+var
+  Dir: string;
+begin
+  Dir := ExtractFileDir(PackageFile);
+  Result := DirWritable(Dir);
+  if not Result then
+    MessageBox(Wnd, PChar(Format('D7 Studio cannot write to %s, the folder of %s.'#13#10#13#10'Choose a package in ' +
+      'a folder you can write to (or a new package there), or run D7 Studio as administrator.',
+      [Dir, ExtractFileName(PackageFile)])), AppTitle, MB_OK or MB_ICONERROR);
+end;
+
 { a unit into the contains clause of package P (Install Component, the package editor's Add) with
-  its form, and the search path; False (said) when no contains clause could be written }
+  its form, and the search path; False (said) when no contains clause could be written or the
+  package's folder cannot be written }
 function TMainForm.AddUnitToPackage(P: TSdProject; const UnitFile, SearchPath: string): Boolean;
 var
   UnitName, Src, Rel: string;
 begin
-  Result := True;
+  Result := PackageFolderWritable(Handle, P.FileName);
+  if not Result then Exit;
   UnitName := ChangeFileExt(ExtractFileName(UnitFile), '');
   if P.FindUnitByName(UnitName) = nil then
   begin
@@ -19097,6 +19538,7 @@ begin
   else if (Sender = ProjectCompileAllCommand) or (Sender = ProjectBuildAllCommand) then CompileAllProjects(Sender = ProjectBuildAllCommand)
   else if Sender = ProjectSyntaxCommand then DoCompile(False, False, True)
   else if Sender = aProjectMetrics then MetricsRun(Self, False)
+  else if Sender = aUnitDependencies then ShowUnitDependencies
   else if Sender = ProjectInformationCommand then ShowProjectInfo
   else if Sender = aInstallPackage then InstallPackageProject(FProject)
   else if Sender = aUninstallPackage then UninstallPackageOf(FProject)
@@ -19342,6 +19784,9 @@ begin
   finally
     L.Free;
   end;
+  { nothing written or opened when the package's folder takes no files (Delphi 7's Lib\dclusr.dpk
+    without administrator rights) }
+  if not PackageFolderWritable(Handle, Info.PackageFile) then Exit;
   if Info.NewPackage then
     WriteFileU(Info.PackageFile, NewFileBytes(NewPackageSource(ChangeFileExt(ExtractFileName(Info.PackageFile), ''),
       Info.Description, 'rtl,vcl')));

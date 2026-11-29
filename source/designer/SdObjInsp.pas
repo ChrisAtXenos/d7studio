@@ -25,7 +25,7 @@ interface
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls,
   TypInfo, DesignIntf, DesignEditors, VCLEditors, PropertyCategories, SdUI, SdTabStrip, SdFormDesigner,
-  SdDialogs, SdEncoding, Menus, ActnList;
+  SdDialogs, SdEncoding, Menus, ActnList, SdBaseView;
 
 type
   TPropGrid = class;
@@ -255,13 +255,13 @@ type
     Background, Gutter, Category, NameColor, ValueColor, NonDefault, Reference, ReadOnlyName: TColor;
   end;
 
-  { The Object Inspector: a form made once, docked by the IDE. Its instance list is
+  { The Object Inspector: a view made once (TSdView), docked by the IDE. Its instance list is
     a drop-down list box of Windows - its border and its button - with the components as "Name:
     Class", the class name grey in the value column (ClassX). A choice counts when the open list
     closes on it (browsing the list selects nothing), or at once while the list is closed (the
     arrows, a letter, the wheel). The box and its events are in the .dfm; the tabs and the
     property grid, D7 Studio's own controls, are made in code. }
-  TObjectInspector = class(TForm)
+  TObjectInspector = class(TSdView)
     InstanceBox: TComboBox;
     MenuActions: TActionList;
     aOIViewAll: TAction;
@@ -319,9 +319,7 @@ type
     procedure SyncBox;
     procedure Layout;
     procedure InvalidateStatus;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
   protected
-    procedure CreateParams(var Params: TCreateParams); override;
     procedure Resize; override;
     procedure CreateWnd; override;
     procedure Paint; override;
@@ -2774,8 +2772,6 @@ end;
 constructor TObjectInspector.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
   FShown := -1;
   InstanceBox.ItemHeight := UIEditHeight - 6;          // the box as high as an edit
   UIFlatBorder(InstanceBox);          // the grid's border colour, not the theme's
@@ -2792,12 +2788,6 @@ begin
   FGrid.OnSplitChange := GridSplitChange;
   FGrid.OnDropInstance := GridDropInstance;
   FClassX := FGrid.Split + 2;
-end;
-
-{ Paint fills the whole view: nothing to erase first }
-procedure TObjectInspector.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
 end;
 
 function TObjectInspector.InstanceText: string;
@@ -2897,12 +2887,6 @@ begin
   if not (odSelected in State) then Cv.Font.Color := clGrayText;
   if (C <> '') and (X < Rect.Right) then
     Cv.TextRect(Classes.Rect(X, Rect.Top, Rect.Right, Rect.Bottom), X, Y, C);
-end;
-
-procedure TObjectInspector.CreateParams(var Params: TCreateParams);
-begin
-  inherited CreateParams(Params);
-  Params.Style := Params.Style or WS_CLIPCHILDREN;
 end;
 
 procedure TObjectInspector.CreateWnd;

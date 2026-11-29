@@ -12,8 +12,7 @@ unit SdTodoView;
 { D7 Studio - the To-Do List view (Delphi 7's TToDoListWindow): the items of the To-Do List
   (SdTodo's TSdTodoList, which the IDE collects) with their check boxes, the sorted column's arrow,
   the whole text of a cut cell as a hint, the local menu and the actions only that menu has. A
-  form made once (its list, menu and actions in the .dfm), docked by the IDE - a child window then,
-  without a border. What needs the IDE - the items' files, the project, the experts' To-Do
+  view made once (TSdView: its list, menu and actions in the .dfm), docked by the IDE. What needs the IDE - the items' files, the project, the experts' To-Do
   managers - goes through Host (TTodoHost); the dock's commands at the menu's end are the IDE's
   (TMainForm.AddDockItems). }
 
@@ -21,7 +20,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ComCtrls, CommCtrl, Menus, ActnList,
-  Clipbrd, SdUI, SdIcons, SdTodo, SdOtaCore, SdOtaToDo, SdDialogs;
+  Clipbrd, SdUI, SdIcons, SdTodo, SdOtaCore, SdOtaToDo, SdDialogs, SdBaseView;
 
 const
   WM_SDTODOCHECK = WM_APP + 86;      // an item's check box was clicked: its comment changes (WMTodoCheck)
@@ -49,7 +48,7 @@ type
     procedure ExpertsChanged; virtual; abstract;
   end;
 
-  TTodoListView = class(TForm)
+  TTodoListView = class(TSdView)
     TodoList: TListView;
     Actions: TActionList;
     aTodoOpen: TAction;
@@ -100,7 +99,6 @@ type
     procedure TodoListDblClick(Sender: TObject);
     procedure TodoListChange(Sender: TObject; Item: TListItem; Change: TItemChange);
     procedure TodoListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-    procedure TodoPopupPopup(Sender: TObject);
     procedure ItemCommand(Sender: TObject);
     procedure SortCommand(Sender: TObject);
     procedure FilterCommand(Sender: TObject);
@@ -113,13 +111,11 @@ type
     FCheckLine: Integer;
     FCheckDone: Boolean;               // ... and what the box says now
     FCheckExt: IInterface;             // ... an expert's item: its INTAToDoItem
-    FOnMenuPopup: TNotifyEvent;
     procedure WMTodoCheck(var Message: TMessage); message WM_SDTODOCHECK;
     procedure CopyText;
     procedure Filter(Kind: TSdTodoFilter);
   protected
-    procedure CreateParams(var Params: TCreateParams); override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+    procedure MenuOpening(Menu: TPopupMenu); override;
   public
     constructor Create(AOwner: TComponent); override;
     procedure Clear;
@@ -141,13 +137,11 @@ type
     function CellHint(P: TPoint; out Text: string; out R: TRect): Boolean;
     { Edit and Delete shown while an item is chosen; Ask: an expert's item is asked (else they are
       off for it) }
-    procedure UpdateCommands(Ask: Boolean);
+    procedure UpdateCommands(Ask: Boolean); reintroduce;
     { a package goes (Module; 0: the IDE ends): a check of its expert's item is forgotten }
     procedure DropExpertModule(Module: HMODULE);
     property Todo: TSdTodoList read FTodo write FTodo;
     property Host: TTodoHost read FHost write FHost;
-    { the menu opens (before its own states): the dock commands' states }
-    property OnMenuPopup: TNotifyEvent read FOnMenuPopup write FOnMenuPopup;
   end;
 
 implementation
@@ -256,30 +250,9 @@ end;
 constructor TTodoListView.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
-  InitIcons;
-  { the IDE's icons: the main form's list, there at run time only - Delphi's image place in every
-    row (an expert's item draws its own: TTodoDraw) }
+  { Delphi's image place in every row (an expert's item draws its own: TTodoDraw) }
   TodoList.SmallImages := IconList;
-  Actions.Images := IconList;
-  TodoPopup.Images := IconList;
-  UIOwnerDrawMenus(Self);
   TTodoDraw.Create(TodoList, True).FView := Self;
-end;
-
-{ No flicker: the list fills the view, which the dock resizes with it - the view
-  paints nothing over it (WS_CLIPCHILDREN) and, a form, has no CS_HREDRAW / CS_VREDRAW }
-procedure TTodoListView.CreateParams(var Params: TCreateParams);
-begin
-  inherited CreateParams(Params);
-  Params.Style := Params.Style or WS_CLIPCHILDREN;
-end;
-
-{ the list covers the whole view: nothing of the form shows, nothing to erase }
-procedure TTodoListView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
 end;
 
 procedure TTodoListView.Clear;
@@ -469,9 +442,8 @@ end;
 
 { the menu: the dock's commands (the IDE), the items' commands, Sort, Show Completed Items, Show
   ToolTips when Clipped, Copy As }
-procedure TTodoListView.TodoPopupPopup(Sender: TObject);
+procedure TTodoListView.MenuOpening(Menu: TPopupMenu);
 begin
-  if Assigned(FOnMenuPopup) then FOnMenuPopup(Sender);
   UpdateCommands(True);
   aTodoSortItem.Checked := FTodo.SortOrder = tsActionItem;
   aTodoSortStatus.Checked := FTodo.SortOrder = tsStatus;

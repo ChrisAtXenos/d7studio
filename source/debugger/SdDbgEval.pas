@@ -30,8 +30,22 @@ type
     Address: Cardinal;       // the program's memory that holds the value (0: none - a register, a constant)
     Size: Integer;           // its size in bytes (0: unknown)
     CanModify: Boolean;      // a variable (memory or register): Modify can change it
+    { what a view shows beside Value: }
+    Swatch: Boolean;         // a TColor shown by its visualizer: SwatchColor its value (system colours negative)
+    SwatchColor: Integer;
+    IsFloat: Boolean;        // a real number without a format specifier: FloatValue its value (a TDateTime is a
+    FloatValue: Extended;    // Double to the debug information - its declared type is the source's)
   end;
   TDbgVarArray = array of TDbgVar;
+
+  { the debugger visualizers: values shown in a form that says more than Delphi 7's text -
+    dvDateTime a date and time (a TDateTime whose type the IDE knows, a Variant's varDate), dvColor
+    a TColor by its name, dvStrings a TStrings' lines, dvVariant a Variant's type, dvSet a set's
+    members as its rows }
+  TDbgVisualizer = (dvDateTime, dvColor, dvStrings, dvVariant, dvSet);
+  TDbgVisualizers = set of TDbgVisualizer;
+  { what a view does to the rows it got before it shows them (the IDE's part of the visualizers) }
+  TDbgVarsEvent = procedure(var Vars: TDbgVarArray) of object;
 
   { What the evaluator needs from the debugger: memory, registers, the frame being inspected
     and the debug information of the loaded modules. }
@@ -85,6 +99,16 @@ type
     HighValue: Integer;
   end;
 
+  { the elements of a list the evaluator shows as "(a, b, ...)": in memory one after another
+    (Info, Base, Addr, ElemSize, ElemType), or the lines of a TStrings (Strings: Obj, ByCalls) }
+  TEvList = record
+    Strings, ByCalls: Boolean;
+    Info: TTD32Info;
+    Base, Addr, ElemType: Cardinal;
+    ElemSize: Integer;
+    Obj: TEvValue;
+  end;
+
   TTokKind = (ttEOF, ttIdent, ttInt, ttFloat, ttStr, ttSym);
 
   { the rows of a list the evaluator makes (fields, elements, locals, the Debug Inspector's methods
@@ -117,7 +141,8 @@ type
     // frame
     FFrameReady: Boolean;
     FAllowCalls: Boolean;
-    FTopClass: Cardinal;           // SearchClass: the class the search began with (virtual methods)
+    FVisualizers: TDbgVisualizers;
+    FTopClass: Cardinal;          // SearchClass: the class the search began with (virtual methods)
     FScratch, FScratchUsed: Cardinal;   // the memory of the calls of this evaluation
     FFrameInfo: TTD32Info;
     FFrameBase: Cardinal;
@@ -211,7 +236,18 @@ type
     function QuoteTrunc(const S: string; Truncated: Boolean): string;
     function CharLit(C: Integer): string;
     function FloatText(X: Extended; Prec: Integer): string;
+    function Shows(Visualizer: TDbgVisualizer): Boolean;
+    function IsColorValue(const V: TEvValue; const T: TTDTypeInfo): Boolean;
+    procedure LoadSetBits(const V: TEvValue; const T: TTDTypeInfo; var Bits: array of Byte);
+    function StringsCount(const V: TEvValue; out Count: Integer; out ByCalls: Boolean): Boolean;
+    function StringsItem(const V: TEvValue; ByCalls: Boolean; Index: Integer): TEvValue;
+    function StringsItemExpr(const Expr: string; ByCalls: Boolean; Index: Integer): string;
+    function StringsText(const V: TEvValue; Depth: Integer; out S: string): Boolean;
+    function ListItem(const L: TEvList; Index: Integer): TEvValue;
+    function ListText(const L: TEvList; Count, Depth: Integer): string;
+    procedure SetVisual(var R: TDbgVar; const V: TEvValue);
     function FormatSet(const V: TEvValue; const T: TTDTypeInfo): string;
+    function VariantArrayText(VT: Word; SA: Cardinal): string;
     function FormatVariant(Addr: Cardinal): string;
     function FormatOrdinal(Info: TTD32Info; TypeIdx: Cardinal; Value: Int64): string;
     function FormatValue(const V: TEvValue; Depth: Integer): string;
@@ -248,6 +284,9 @@ type
     { methods and properties read by a method may be called (Evaluate/Modify, breakpoint conditions,
       the inspector, a watch with Allow Function Calls - not hints) }
     property AllowCalls: Boolean read FAllowCalls write FAllowCalls;
+    { the visualizers the values are shown with (none: Delphi 7's text); a format specifier
+      (expr,x) shows its value without them }
+    property Visualizers: TDbgVisualizers read FVisualizers write FVisualizers;
     function Modify(const Expr, NewValue: string; out Error: string): Boolean;
     function EvalBoolean(const Expr: string; out Value: Boolean; out Error: string): Boolean;
     { helpers shared with the engine }
@@ -277,10 +316,23 @@ function ProgramText(const S: string): string;
   values, a method pointer, the depth limit's "(...)", an empty record }
 function DbgValueIsList(const Value: string): Boolean;
 
+{ V empty: the result of an evaluation of Expr before there is one }
+procedure InitDbgVar(out V: TDbgVar; const Expr: string);
+{ Event, when there is one, on V alone }
+procedure CallVarsEvent(Event: TDbgVarsEvent; var V: TDbgVar);
+
+{ the date-and-time visualizer's text of X, a value of the type TypeName: 'TDate' its date,
+  'TTime' its time, else both - the date alone when there is no time, the time alone on day 0 -,
+  in Windows' short date and long time formats; '' out of TDateTime's range }
+function DbgDateTimeText(X: Extended; const TypeName: string): string;
+
+{ the TColor visualizer's text of Color: its name (clRed, clBtnFace), else $00BBGGRR }
+function DbgColorText(Color: Integer): string;
+
 implementation
 
 uses
-  SdEncoding;
+  Graphics, SdEncoding;
 
 const
   MAX_STR_DISPLAY = 1024;
@@ -517,6 +569,92 @@ begin
     E := FirstElementText(Value);
     Result := (E <> '') and DbgValueIsList(E);
   end;
+end;
+
+procedure InitDbgVar(out V: TDbgVar; const Expr: string);
+begin
+  V.Name := Expr;
+  V.Expr := Expr;
+  V.Value := '';
+  V.TypeName := '';
+  V.Expandable := False;
+  V.Address := 0;
+  V.Size := 0;
+  V.CanModify := False;
+  V.Swatch := False;
+  V.SwatchColor := 0;
+  V.IsFloat := False;
+  V.FloatValue := 0;
+end;
+
+procedure CallVarsEvent(Event: TDbgVarsEvent; var V: TDbgVar);
+var
+  A: TDbgVarArray;
+begin
+  if not Assigned(Event) then Exit;
+  SetLength(A, 1);
+  A[0] := V;
+  Event(A);
+  V := A[0];
+end;
+
+function DbgDateTimeText(X: Extended; const TypeName: string): string;
+const
+  FirstDay = -693593.0;     // 0001-01-01
+  PastLastDay = 2958466.0;  // 10000-01-01
+var
+  D: TDateTime;
+  IsDate, IsTime: Boolean;
+begin
+  Result := '';
+  // garbage of an uninitialised variable may be no number: comparing it raises
+  try
+    if not ((X >= FirstDay) and (X < PastLastDay)) then Exit;
+    D := X;
+    IsDate := SameText(TypeName, 'TDate');
+    IsTime := SameText(TypeName, 'TTime');
+    if not IsDate and not IsTime then
+    begin
+      IsDate := (Int(D) <> 0) or (Frac(D) = 0);
+      IsTime := Frac(D) <> 0;
+    end;
+    if IsDate then Result := FormatDateTime(ShortDateFormat, D);
+    if IsTime then
+    begin
+      if Result <> '' then Result := Result + ' ';
+      Result := Result + FormatDateTime(LongTimeFormat, D);
+    end;
+  except
+    Result := '';
+  end;
+end;
+
+function DbgColorText(Color: Integer): string;
+begin
+  if not ColorToIdent(Color, Result) then Result := '$' + IntToHex(Color, 8);
+end;
+
+{ Bit is one of the set whose Size bytes are Bits }
+function SetBit(const Bits: array of Byte; Size: Integer; Bit: Int64): Boolean;
+begin
+  Result := (Bit >= 0) and (Bit < Size * 8) and ((Bits[Bit shr 3] and (1 shl (Bit and 7))) <> 0);
+end;
+
+{ the name of a Variant's type code (varInteger ...) }
+function VariantTypeName(VT: Word): string;
+const
+  Names: array[0..$14] of string = ('varEmpty', 'varNull', 'varSmallint', 'varInteger', 'varSingle',
+    'varDouble', 'varCurrency', 'varDate', 'varOleStr', 'varDispatch', 'varError', 'varBoolean', 'varVariant',
+    'varUnknown', 'varDecimal', '', 'varShortInt', 'varByte', 'varWord', 'varLongWord', 'varInt64');
+begin
+  if (VT <= High(Names)) and (Names[VT] <> '') then
+    Result := Names[VT]
+  else if VT = $0100 then
+    Result := 'varString'
+  else if VT = $0101 then
+    Result := 'varAny'
+  else
+    Result := Format('$%.4x', [VT]);
 end;
 
 { TDbgEvaluator }
@@ -2961,6 +3099,175 @@ begin
       if Result[I] = DecimalSeparator then Result[I] := '.';
 end;
 
+{ --- visualizers --- }
+
+{ Visualizer is on for the value being shown: a format specifier shows it without them }
+function TDbgEvaluator.Shows(Visualizer: TDbgVisualizer): Boolean;
+begin
+  Result := (FFmt = #0) and (Visualizer in FVisualizers);
+end;
+
+{ V (of type T) is a TColor: Graphics' subrange, known by its name }
+function TDbgEvaluator.IsColorValue(const V: TEvValue; const T: TTDTypeInfo): Boolean;
+begin
+  Result := (T.Kind = tkInteger) and (T.Size = 4) and SameText(TypeNameOf(V), 'TColor');
+end;
+
+{ the bytes of the set V (of type T, 1 to 32 bytes) }
+procedure TDbgEvaluator.LoadSetBits(const V: TEvValue; const T: TTDTypeInfo; var Bits: array of Byte);
+begin
+  FillChar(Bits[0], Length(Bits), 0);
+  LoadRaw(V, Bits[0], T.Size);
+end;
+
+{ V is an object of a TStrings class whose lines can be read: a TStringList's (and its
+  descendants') from its fields, another's through its methods when calls are allowed (ByCalls) }
+function TDbgEvaluator.StringsCount(const V: TEvValue; out Count: Integer; out ByCalls: Boolean): Boolean;
+var
+  T: TTDTypeInfo;
+  P: Cardinal;
+  R, L: TEvValue;
+begin
+  Result := False;
+  Count := 0;
+  ByCalls := False;
+  if not TypeOf(V, T) or (T.Kind <> tkObject) then Exit;
+  try
+    P := LoadPtr(V);
+    if (P = 0) or not InheritsFromName(P, 'TStrings') then Exit;
+    if InheritsFromName(P, 'TStringList') and FindMember(V, 'FCount', R) and FindMember(V, 'FList', L) then
+      Count := LoadInt(R)
+    else if FAllowCalls and FindMember(V, 'Count', R) then
+    begin
+      Count := LoadInt(R);
+      ByCalls := True;
+    end
+    else
+      Exit;
+    Result := (Count >= 0) and (Count < $8000000);
+  except
+    on EDbgEval do Result := False;
+  end;
+end;
+
+{ line Index of the TStrings V (StringsCount) }
+function TDbgEvaluator.StringsItem(const V: TEvValue; ByCalls: Boolean; Index: Integer): TEvValue;
+var
+  R: TEvValue;
+begin
+  if ByCalls then
+  begin
+    if not FindMember(V, 'Strings', R) then Err('Cannot read the lines');
+    Result := CallValue(R, [IntConst(Index)]);
+  end
+  else
+  begin
+    if not FindMember(V, 'FList', R) or not FindMember(IndexValue(Deref(R), Index), 'FString', Result) then
+      Err('Cannot read the lines');
+  end;
+end;
+
+{ the expression of line Index of the TStrings Expr, read as StringsItem reads it }
+function TDbgEvaluator.StringsItemExpr(const Expr: string; ByCalls: Boolean; Index: Integer): string;
+begin
+  if ByCalls then
+    Result := ChildExpr(Expr, Format('.Strings[%d]', [Index]))
+  else
+    Result := ChildExpr(Expr, Format('.FList^[%d].FString', [Index]));
+end;
+
+{ the TStrings visualizer's text of V: its class, the number of lines, the first lines }
+function TDbgEvaluator.StringsText(const V: TEvValue; Depth: Integer; out S: string): Boolean;
+var
+  Count: Integer;
+  L: TEvList;
+begin
+  Result := StringsCount(V, Count, L.ByCalls);
+  if not Result then Exit;
+  S := Format('%s(%d)', [ReadClassName(LoadPtr(V)), Count]);
+  if Count = 0 then Exit;
+  L.Strings := True;
+  L.Obj := V;
+  S := S + ' ' + ListText(L, Count, Depth);
+end;
+
+{ element Index of the list L }
+function TDbgEvaluator.ListItem(const L: TEvList; Index: Integer): TEvValue;
+begin
+  if L.Strings then
+    Result := StringsItem(L.Obj, L.ByCalls, Index)
+  else
+    Result := MemValue(L.Info, L.Base, L.Addr + Cardinal(Index * L.ElemSize), L.ElemType);
+end;
+
+{ "(a, b, ...)": the first elements of the list L of Count, shown at Depth }
+function TDbgEvaluator.ListText(const L: TEvList; Count, Depth: Integer): string;
+var
+  K, Shown: Integer;
+begin
+  Result := '(';
+  Shown := Count;
+  if Shown > MAX_ARRAY_DISPLAY then Shown := MAX_ARRAY_DISPLAY;
+  for K := 0 to Shown - 1 do
+  begin
+    if K > 0 then Result := Result + ', ';
+    // one element that cannot be shown (unreadable, a float that is no number) spoils no other
+    try
+      Result := Result + FormatValue(ListItem(L, K), Depth + 1);
+    except
+      Result := Result + '?';
+    end;
+  end;
+  if Count > Shown then Result := Result + ', ...';
+  Result := Result + ')';
+end;
+
+{ what the views show beside the text of V (R): a TColor's swatch, a real number's value }
+procedure TDbgEvaluator.SetVisual(var R: TDbgVar; const V: TEvValue);
+var
+  T: TTDTypeInfo;
+begin
+  R.Swatch := False;
+  R.IsFloat := False;
+  if (FFmt <> #0) or not (V.Kind in [evMem, evReg, evConst]) or not TypeOf(V, T) then Exit;
+  // garbage of an uninitialised variable may make the RTL fail: no swatch, no number then
+  try
+    if T.Kind = tkFloat then
+    begin
+      R.FloatValue := LoadFloat(V);
+      R.IsFloat := True;
+    end
+    else if Shows(dvColor) and IsColorValue(V, T) then
+    begin
+      R.SwatchColor := LoadInt(V);
+      R.Swatch := True;
+    end;
+  except
+    R.IsFloat := False;
+  end;
+end;
+
+{ the Variant visualizer's text of a variant array: its element type and bounds, from its
+  SAFEARRAY at SA }
+function TDbgEvaluator.VariantArrayText(VT: Word; SA: Cardinal): string;
+var
+  Dims: Word;
+  Bounds: array[0..63] of Cardinal;    // per dimension, the last first: count, low bound
+  I: Integer;
+begin
+  Result := 'Variant array of ' + VariantTypeName(VT and $0FFF);
+  if (SA = 0) or not FHost.ReadMem(SA, Dims, 2) or (Dims = 0) or (Dims > 32) or
+    not FHost.ReadMem(SA + 16, Bounds, Dims * 8) then Exit;
+  Result := Result + ' [';
+  for I := 0 to Dims - 1 do
+  begin
+    if I > 0 then Result := Result + ', ';
+    Result := Result + Format('%d..%d', [Integer(Bounds[(Dims - 1 - I) * 2 + 1]),
+      Integer(Bounds[(Dims - 1 - I) * 2 + 1]) + Integer(Bounds[(Dims - 1 - I) * 2]) - 1]);
+  end;
+  Result := Result + ']';
+end;
+
 function TDbgEvaluator.FormatOrdinal(Info: TTD32Info; TypeIdx: Cardinal; Value: Int64): string;
 var
   T: TTDTypeInfo;
@@ -2998,7 +3305,7 @@ var
 
   function IsSet(Bit: Integer): Boolean;
   begin
-    Result := (Bit >= 0) and (Bit < T.Size * 8) and ((Bits[Bit shr 3] and (1 shl (Bit and 7))) <> 0);
+    Result := SetBit(Bits, T.Size, Bit);
   end;
 
   procedure AddItem(const S: string);
@@ -3017,8 +3324,7 @@ begin
     Result := '[?]';
     Exit;
   end;
-  FillChar(Bits, SizeOf(Bits), 0);
-  LoadRaw(V, Bits, T.Size);
+  LoadSetBits(V, T, Bits);
   Base := T.SetLowByte * 8;
   N := T.Size * 8;
   UseRanges := not (GetT(V.Info, T.ElemType, ET) and (ET.Kind = tkEnum));
@@ -3056,7 +3362,10 @@ begin
   VT := PWord(@VD[0])^;
   if (VT and $2000) <> 0 then
   begin
-    Result := 'Variant array';
+    if Shows(dvVariant) and (VT and $4000 = 0) then
+      Result := VariantArrayText(VT, PCardinal(@VD[8])^)
+    else
+      Result := 'Variant array';
     Exit;
   end;
   if (VT and $4000) <> 0 then
@@ -3092,8 +3401,22 @@ begin
     $0009: Result := Format('IDispatch($%.8x)', [PCardinal(@VD[8])^]);
     $000D: Result := Format('IUnknown($%.8x)', [PCardinal(@VD[8])^]);
   else
-    Result := Format('Variant(type $%.4x)', [VT]);
+    if Shows(dvVariant) and (VT = $000A) then
+      Result := Format('$%.8x', [PCardinal(@VD[8])^])
+    else
+    begin
+      Result := Format('Variant(type $%.4x)', [VT]);
+      Exit;
+    end;
   end;
+  { the Variant visualizer: a date as a date, then the type of every value but Unassigned and Null }
+  if not Shows(dvVariant) or (VT <= $0001) then Exit;
+  if (VT = $0007) and Shows(dvDateTime) then
+  begin
+    S := DbgDateTimeText(PDouble(@VD[8])^, 'TDateTime');
+    if S <> '' then Result := S;
+  end;
+  Result := Result + ' (' + VariantTypeName(VT) + ')';
 end;
 
 function TDbgEvaluator.FormatValue(const V: TEvValue; Depth: Integer): string;
@@ -3120,24 +3443,15 @@ var
 
   function ElemList(BaseAddr: Cardinal; Count, ElemSize: Integer; ElemType: Cardinal): string;
   var
-    K, Shown: Integer;
+    L: TEvList;
   begin
-    Result := '(';
-    Shown := Count;
-    if Shown > MAX_ARRAY_DISPLAY then Shown := MAX_ARRAY_DISPLAY;
-    for K := 0 to Shown - 1 do
-    begin
-      if K > 0 then Result := Result + ', ';
-      // one element that cannot be shown (unreadable, a float that is no number) spoils no other
-      try
-        Result := Result + FormatValue(MemValue(V.Info, V.Base, BaseAddr + Cardinal(K * ElemSize), ElemType),
-          Depth + 1);
-      except
-        Result := Result + '?';
-      end;
-    end;
-    if Count > Shown then Result := Result + ', ...';
-    Result := Result + ')';
+    L.Strings := False;
+    L.Info := V.Info;
+    L.Base := V.Base;
+    L.Addr := BaseAddr;
+    L.ElemSize := ElemSize;
+    L.ElemType := ElemType;
+    Result := ListText(L, Count, Depth);
   end;
 
 begin
@@ -3172,6 +3486,8 @@ begin
           Result := Hex(X, T.Size)
         else if FFmt = 'c' then
           Result := CharLit(X and $FF)
+        else if Shows(dvColor) and IsColorValue(V, T) then
+          Result := DbgColorText(X)
         else if (T.Size = 4) and not T.Signed then
           Result := IntToStr(X and $FFFFFFFF)
         else
@@ -3237,7 +3553,7 @@ begin
         P := LoadPtr(V);
         if P = 0 then
           Result := 'nil'
-        else
+        else if not (Shows(dvStrings) and StringsText(V, Depth, Result)) then
         begin
           Nm := ReadClassName(P);
           if Nm = '' then Nm := TypeNameOf(V);
@@ -3377,6 +3693,7 @@ begin
   try
     case T.Kind of
       tkRecord, tkClass: Result := V.Kind = evMem;
+      tkSet: Result := Shows(dvSet) and (T.Size >= 1) and (T.Size <= 32);
       tkArray: Result := (V.Kind = evMem) and (T.Count > 0);
       tkObject: Result := LoadPtr(V) <> 0;
       tkDynArray:
@@ -3405,14 +3722,15 @@ end;
 
 function TDbgEvaluator.MakeVar(const Name, Expr: string; const V: TEvValue): TDbgVar;
 begin
+  InitDbgVar(Result, Expr);
   Result.Name := Name;
-  Result.Expr := Expr;
   Result.TypeName := TypeNameOf(V);
   // any exception: garbage in an uninitialised variable can also make the RTL fail (an Extended
   // that is no number raises EInvalidOp when formatted) - it belongs to this row only
   try
     Result.Value := FormatValue(V, 0);
     Result.Expandable := HasChildren(V);
+    SetVisual(Result, V);
   except
     on E: Exception do
     begin
@@ -3655,13 +3973,7 @@ begin
   Result := False;
   InitValue(Val);
   Error := '';
-  V.Name := Expr;
-  V.Value := '';
-  V.TypeName := '';
-  V.Expandable := False;
-  V.Address := 0;
-  V.Size := 0;
-  V.CanModify := False;
+  InitDbgVar(V, Expr);
   FFmt := #0;
   FFrameReady := False;
   // optional format specifier: "expr,x" - only letters follow the last comma
@@ -3685,6 +3997,7 @@ begin
     V.TypeName := TypeNameOf(Val);
     V.Value := FormatValue(Val, 0);
     V.Expandable := HasChildren(Val);
+    SetVisual(V, Val);
     if Val.Kind = evMem then V.Address := Val.Addr;
     if Val.TypeIdx <> 0 then V.Size := SizeOfType(Val.Info, Val.TypeIdx);
     if V.Size < 0 then V.Size := 0;
@@ -3752,6 +4065,11 @@ var
   E: TTDTypeInfo;
   P, Len, Dyn: Cardinal;
   I, ES, N: Integer;
+  ByCalls: Boolean;
+  Bits: array[0..31] of Byte;
+  Fields: TTDFieldArray;
+  Nm: string;
+
 begin
   case T.Kind of
     tkRecord, tkClass:
@@ -3762,9 +4080,39 @@ begin
         P := LoadPtr(Val);
         if P <> 0 then
         begin
+          { the TStrings visualizer: the lines before the fields }
+          if Shows(dvStrings) and StringsCount(Val, N, ByCalls) then
+          begin
+            if N > MAX_CHILDREN then N := MAX_CHILDREN;
+            for I := 0 to N - 1 do
+              AddVar(Rows, Format('[%d]', [I]), StringsItemExpr(Expr, ByCalls, I), StringsItem(Val, ByCalls, I));
+          end;
           if not DynamicClass(Val.Info, P, Dyn) then Dyn := T.ElemType;
           CollectFields(Val.Info, Val.Base, Dyn, P, Expr, Rows, 0);
         end;
+      end;
+    tkSet:
+      { the set visualizer: an enumeration's every value with True or False, as the Object
+        Inspector shows a set; another set's members }
+      if Shows(dvSet) and (T.Size >= 1) and (T.Size <= 32) then
+      begin
+        LoadSetBits(Val, T, Bits);
+        if GetT(Val.Info, T.ElemType, E) and (E.Kind = tkEnum) and Val.Info.GetFields(E.FieldList, Fields) then
+        begin
+          for I := 0 to High(Fields) do
+            if Fields[I].Kind = fdEnumerate then
+            begin
+              Nm := Val.Info.NameStr(Fields[I].NameIdx);
+              AddVar(Rows, Nm, Nm + ' in ' + ChildExpr(Expr, ''), BoolConst(SetBit(Bits, T.Size, Fields[I].Value - T.SetLowByte * 8)));
+            end;
+        end
+        else
+          for I := 0 to T.Size * 8 - 1 do
+            if SetBit(Bits, T.Size, I) then
+            begin
+              Nm := FormatOrdinal(Val.Info, T.ElemType, T.SetLowByte * 8 + I);
+              AddVar(Rows, Nm, Nm + ' in ' + ChildExpr(Expr, ''), BoolConst(True));
+            end;
       end;
     tkArray:
       if Val.Kind = evMem then
@@ -3966,17 +4314,15 @@ begin
           if Rows.Find(Nm) >= 0 then Continue;
           if not PickLocal(Nm, FFrameSyms, Idx) then Idx := I;
           // a local that cannot be shown gets its message; the others are still listed
+          InitDbgVar(R, Nm);
           try
             R := MakeVar(Nm, Nm, SymValue(FFrameInfo, FFrameBase, FFrameSyms[Idx], FHost.FrameEBP, FHost.FrameEIP,
               FHost.IsTopFrame));
           except
             on E: Exception do
             begin
-              R.Name := Nm;
-              R.Expr := Nm;
               R.Value := '<' + E.Message + '>';
               R.TypeName := FFrameInfo.TypeName(FFrameSyms[Idx].TypeIdx);
-              R.Expandable := False;
             end;
           end;
           N := Rows.Add(Nm);

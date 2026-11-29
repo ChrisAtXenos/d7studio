@@ -68,7 +68,7 @@ function PlanConstParams(R: TRefactoring; CI: TCodeInsight; const FileName, Sour
 implementation
 
 uses
-  SdFormSrc;
+  SdFormSrc, SdUnitGraph;
 
 { the line of Ofs in U's text (1-based) }
 function LineOf(U: TUnitInfo; Ofs: Integer): Integer;
@@ -420,233 +420,17 @@ end;
 { ---------------------------------------------------------------------------- }
 { Clean Uses }
 
-type
-  { a unit of the programs' uses graph }
-  TUsesNode = class
-  public
-    Name, FileName: string;
-    UsesList: TStringList;     // the units its uses clauses name (a project's: its units)
-    Effects: Integer;          // -1 not looked at; 0 none; 1 start-up code or a resource it links, or no source to tell
-    Walk: Integer;             // the walk that reached it last
-    constructor Create;
-    destructor Destroy; override;
-  end;
-
-  TUsesGraph = class
-  private
-    FCI: TCodeInsight;
-    FNodes: TStringList;
-    FWalk: Integer;
-  public
-    constructor Create(CI: TCodeInsight);
-    destructor Destroy; override;
-    { the unit Name as FromFile finds it (its uses read once) }
-    function Node(const Name, FromFile: string): TUsesNode;
-    { a project's file: its units }
-    function ProjectNode(const FileName: string): TUsesNode;
-    { the units Roots reach, not through SkipFrom's use of SkipTo, in Reached; the walk's number }
-    function Reach(Roots: TList; SkipFrom, SkipTo: TUsesNode; Reached: TList): Integer;
-    { what N does when a program starts or is linked: an initialization or finalization part, a main
-      block, a resource it links; True too when it has no source to tell }
-    function HasEffects(N: TUsesNode): Boolean;
-  end;
-
-constructor TUsesNode.Create;
-begin
-  inherited Create;
-  UsesList := TStringList.Create;
-  Effects := -1;
-end;
-
-destructor TUsesNode.Destroy;
-begin
-  UsesList.Free;
-  inherited Destroy;
-end;
-
-constructor TUsesGraph.Create(CI: TCodeInsight);
-begin
-  inherited Create;
-  FCI := CI;
-  FNodes := TStringList.Create;
-  FNodes.Sorted := True;
-end;
-
-destructor TUsesGraph.Destroy;
-var
-  I: Integer;
-begin
-  for I := 0 to FNodes.Count - 1 do FNodes.Objects[I].Free;
-  FNodes.Free;
-  inherited Destroy;
-end;
-
-function TUsesGraph.Node(const Name, FromFile: string): TUsesNode;
-var
-  I: Integer;
-  F, Text: string;
-begin
-  if FNodes.Find(Name, I) then
-  begin
-    Result := TUsesNode(FNodes.Objects[I]);
-    Exit;
-  end;
-  Result := TUsesNode.Create;
-  Result.Name := Name;
-  FNodes.AddObject(Name, Result);
-  F := FCI.FindUnitFile(Name, FromFile);
-  if (F <> '') and SameText(ExtractFileExt(F), '.pas') and FCI.ReadText(F, Text) then
-  begin
-    Result.FileName := F;
-    UsesClauseNames(Text, Result.UsesList);
-  end;
-end;
-
-function TUsesGraph.ProjectNode(const FileName: string): TUsesNode;
-var
-  I: Integer;
-  Text: string;
-  Paths, Forms: TStringList;
-begin
-  if FNodes.Find('<' + FileName, I) then
-  begin
-    Result := TUsesNode(FNodes.Objects[I]);
-    Exit;
-  end;
-  Result := TUsesNode.Create;
-  Result.Name := '<' + FileName;
-  Result.FileName := FileName;
-  Result.Effects := 0;
-  FNodes.AddObject(Result.Name, Result);
-  if not FCI.ReadText(FileName, Text) then Exit;
-  Paths := TStringList.Create;
-  Forms := TStringList.Create;
-  try
-    DprGetUnits(Text, Result.UsesList, Paths, Forms);
-  finally
-    Forms.Free;
-    Paths.Free;
-  end;
-end;
-
-function TUsesGraph.Reach(Roots: TList; SkipFrom, SkipTo: TUsesNode; Reached: TList): Integer;
-var
-  Stack: TList;
-  N, M: TUsesNode;
-  I: Integer;
-begin
-  Inc(FWalk);
-  Result := FWalk;
-  Reached.Clear;
-  Stack := TList.Create;
-  try
-    for I := 0 to Roots.Count - 1 do
-    begin
-      N := TUsesNode(Roots[I]);
-      if N.Walk = FWalk then Continue;
-      N.Walk := FWalk;
-      Reached.Add(N);
-      Stack.Add(N);
-    end;
-    while Stack.Count > 0 do
-    begin
-      N := TUsesNode(Stack[Stack.Count - 1]);
-      Stack.Delete(Stack.Count - 1);
-      for I := 0 to N.UsesList.Count - 1 do
-      begin
-        M := Node(N.UsesList[I], N.FileName);
-        if (M.Walk = FWalk) or ((N = SkipFrom) and (M = SkipTo)) then Continue;
-        M.Walk := FWalk;
-        Reached.Add(M);
-        Stack.Add(M);
-      end;
-    end;
-  finally
-    Stack.Free;
-  end;
-end;
-
-function TUsesGraph.HasEffects(N: TUsesNode): Boolean;
-var
-  Text, T: string;
-  L: TPasLexer;
-  U: TUnitInfo;
-begin
-  if N.Effects < 0 then
-  begin
-    N.Effects := 1;
-    if (N.FileName <> '') and FCI.ReadText(N.FileName, Text) then
-    begin
-      U := TUnitInfo.Create;
-      try
-        ParseSource(U, Text, False, FCI.Defines, nil);
-        if (U.InitOfs = 0) and (U.FinalOfs = 0) and (U.MainBegin = 0) then N.Effects := 0;
-      finally
-        U.Free;
-      end;
-      { a resource it links: $R and a file's name (not the switch $R+ / $R-) }
-      if N.Effects = 0 then
-      begin
-        L := TPasLexer.Create(Text);
-        try
-          L.ProcessDirectives := False;
-          L.ReturnComments := True;
-          L.Next;
-          while (L.Tok.Kind <> tkEOF) and (N.Effects = 0) do
-          begin
-            if (L.Tok.Kind = tkComment) and (L.Tok.PLen > 4) and (L.Tok.Ptr[0] = '{') and (L.Tok.Ptr[1] = '$') then
-            begin
-              SetString(T, L.Tok.Ptr, L.Tok.PLen);
-              T := UpperCase(T);
-              if (Copy(T, 1, 4) = '{$R ') or (Copy(T, 1, 11) = '{$RESOURCE ') then N.Effects := 1;
-            end;
-            L.Next;
-          end;
-        finally
-          L.Free;
-        end;
-      end;
-    end;
-  end;
-  Result := N.Effects = 1;
-end;
-
 function CleanUsesTarget(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Files: TStrings;
   Items, Kept: TStrings; out Error: string; Known: TList = nil): Boolean;
 var
   U: TUnitInfo;
-  Names, Roots, Base, Without, Hits: TList;
-  Units, UnitFiles, FileIdx, Pending, Candidates: TStringList;
+  Names, Roots, Base, Without, Matches: TList;
+  Units, UnitFiles, Candidates: TStringList;
   UsedIntf, UsedImpl: array of Boolean;
-  NU: TCINameUse;
   I, J, K: Integer;
-  InIntf: Boolean;
-  KF, LastKey, Why: string;
-  Graph: TUsesGraph;
-  Me, C, X: TUsesNode;
-
-  procedure Mark(J: Integer);
-  begin
-    if InIntf then UsedIntf[J] := True else UsedImpl[J] := True;
-  end;
-
-  { a name whose declaring units count as used - a routine (its overloads), a name code insight does
-    not know -: Pending, with where it is named (1 the interface, 2 the implementation) }
-  procedure Lookup(const Name: string);
-  var
-    Q, Flag: Integer;
-  begin
-    if InIntf then Flag := 1 else Flag := 2;
-    if Pending.Find(Name, Q) then Pending.Objects[Q] := TObject(Integer(Pending.Objects[Q]) or Flag)
-    else Pending.AddObject(Name, TObject(Flag));
-  end;
-
-  function InClause(Ofs: Integer): Boolean;
-  begin
-    Result := ((U.IntfUsesEnd > 0) and (Ofs >= U.IntfUsesStart) and (Ofs <= U.IntfUsesEnd)) or
-      ((U.ImplUsesEnd > 0) and (Ofs >= U.ImplUsesStart) and (Ofs <= U.ImplUsesEnd));
-  end;
-
+  Why: string;
+  Graph: TUnitGraph;
+  Me, C, X: TUnitNode;
 begin
   Result := False;
   Error := '';
@@ -657,9 +441,7 @@ begin
   if Known <> nil then Names := Known else Names := TList.Create;
   Units := TStringList.Create;
   UnitFiles := TStringList.Create;
-  FileIdx := TStringList.Create;
-  Pending := TStringList.Create;
-  Hits := TList.Create;
+  Matches := TList.Create;
   Candidates := TStringList.Create;
   Graph := nil;
   Roots := TList.Create;
@@ -679,67 +461,22 @@ begin
       Error := Format('%s uses no unit', [U.Name]);
       Exit;
     end;
-    SetLength(UsedIntf, Units.Count);
-    SetLength(UsedImpl, Units.Count);
-    for I := 0 to Units.Count - 1 do
-    begin
-      UsedIntf[I] := False;
-      UsedImpl[I] := False;
-      UnitFiles.Add(CI.FindUnitFile(Units[I], FileName));
-    end;
-    { what the unit's names name: a unit's declaration, a unit itself; a name code insight does not
-      know, and a routine (its overloads), any unit that declares one of its name }
+    for I := 0 to Units.Count - 1 do UnitFiles.Add(CI.FindUnitFile(Units[I], FileName));
     if (Known = nil) and not CI.NameUses(FileName, Source, 0, Length(Source), Names) then
     begin
       Error := 'Code insight could not read the unit';
       Exit;
     end;
-    FileIdx.Sorted := True;
-    FileIdx.Duplicates := dupAccept;
-    for I := 0 to UnitFiles.Count - 1 do
-      if UnitFiles[I] <> '' then FileIdx.AddObject(ExpandFileName(UnitFiles[I]), TObject(I));
-    Pending.Sorted := True;
-    for I := 0 to Names.Count - 1 do
+    { where the unit names each unit's declarations: in its interface, in its implementation }
+    MatchUnitNames(CI, FileName, U, Units, UnitFiles, Names, Matches);
+    SetLength(UsedIntf, Units.Count);
+    SetLength(UsedImpl, Units.Count);
+    for J := 0 to Units.Count - 1 do
     begin
-      NU := TCINameUse(Names[I]);
-      if NU.Qualified or InClause(NU.Start) then Continue;
-      InIntf := NU.Start < U.ImplOfs;
-      if NU.Kind = ckUnit then
-      begin
-        J := Units.IndexOf(NU.Name);
-        if J >= 0 then Mark(J);
-      end
-      else if (NU.Key <> '') and (NU.Key <> 'RESULT') and (NU.Key <> 'SELF') then
-      begin
-        { the unit of its declaration (the names of a file come one after another: its full name once) }
-        if KeyFile(NU.Key) <> LastKey then
-        begin
-          LastKey := KeyFile(NU.Key);
-          KF := ExpandFileName(LastKey);
-        end;
-        if FileIdx.Find(KF, J) then
-          while (J < FileIdx.Count) and SameText(FileIdx[J], KF) do
-          begin
-            Mark(Integer(FileIdx.Objects[J]));
-            Inc(J);
-          end;
-        if IsRoutineKind(NU.Kind) then Lookup(NU.Name);
-      end
-      else if NU.Kind = ckUnknown then
-        Lookup(NU.Name);
-    end;
-    { the units that declare such a name, asked once for all the names; a unit whose source is not
-      there to tell counts as one }
-    if Pending.Count > 0 then
-    begin
-      CI.UnitsDeclare(FileName, Units, Pending, Hits);
-      for J := 0 to Units.Count - 1 do
-        for K := 0 to Pending.Count - 1 do
-          if (Hits[J] = nil) or TBits(Hits[J]).Bits[K] then
-          begin
-            if Integer(Pending.Objects[K]) and 1 <> 0 then UsedIntf[J] := True;
-            if Integer(Pending.Objects[K]) and 2 <> 0 then UsedImpl[J] := True;
-          end;
+      UsedIntf[J] := False;
+      UsedImpl[J] := False;
+      for I := 0 to TList(Matches[J]).Count - 1 do
+        if TCINameUse(TList(Matches[J])[I]).Start < U.ImplOfs then UsedIntf[J] := True else UsedImpl[J] := True;
     end;
     { what each unit is to the unit }
     for J := 0 to Units.Count - 1 do
@@ -757,7 +494,8 @@ begin
       without it (the unit alone's when no project reaches it) }
     if Candidates.Count > 0 then
     begin
-      Graph := TUsesGraph.Create(CI);
+      Graph := TUnitGraph.Create(CI);
+      Graph.FollowAll := True;
       for I := 0 to Files.Count - 1 do
         if SameText(ExtractFileExt(Files[I]), '.dpr') or SameText(ExtractFileExt(Files[I]), '.dpk') then
           Roots.Add(Graph.ProjectNode(Files[I]));
@@ -776,7 +514,7 @@ begin
         Why := '';
         for J := 0 to Base.Count - 1 do
         begin
-          X := TUsesNode(Base[J]);
+          X := TUnitNode(Base[J]);
           if (X.Walk = K) or not Graph.HasEffects(X) then Continue;
           if X = C then Why := 'its start-up code or a resource it links would leave the program'
           else Why := Format('%s, which only it brings into the program, has start-up code or a resource', [X.Name]);
@@ -799,10 +537,8 @@ begin
     Base.Free;
     Roots.Free;
     Candidates.Free;
-    FreeObjects(Hits);
-    Hits.Free;
-    Pending.Free;
-    FileIdx.Free;
+    FreeObjects(Matches);
+    Matches.Free;
     UnitFiles.Free;
     Units.Free;
     if Known = nil then

@@ -202,6 +202,9 @@ var
   UpTab: array[Char] of Char;
   IdentTab: array[Char] of Boolean;
 
+{ a lexer of ASrc set up as a token array lexes (TRawToks): conditional compilation not applied, asm
+  blocks as assembler, comments only with Comments - for a caller that takes the tokens itself }
+function RawLexer(const ASrc: string; Comments: Boolean): TPasLexer;
 function HashUpper(P: PChar; Len: Integer): Cardinal;
 function SameTextP(P: PChar; Len: Integer; const S: string): Boolean;
 { the line end of a text - its first one: CRLF, LF or a lone CR; CRLF when it has none (what an
@@ -1381,15 +1384,20 @@ begin
     SetLength(T, 256);
     Exit;
   end;
-  L := TPasLexer.Create(Src);
+  L := RawLexer(Src, Comments);
   try
-    L.ProcessDirectives := False;
-    L.ReturnComments := Comments;
-    L.AutoAsm := True;
     Take(L);
   finally
     L.Free;
   end;
+end;
+
+function RawLexer(const ASrc: string; Comments: Boolean): TPasLexer;
+begin
+  Result := TPasLexer.Create(ASrc);
+  Result.ProcessDirectives := False;
+  Result.ReturnComments := Comments;
+  Result.AutoAsm := True;
 end;
 
 function TRawToks.Take(L: TPasLexer; Limit: Integer): Boolean;

@@ -1,4 +1,4 @@
-object InspectorView: TSdInspectorView
+inherited InspectorView: TSdInspectorView
   Left = 0
   Top = 0
   BorderStyle = bsNone

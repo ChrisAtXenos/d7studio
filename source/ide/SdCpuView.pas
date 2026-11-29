@@ -20,7 +20,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, Menus, ActnList, SdUI,
-  SdDbgEngine;
+  SdDbgEngine, SdBaseView;
 
 type
   { the text of a source line (the IDE's: an open page, else the file) }
@@ -28,9 +28,9 @@ type
   { an address breakpoint at Addr: 0 none, 1 enabled, 2 disabled }
   TBreakpointAtFunc = function(Addr: Cardinal): Integer of object;
 
-  { Delphi's CPU window as a view: a form made once (its five panes and their events in the .dfm),
-    docked by the IDE - a child window then, without a border }
-  TSdCpuView = class(TForm)
+  { Delphi's CPU window as a view: a view made once (TSdView: its five panes and their events in the
+    .dfm), docked by the IDE; Paint fills the ground between the panes }
+  TSdCpuView = class(TSdView)
     DisasmList: TListBox;
     RegsList: TListBox;
     FlagsList: TListBox;
@@ -80,7 +80,6 @@ type
   protected
     procedure Resize; override;
     procedure Paint; override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
   public
     constructor Create(AOwner: TComponent); override;
     procedure Refresh(Dbg: TDebugger);      // after a stop: everything at the execution point
@@ -102,7 +101,7 @@ type
     function LinesText(Pane: TListBox; Count: Integer): string;
     function LineCount(Pane: TListBox): Integer;
     procedure SetLineCount(Pane: TListBox; Count: Integer);
-    procedure UpdateCommands;
+    procedure UpdateCommands; override;
     property OnSourceText: TSourceTextFunc read FOnSourceText write FOnSourceText;
     property OnBreakpointAt: TBreakpointAtFunc read FOnBreakpointAt write FOnBreakpointAt;
   end;
@@ -154,8 +153,7 @@ constructor TSdCpuView.Create(AOwner: TComponent);
 
 begin
   inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
+  PaintsUnderChildren := True;
   Prepare(DisasmList);
   Prepare(RegsList);
   Prepare(FlagsList);
@@ -168,12 +166,6 @@ begin
   FLineCounts[2] := 9;
   FLineCounts[3] := 5;
   FLineCounts[4] := 30;
-end;
-
-{ Paint fills the whole view: nothing to erase first }
-procedure TSdCpuView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
 end;
 
 function TSdCpuView.PaneFont: TFont;

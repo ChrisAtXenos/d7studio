@@ -221,10 +221,18 @@ function ClassUnitName(AClass: TClass): string;
   file names): without its leading T - TButton -> Button }
 function ComponentDisplayName(const ClassName: string): string;
 
+{ D7 Studio's answers to what packages call the IDE through - the procedure variables of Classes,
+  ActnList, DesignIntf, ExptIntf (registration) and of designide's DeskUtil / DeskForm (desktop
+  forms) - set, again after every package or DLL loaded: a module that brings Delphi 7's IDE core
+  (coreide70.bpl, which the Translation Environment's dclite70 requires) runs that package's
+  initialization, which points several of them at the IDE core, never set up here - components
+  registered later went past the palette, an expert's desktop form read nil in it }
+procedure InstallIdeHooks;
+
 implementation
 
 uses
-  ExtCtrls, SdIcons, SdSettings, SdDelphiDir, SdCrashLog, Utf8Mode;
+  ExtCtrls, SdIcons, SdSettings, SdDelphiDir, SdCrashLog, Utf8Mode, SdOtaDesktop;
 
 const
   { units whose Register procedure needs Borland IDE services }
@@ -518,15 +526,8 @@ begin
   Log(Context + ': ' + Text);
 end;
 
-procedure TDesignHost.Initialize;
-var
-  Path, Base: string;
+procedure InstallIdeHooks;
 begin
-  if FInitialized then Exit;
-  FInitialized := True;
-  { dependent packages of design packages are resolved through the search path }
-  Path := GetEnvironmentVariable('PATH');
-  SetEnvironmentVariable('PATH', PChar(ExcludeTrailingPathDelimiter(DelphiBin) + ';' + DelphiRoot + 'Projects\Bpl;' + Path));
   { registration hooks normally provided by the Borland IDE }
   RegisterComponentsProc := HookRegisterComponents;
   RegisterNoIconProc := HookRegisterNoIcon;
@@ -543,6 +544,20 @@ begin
   UnregisterDesignNotificationProc := HookUnregisterDesignNotification;
   RegisterDragTargetProc := HookRegisterDragTarget;
   RegisterDesignDragObjectProc := HookRegisterDesignDragObject;
+  { designide's desktop forms }
+  InstallDeskHooks;
+end;
+
+procedure TDesignHost.Initialize;
+var
+  Path, Base: string;
+begin
+  if FInitialized then Exit;
+  FInitialized := True;
+  { dependent packages of design packages are resolved through the search path }
+  Path := GetEnvironmentVariable('PATH');
+  SetEnvironmentVariable('PATH', PChar(ExcludeTrailingPathDelimiter(DelphiBin) + ';' + DelphiRoot + 'Projects\Bpl;' + Path));
+  InstallIdeHooks;
   BaseRegistryKey := '\' + DelphiRegKey;
   { The component designer and its environment: Borland's design-time windows (action list
     editor, collection editor, menu designer ...) ask ComponentDesigner.ActiveDesigner for
@@ -1261,7 +1276,12 @@ begin
         { UTF-8 mode: the package and the ones it brought along draw their text through the
           RTL's UTF-8 shims, as SysUtils.LoadPackage would set them (Utf8Mode) }
         InstallUtf8ShimsForModules;
-        InitializePackage(E.Module);
+        try
+          InitializePackage(E.Module);
+        finally
+          { the IDE core, which this package may have brought along, has set its own }
+          InstallIdeHooks;
+        end;
       except
         on Ex: Exception do
         begin

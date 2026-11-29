@@ -16,14 +16,14 @@ unit SdMacrosView;
   double click and Enter; Record is the IDE's Record Macro (OnRecord). Rename edits the name in
   the list (F2), Delete (Del), Move Up and Move Down change the library, Import and Export read and
   write macro files (*.d7macros; files dropped on the list are imported); OnChange then lets the
-  IDE keep the library. A form made once, docked by the IDE: its tool bar goes to its panel of the
-  dock (TSdDockPanel.ToolBar), the dock's commands to the end of its menu (TMainForm.AddDockItems). }
+  IDE keep the library. A view made once (TSdView), docked by the IDE: its tool bar goes to its panel
+  of the dock (TSdDockPanel.ToolBar), the dock's commands to the end of its menu (TMainForm.AddDockItems). }
 
 interface
 
 uses
   Windows, Messages, SysUtils, Classes, Controls, Forms, ComCtrls, ToolWin, Menus, ActnList,
-  SdUI, SdIcons, SdMacros;
+  SdUI, SdIcons, SdMacros, SdBaseView;
 
 const
   { the image of Record Macro and of the view's Record: while the IDE's macro records (True) they stop it }
@@ -33,7 +33,7 @@ type
   { Repeated: Play Repeatedly (the IDE asks how many times) }
   TMacroPlayEvent = procedure(Sender: TObject; Repeated: Boolean) of object;
 
-  TMacrosView = class(TForm)
+  TMacrosView = class(TSdView)
     Bar: TToolBar;
     tbRecord: TToolButton;
     tbPlay: TToolButton;
@@ -71,23 +71,18 @@ type
     pmSep4: TMenuItem;
     pmImport: TMenuItem;
     pmExport: TMenuItem;
-    procedure ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
     procedure Command(Sender: TObject);
     procedure MacroListDblClick(Sender: TObject);
     procedure MacroListEdited(Sender: TObject; Item: TListItem; var S: string);
     procedure MacroListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure MacroListSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
-    procedure MenuPopup(Sender: TObject);
   private
     FMacros: TSdMacroLibrary;
     FCanRecord, FCanPlay, FRecording: Boolean;
     FFilling: Boolean;
     FOnPlay: TMacroPlayEvent;
-    FOnRecord, FOnChoose, FOnChange, FOnMenuPopup: TNotifyEvent;
+    FOnRecord, FOnChoose, FOnChange: TNotifyEvent;
     procedure Changed;
-    procedure UpdateCommands;
-    { A, its state made current first, when it is enabled: a double click's and a key's command }
-    procedure RunCommand(A: TAction);
     { a message box of the view, its answer }
     function Ask(const Text: string; Flags: UINT): Integer;
     { the macros chosen in the list, in its order }
@@ -96,11 +91,9 @@ type
     procedure FilesDropped(Control: TControl; Files: TStrings);
     procedure DeleteSelected;
     procedure ExportSelected;
-  protected
-    procedure CreateParams(var Params: TCreateParams); override;
-    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
   public
     constructor Create(AOwner: TComponent); override;
+    procedure UpdateCommands; override;
     { the list again from the library; Select: the index chosen then (-1: the one chosen before) }
     procedure Fill(Select: Integer = -1);
     { the current macro's mark (its icon) on its row, none on the others }
@@ -114,8 +107,6 @@ type
     property OnRecord: TNotifyEvent read FOnRecord write FOnRecord;
     property OnChoose: TNotifyEvent read FOnChoose write FOnChoose;
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
-    { a menu opens (before the view's states): the dock commands' states }
-    property OnMenuPopup: TNotifyEvent read FOnMenuPopup write FOnMenuPopup;
   end;
 
 implementation
@@ -128,30 +119,9 @@ uses
 constructor TMacrosView.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
-  UIApplyFont(Self);
-  InitIcons;
-  { the IDE's icons: the main form's list, there at run time only }
-  Actions.Images := IconList;
-  Bar.Images := IconList;
-  MacroPopup.Images := IconList;
+  { the current macro's mark: an icon of the IDE }
   MacroList.SmallImages := IconList;
-  UIOwnerDrawMenus(Self);
   AcceptFileDrops(MacroList, FilesDropped);
-end;
-
-{ No flicker: the list fills the view, which the dock resizes with it - the view paints nothing
-  over it (WS_CLIPCHILDREN) and, a form, has no CS_HREDRAW / CS_VREDRAW }
-procedure TMacrosView.CreateParams(var Params: TCreateParams);
-begin
-  inherited CreateParams(Params);
-  Params.Style := Params.Style or WS_CLIPCHILDREN;
-end;
-
-{ the list covers the whole view: nothing of the form shows, nothing to erase }
-procedure TMacrosView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
-begin
-  Message.Result := 1;
 end;
 
 procedure TMacrosView.Fill(Select: Integer);
@@ -223,11 +193,6 @@ begin
   if Assigned(FOnChange) then FOnChange(Self);
 end;
 
-procedure TMacrosView.ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
-begin
-  UpdateCommands;
-  Handled := True;
-end;
 
 procedure TMacrosView.UpdateCommands;
 var
@@ -245,11 +210,6 @@ begin
   aMacExport.Enabled := N > 0;
 end;
 
-procedure TMacrosView.RunCommand(A: TAction);
-begin
-  UpdateCommands;
-  if A.Enabled then A.Execute;
-end;
 
 function TMacrosView.Ask(const Text: string; Flags: UINT): Integer;
 begin
@@ -392,19 +352,10 @@ begin
   Changed;
 end;
 
-{ the list's keys: Enter plays, F2 renames, Del deletes (keys of the list, not shortcuts of the
-  IDE: the code editor keeps its own) }
+{ the list's keys: Enter plays, F2 renames, Del deletes }
 procedure TMacrosView.MacroListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
-  if MacroList.IsEditing or (Shift <> []) then Exit;
-  case Key of
-    VK_RETURN: RunCommand(aMacPlay);
-    VK_F2: RunCommand(aMacRename);
-    VK_DELETE: RunCommand(aMacDelete);
-  else
-    Exit;
-  end;
-  Key := 0;
+  CommandKey(Key, Shift, MacroList.IsEditing, aMacPlay, aMacRename, aMacDelete);
 end;
 
 procedure TMacrosView.MacroListSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
@@ -413,10 +364,5 @@ begin
   if Assigned(FOnChoose) then FOnChoose(Self);
 end;
 
-procedure TMacrosView.MenuPopup(Sender: TObject);
-begin
-  if Assigned(FOnMenuPopup) then FOnMenuPopup(Sender);
-  UpdateCommands;
-end;
 
 end.

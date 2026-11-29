@@ -203,6 +203,10 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   of the file -, undone in one step. Every recording is kept in the _Macro Library_ (_View ▸ Macro Library_), also
   after a restart: choose the macro that Shift+Ctrl+P plays, rename, delete and reorder them, export them to a
   `.d7macros` file and import them from one. Delphi 7 has one unnamed macro, lost when it closes, and no menu for it.
+- **A Bookmarks view** (_View ▸ Bookmarks_): the bookmarks 0 - 9 of every open file in one list, with the text of
+  their lines and names you give them (F2); a double click goes to one. Its buttons set a bookmark on the caret's line
+  (the first free number), go to the previous or next bookmark across the open files, rename and delete them.
+  Delphi 7 shows bookmarks only in the gutter.
 - **A button by the selection** opens a menu of what applies to it: cut, copy, comment, indent, duplicate, move,
   case, sort, surround, format (_Editor Options ▸ Display ▸ Selection button_).
 - **Word wrap** (_Editor Options ▸ Display ▸ Word wrap_) and **zoom** (the zoom bar, _View ▸ Zoom_,
@@ -216,6 +220,11 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   interfaces and records as UML boxes with their fields, methods and properties, and lines to their
   ancestors and interfaces. Open and close the boxes, zoom (also to fit the whole diagram),
   double-click to go to the code. (Delphi 7's Diagram page shows a module's components instead.)
+- **A unit dependency graph.** The Diagram tab's _Units_ mode, and _Project ▸ Unit Dependencies_ for the active
+  project, draws which units use which: a line from each unit to the units it uses (dashed through its
+  implementation's uses clause), the units of a circular reference and their lines in red, Delphi's units as grey
+  boxes (_Delphi's Units_ hides them). On a unit it shows the units it uses and those that use it. _Why Does A Use
+  B?_ lists every place where A names something of B, or the chain of units between them, in Search Results.
 - **The history of every file.** The _History_ tab keeps the versions of each
   file: every save, your unsaved text every five minutes, the text you let go when you close a file
   without saving or reload it, a change another program made, and Format Project's rewrite. On the
@@ -502,6 +511,15 @@ Delphi 7 has none of them.
   changed since the last stop is drawn in another colour (_Changed inline values_ of the editor's theme). Nothing is
   called in the program to read them. _Tools ▸ Debugger Options ▸ General ▸ Show values inline_ (on) and _Value
   length_. Delphi 7 shows a value only in a tip or a view.
+- **Visualizers.** Wherever a value is shown - the value tip, Local Variables, the Watch List, the values in the
+  code, the Debug Inspector, Evaluate/Modify - a `TDateTime`, `TDate` or `TTime` shows as a date and time
+  (`29/02/2024 13:14:15 (45351.5515625)`, in Windows' formats), a `TColor` by its name (`clBtnFace`, else
+  `$00FF8000`) with a swatch of the colour, a `TStringList` as `TStringList(3) ('alpha', 'beta', 'gamma')` - opened,
+  its lines before its fields; another `TStrings` where function calls are allowed -, a Variant with its type
+  (`'text' (varString)`, a date as a date, a variant array's element type and bounds), and a set opens into its
+  members, an enumeration's every value with True or False as the Object Inspector shows it. _Tools ▸ Debugger
+  Options ▸ Visualizers_ turns each on or off, Watch Properties' _Use visualizer_ one watch. Delphi 7 shows the
+  number, the class and address, the bare value.
 - **Local Variables** opens objects and records as a tree, and the debug views keep what you opened
   and selected from one stop to the next.
 - **Copy from the CPU view**: its menu copies the selected lines, a number of lines from the selected one -
