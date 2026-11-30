@@ -52,7 +52,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object Repository: TGroupBox
         Left = 9
-        Top = 310
+        Top = 332
         Width = 620
         Height = 54
         Caption = ' Shared repository '
@@ -86,7 +86,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 9
         Top = 256
         Width = 220
-        Height = 48
+        Height = 70
         Caption = ' Updates '
         TabOrder = 3
         object cbCheckUpdates: TCheckBox
@@ -97,6 +97,15 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Hint = 'Once a day at start-up, look for a newer release of D7 Studio on GitHub (Help | Check for Updates looks at any time)'
           Caption = 'C&heck for updates at start-up'
           TabOrder = 0
+        end
+        object cbReleaseNotes: TCheckBox
+          Left = 9
+          Top = 40
+          Width = 202
+          Height = 22
+          Hint = 'At the first start of a newer version, open the release notes in a tab at what changed'
+          Caption = 'Show release &notes after an update'
+          TabOrder = 1
         end
       end
       object DockingBox: TGroupBox
@@ -183,7 +192,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 243
         Top = 133
         Width = 386
-        Height = 171
+        Height = 193
         Caption = ' User interface '
         TabOrder = 5
         object lblUIFont: TLabel

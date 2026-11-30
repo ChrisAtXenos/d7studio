@@ -11,6 +11,22 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.1.0.4] - 2026-11-30
+
+### Added
+
+- **IDE**: at the first start of a newer version - after an update, or a new installation - the release notes
+  open in a tab, on their preview at what changed. *Tools ▸ Environment Options ▸ Preferences ▸ Show release
+  notes after an update* turns it off.
+
+### Changed
+
+- **Components**: the Windows 11 components have new palette icons - a small coloured picture of each control in
+  the Windows 11 look, smooth-edged, in place of the jagged single-colour font glyphs.
+- **IDE**: the Components view's *Letter Bar* button shows "Ab"; while a category or a filter is shown, a clear button
+  in its header goes back to *All Components*, as Esc does; going back to *All Components* - with that button, from its
+  menu, with Esc or by clearing the filter - starts the list at its first component.
+
 ## [1.1.0.3] - 2026-11-30
 
 ### Added
@@ -833,7 +849,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.3...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.4...HEAD
+[1.1.0.4]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.3...v1.1.0.4
 [1.1.0.3]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.2...v1.1.0.3
 [1.1.0.2]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.1...v1.1.0.2
 [1.1.0.1]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.0...v1.1.0.1

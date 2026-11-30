@@ -53,7 +53,7 @@ The source lies in this folder:
 |---|---|
 | `W11Components.dpk` | the run-time package: every unit below except `W11Reg` |
 | `dclW11Components.dpk` | the design-time package: `W11Reg` (palette pages, editors); requires `W11Components` |
-| `W11Reg.dcr` | the palette bitmaps: a 24 x 24 bitmap per component, drawn from the icon font |
+| `W11Reg.dcr` | the palette bitmaps: a 24 x 24 bitmap per component, a small coloured picture of its control |
 | `demo\` | W11Demo, the gallery (section 3) |
 
 **D7 Studio's Setup installs them** (its Components page, *Windows 11 components*, on by default):
@@ -809,8 +809,8 @@ procedure CMW11ThemeChanged(var Msg: TMessage); message CM_W11THEMECHANGED;
 Register your controls in a design-time package of your own that requires `W11Components` and
 `designide`. Their `TW11Icon` properties get the icon editor and their `TW11CustomItemsControl`
 descendants the items editor without further code. Palette bitmaps: a `.dcr` with a 24 x 24
-bitmap named after each class in capitals (`W11Reg.dcr`'s are drawn from the icon font, Segoe Fluent
-Icons, as the controls draw their glyphs).
+bitmap named after each class in capitals (`W11Reg.dcr`'s are small antialiased pictures of the controls in
+the Windows 11 look, flattened onto white with the transparent colour in the bottom-left pixel).
 
 Rules the components keep, and yours should too:
 

@@ -1816,6 +1816,9 @@ type
     function FindPage(const FileName: string): TEditorPage;
     function FileOfGroup(const FileName: string): Boolean;
     function OpenFile(const FileName: string; Activate: Boolean): TEditorPage;
+    { a Markdown file opened and activated on its Preview tab, at the heading Anchor ('' its top); nil:
+      it could not be opened or shown so }
+    function OpenPreview(const FileName: string; const Anchor: WideString): TEditorPage;
     procedure AdoptPage(Page: TEditorPage; const FileName: string; Activate: Boolean);
     function OpenFileView(const FileName: string; Design, Activate: Boolean): TEditorPage;
     procedure SwapPage(Page, Old: TWinControl);
@@ -2082,6 +2085,14 @@ type
     { a new installation's first start: the import offered once ([Shared] ImportOffered); never in
       the test instance }
     procedure OfferImportAtFirstStart;
+    { the first start of a version newer than the one that last ran with these settings ([Updates]
+      LastVersion; none: a new installation's first start): the release notes beside the EXE on their
+      Preview tab at the version's heading, while Environment Options asks for it (ShowReleaseNotes).
+      Never in the test instance, nor when the start ends in a restart: the next start shows them }
+    procedure ShowReleaseNotesAfterUpdate;
+    { the release notes FileName on their Preview tab, at the heading of Version ('## [<version>] - <date>';
+      none: the top); nil: not opened }
+    function ShowReleaseNotes(const FileName, Version: string): TEditorPage;
     { Help | Create Bug Report: bugreport.txt of the crash log, opened in the editor }
     procedure CreateBugReport;
     { the IDE closed to update: D7Studio.dpr starts this setup once the experts are shut down }
@@ -2098,7 +2109,7 @@ uses
   SdPrintDlg, SdPasLex, SdWatchEditDlg, TypInfo, FileCtrl, CommCtrl, PropertyCategories,
   SdFormatter, SdFormatterOptions, SdPEHeader, ToolsAPI, SdOtaModules, SdOtaServices,
   SdOtaDesktop, SdOtaCodeInsight, SdOtaEditWindow, SdDesignMenus, SdHints, Dialogs, SdUpdateDlg,
-  SdImportDlg;
+  SdImportDlg, SdRichDoc;
 
 {$R *.dfm}
 
@@ -3374,18 +3385,9 @@ end;
 
 { a Markdown file opens in its Preview tab at the heading, any other file as File | Open opens it }
 procedure TMainServices.OpenLink(Page: TEditorPage; const FileName: string; const Anchor: WideString);
-var
-  P: TEditorPage;
 begin
-  if LanguageFromFileName(FileName) <> slMarkdown then
-  begin
-    FMain.OpenAny(FileName);
-    Exit;
-  end;
-  P := FMain.OpenFile(FileName, True);
-  if (P = nil) or not P.CanPreview then Exit;
-  P.ShowPreview(True);
-  if Anchor <> '' then P.Preview.GotoAnchor(Anchor);
+  if LanguageFromFileName(FileName) <> slMarkdown then FMain.OpenAny(FileName)
+  else FMain.OpenPreview(FileName, Anchor);
 end;
 
 procedure TMainServices.EditorCommand(Page: TEditorPage; Cmd: TEdCmd; Arg: Integer);
@@ -5106,6 +5108,36 @@ begin
     ImportDelphiSettings;
 end;
 
+procedure TMainForm.ShowReleaseNotesAfterUpdate;
+const
+  Key = 'LastVersion';
+var
+  Version, Last, Notes: string;
+begin
+  if UITestMode or FRestart or Application.Terminated then Exit;
+  Version := CurrentVersion;
+  Last := Settings.ReadString(UpdateSection, Key, '');
+  if Last = Version then Exit;
+  Settings.WriteString(UpdateSection, Key, Version);
+  SaveSettings;
+  { an older version (a setup of one run over this one) is remembered, not announced }
+  if (Last <> '') and (CompareVersions(Version, Last) < 0) then Exit;
+  if not EnvOptions.ShowReleaseNotes then Exit;
+  Notes := ExtractFilePath(ParamStr(0)) + 'RELEASE-NOTES.md';
+  if FileExistsU(Notes) then ShowReleaseNotes(Notes, Version);
+end;
+
+function TMainForm.ShowReleaseNotes(const FileName, Version: string): TEditorPage;
+var
+  B: TSdBlock;
+begin
+  Result := OpenPreview(FileName, '');
+  if Result = nil then Exit;
+  { the version's heading, '## [1.1.0.4] - 2026-11-30': its anchor begins with that of '1.1.0.4 -' }
+  B := Result.Preview.Document.FindAnchor(HeadingAnchor(Version + ' -'), True);
+  if B <> nil then Result.Preview.GotoAnchor(B.Anchor);
+end;
+
 { a View command: the panel visible and chosen in its group; its content is brought up to
   date also when it was shown already }
 procedure TMainForm.ShowDockPanel(P: TSdDockPanel; Slide: Boolean);
@@ -5409,6 +5441,8 @@ begin
     DumpState(Arg)
   else if Verb = 'open' then
     OpenAny(Arg)
+  else if Verb = 'relnotes' then
+    ShowReleaseNotes(Arg, CurrentVersion)
   else if Verb = 'goto' then
   begin
     if Page <> nil then
@@ -11069,6 +11103,18 @@ begin
     AdoptPage(Result, Full, Activate);
   end;
   if Activate then ActivatePage(Result);
+end;
+
+function TMainForm.OpenPreview(const FileName: string; const Anchor: WideString): TEditorPage;
+begin
+  Result := OpenFile(FileName, True);
+  if (Result = nil) or not Result.CanPreview then
+  begin
+    Result := nil;
+    Exit;
+  end;
+  Result.ShowPreview(True);
+  if Anchor <> '' then Result.Preview.GotoAnchor(Anchor);
 end;
 
 { a page whose text has been read (a file's, a file of an expert's file system) joins the file

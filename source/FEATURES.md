@@ -77,7 +77,7 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **The Components view in place of the palette.** _View ▸ Components_ lists the installed
   components of one palette page, or of all, as the Component Bar expert does. Its bold header shows the page
   (_All Components_, or the filter you type): click it for the list of pages, or step through them with the arrows
-  beside it (Shift+Up / Shift+Down). Type in the list to filter it over every page (`*` and `?` for a mask;
+  beside it (Shift+Up / Shift+Down); the x beside them (or Esc) shows all components again. Type in the list to filter it over every page (`*` and `?` for a mask;
   Backspace takes a letter back, Esc clears it), or click a letter of the letter bar beside the list for the
   components that begin with it. Its tool bar (_Tool Bar_ in its menu shows it) sorts the list by name, last used, most used or palette order, filters
   by the names' start or anywhere in them (_Match Anywhere_), shows or hides the letter bar, opens its options
@@ -562,7 +562,9 @@ Delphi 7 has none of them.
 - **Updates from GitHub**: _Help ▸ Check for Updates..._, and once a day at start-up (_Tools ▸ Environment
   Options ▸ Preferences ▸ Check for updates at start-up_), look for a newer release. Its dialog
   shows what's new: the release notes of every version since yours; _Update_ downloads the setup, checks its SHA-256, closes D7 Studio and
-  starts the setup, which updates D7 Studio in place with its settings kept.
+  starts the setup, which updates D7 Studio in place with its settings kept. At the first start of the new
+  version the release notes open in a tab at what changed (_Show release notes after an update_, on the same
+  page).
 
 ## Experts
 

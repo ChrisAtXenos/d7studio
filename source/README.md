@@ -35,6 +35,7 @@ Requirements:
     *Help | Check for Updates...*, and once a day at start-up (*Tools | Environment Options |
     Preferences | Check for updates at start-up*), look for a newer release on GitHub; *Update*
     downloads its setup, checks it against the release's SHA-256, closes D7 Studio and starts it.
+    The first start of the new version opens the release notes in a tab.
   - Any other one Setup offers to remove first with its own uninstaller; if you say no, or it is
     still there afterwards, Setup stops. It stops too while an earlier installation's
     `<Delphi 7>\D7Studio` folder is left.

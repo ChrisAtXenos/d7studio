@@ -446,6 +446,8 @@ begin
     end;
     { a new installation: the settings of Delphi 7 that D7 Studio keeps apart offered once }
     MainForm.OfferImportAtFirstStart;
+    { a newer version's first start: what changed, in a tab }
+    MainForm.ShowReleaseNotesAfterUpdate;
     { a newer release looked for in the background, when it is due }
     MainForm.CheckForUpdates(False);
   except

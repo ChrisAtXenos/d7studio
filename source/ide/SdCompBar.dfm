@@ -111,7 +111,7 @@ object ComponentBar: TSdComponentBar
     object CategoryLabel: TLabel
       Left = 4
       Top = 0
-      Width = 176
+      Width = 153
       Height = 24
       Hint = 'Choose a category'
       Anchors = [akLeft, akTop, akRight, akBottom]
@@ -125,9 +125,9 @@ object ComponentBar: TSdComponentBar
       OnMouseLeave = CategoryLabelMouseLeave
     end
     object CategoryBar: TToolBar
-      Left = 184
+      Left = 161
       Top = 1
-      Width = 46
+      Width = 69
       Height = 22
       Align = alNone
       Anchors = [akTop, akRight]
@@ -139,13 +139,18 @@ object ComponentBar: TSdComponentBar
       TabOrder = 0
       Transparent = False
       Wrapable = False
-      object tbPrevCategory: TToolButton
+      object tbShowAll: TToolButton
         Left = 0
+        Top = 0
+        Action = aCompAll
+      end
+      object tbPrevCategory: TToolButton
+        Left = 23
         Top = 0
         Action = aCompPrevCategory
       end
       object tbNextCategory: TToolButton
-        Left = 23
+        Left = 46
         Top = 0
         Action = aCompNextCategory
       end
@@ -186,7 +191,8 @@ object ComponentBar: TSdComponentBar
     object aCompAll: TAction
       Category = 'Components'
       Caption = 'All C&omponents'
-      Hint = 'Show the components of every category'
+      Hint = 'Show all the components (Esc)'
+      ImageIndex = 286
     end
     object aCompPrevCategory: TAction
       Category = 'Components'

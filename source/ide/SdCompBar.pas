@@ -18,7 +18,8 @@ unit SdCompBar;
     Reset Usage Statistics, Properties -; Component Bar's header: what the list shows - All
     Components, a page of the palette (Delphi's order; Environment Options | Palette arranges and hides them) or
     the filter - in bold; a click on it drops the menu of the categories (CategoryPopup), the buttons at its right
-    show the previous / next category;
+    show the previous / next category, and while a category or a filter is shown a clear button left of
+    them goes back to All Components (as Esc);
   * the letter bar beside the list, at its left by default (Component Bar's letter box): the letters the
     components' names begin with, a click filters the list by one, a second click clears it; when they do not
     fit, the bar scrolls (its arrows, the wheel);
@@ -99,6 +100,7 @@ type
     Header: TPanel;
     CategoryLabel: TLabel;
     CategoryBar: TToolBar;
+    tbShowAll: TToolButton;
     tbPrevCategory: TToolButton;
     tbNextCategory: TToolButton;
     List: TListBox;
@@ -241,6 +243,7 @@ type
     procedure FillCategoryMenu;
     procedure CategoryClick(Sender: TObject);
     procedure UpdateHeader;
+    procedure LayoutHeader;
     procedure NoteChoice;
     procedure SetFilter(const Value: string);
     procedure ShowList(const Category, Filter: string; LetterOnly: Boolean);
@@ -898,6 +901,7 @@ begin
       Rect(L, Top, R, H - 1)])
   else
     UIMoveControls([Header, List], [Rect(1, 1, W - 1, FHeaderLine), Rect(L, Top, R, H - 1)]);
+  LayoutHeader;
   { the letters' bands follow the bar's height: all of it painted again, and where it was }
   if HandleAllocated and not EqualRect(Old, FLetterRect) then
   begin
@@ -1326,6 +1330,20 @@ begin
   CategoryLabel.Font.Style := [fsBold];
 end;
 
+{ the header's parts: its clear button (All Components) only while a category or a filter is shown,
+  the buttons at its right end, the caption up to them }
+procedure TSdComponentBar.LayoutHeader;
+var
+  I, W: Integer;
+begin
+  tbShowAll.Visible := (FCategory <> '') or (FFilter <> '');
+  W := 0;
+  for I := 0 to CategoryBar.ButtonCount - 1 do
+    if CategoryBar.Buttons[I].Visible then Inc(W, CategoryBar.Buttons[I].Width);
+  CategoryBar.SetBounds(Header.ClientWidth - W, CategoryBar.Top, W, CategoryBar.Height);
+  CategoryLabel.Width := CategoryBar.Left - CategoryLabel.Left - 4;
+end;
+
 { the header: the category, else All Components, or the filter while one is typed }
 procedure TSdComponentBar.UpdateHeader;
 var
@@ -1335,6 +1353,7 @@ begin
   if FCategory <> '' then CategoryLabel.Caption := FCategory
   else if FFilter = '' then CategoryLabel.Caption := AllComponents
   else CategoryLabel.Caption := 'Filter: ' + FFilter;
+  LayoutHeader;
   { the letter the filter is, in view }
   I := LetterFilter;
   if I >= 0 then
@@ -1524,13 +1543,22 @@ begin
 end;
 
 { the list of a category ('' all) that a filter keeps (LetterOnly: a letter clicked - only the
-  names that begin with it) }
+  names that begin with it). All Components without a filter starts from its first component,
+  not the one chosen before - also when it is shown already }
 procedure TSdComponentBar.ShowList(const Category, Filter: string; LetterOnly: Boolean);
+var
+  All: Boolean;
 begin
-  if (Category = FCategory) and (Filter = FFilter) and (LetterOnly = FLetterOnly) then Exit;
+  All := (Category = '') and (Filter = '');
+  if not All and (Category = FCategory) and (Filter = FFilter) and (LetterOnly = FLetterOnly) then Exit;
   FCategory := Category;
   FFilter := Filter;
   FLetterOnly := LetterOnly;
+  if All then
+  begin
+    FChosenClass := nil;
+    FChosenCaption := '';
+  end;
   Refill;
 end;
 

@@ -35,7 +35,7 @@ It needs:
 
 A newer setup updates an installed D7 Studio in place and keeps its settings; D7 Studio finds a
 newer release itself (*Help | Check for Updates*, and once a day at start-up), downloads its setup,
-checks its SHA-256 and starts it. Uninstalling D7 Studio gives Delphi 7 its own files back.
+checks its SHA-256 and starts it, and shows the release notes at the new version's first start. Uninstalling D7 Studio gives Delphi 7 its own files back.
 
 ## What you get
 

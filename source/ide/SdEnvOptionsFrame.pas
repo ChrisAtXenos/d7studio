@@ -35,6 +35,7 @@ type
     RepositoryBtn: TButton;
     gbUpdates: TGroupBox;
     cbCheckUpdates: TCheckBox;
+    cbReleaseNotes: TCheckBox;
     DockingBox: TGroupBox;
     DockHint: TLabel;
     cbAutoDragDocking: TCheckBox;
@@ -427,6 +428,7 @@ begin
   else cbDialogBackground.ItemIndex := 0;
   ecRepositoryDir.Text := E.RepositoryDir;
   cbCheckUpdates.Checked := E.CheckForUpdates;
+  cbReleaseNotes.Checked := E.ShowReleaseNotes;
   cbTitleBarDesktops.Checked := E.TitleBarDesktops;
   { Designer }
   cbDisplayGrid.Checked := DesignEnv.ShowGrid;
@@ -553,6 +555,7 @@ begin
   if cbDialogBackground.ItemIndex >= 0 then Settings.WriteInteger('UI', 'DialogBackground', cbDialogBackground.ItemIndex);
   E.RepositoryDir := Trim(ecRepositoryDir.Text);
   E.CheckForUpdates := cbCheckUpdates.Checked;
+  E.ShowReleaseNotes := cbReleaseNotes.Checked;
   E.TitleBarDesktops := cbTitleBarDesktops.Checked;
   DesignEnv.ShowGrid := cbDisplayGrid.Checked;
   DesignEnv.SnapToGrid := cbSnapToGrid.Checked;
