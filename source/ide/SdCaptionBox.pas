@@ -172,16 +172,10 @@ begin
 end;
 
 procedure TSdCaptionBox.WMMouseMove(var Message: TWMMouseMove);
-var
-  T: TTrackMouseEvent;
 begin
   inherited;
   if FHot then Exit;
-  T.cbSize := SizeOf(T);
-  T.dwFlags := TME_LEAVE;
-  T.hwndTrack := Handle;
-  T.dwHoverTime := 0;
-  TrackMouseEvent(T);
+  UITrackMouseLeave(Handle);
   SetHot(True);
 end;
 

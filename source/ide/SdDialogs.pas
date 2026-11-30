@@ -136,12 +136,12 @@ const
   ProjOptionsApplicationPage = 1;
   ProjOptionsVersionPage = 6;
   { pages of Environment Options that commands open directly: the Object Inspector's Properties,
-    Component | Configure Palette }
+    Component | Configure Palette - indexes of its sheets in their order (Experts is 8) }
   EnvOptionsInspectorPage = 2;
   EnvOptionsPalettePage = 3;
   EnvOptionsExplorerPage = 5;
-  EnvOptionsComponentsPage = 8;
-  EnvOptionsMetricsPage = 9;          { the Metrics view's Options }
+  EnvOptionsComponentsPage = 9;
+  EnvOptionsMetricsPage = 10;         { the Metrics view's Options }
   DebuggerOptionsEventLogPage = 1;     { Debugger Options: General, Event Log, ... }
   { no desktop: the first entry of Select debug desktop's and the Desktops dialog's debug desktop,
     and what the title bar's desktops box shows without a current one. A desktop may have this

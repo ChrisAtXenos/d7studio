@@ -1982,6 +1982,7 @@ type
     procedure DropVerbs;
     procedure DesVerbExecute(Sender: TObject);
     procedure CompBarAdd(Sender: TObject; Cls: TComponentClass; var Done: Boolean);
+    procedure CompBarCanAdd(Sender: TObject; var Allowed: Boolean);
     procedure CompBarStatus(Sender: TObject);
     procedure CompBarCanDrop(Sender: TObject; const ScreenPt: TPoint; var Accept: Boolean);
     procedure CompBarDrop(Sender: TObject; Cls: TComponentClass; const ScreenPt: TPoint; var Done: Boolean);
@@ -3793,6 +3794,8 @@ begin
   FCompBar := TSdComponentBar.Create(Self);
   WireViewMenu(FCompBar.CompPopup, FCompBar.MenuActions, ActViewMenu);
   FCompBar.pmComp5.Action := ComponentPaletteCommand;
+  FCompBar.pmCatPalette.Action := ComponentPaletteCommand;
+  FCompBar.OnCanAdd := CompBarCanAdd;
   FCompBar.OnAdd := CompBarAdd;
   FCompBar.OnChoose := ViewDblClick;
   FCompBar.OnCanDrop := CompBarCanDrop;
@@ -3818,7 +3821,7 @@ begin
   FCompPanel.FocusControl := FCompBar.List;
   FCompBar.List.PopupMenu := FCompBar.CompPopup;
   FCompPanel.PopupMenu := FCompBar.CompPopup;
-  { the filter typed into the list and the count at the view's foot }
+  { the count and the sort order at the view's foot }
   FCompPanel.ShowStatus := True;
   FCompBar.OnStatusChange := CompBarStatus;
   CompBarStatus(FCompBar);
@@ -4806,12 +4809,7 @@ begin
   FInspector.aOIExpand.Enabled := FInspector.Grid.SelectedRow >= 0;
   FInspector.aOICollapse.Enabled := FInspector.Grid.SelectedRow >= 0;
   if Sender = FInspector.InspPopup then InspViewMenu;
-  FCompBar.aCompAdd.Enabled := (FCompBar.SelectedClass <> nil) and (ActiveDesigner <> nil);
-  FCompBar.aCompShowCategory.Enabled := FCompBar.SelectedClass <> nil;
-  FCompBar.aCompSortName.Checked := FCompBar.SortMode = csName;
-  FCompBar.aCompSortRecent.Checked := FCompBar.SortMode = csRecentlyUsed;
-  FCompBar.aCompSortMost.Checked := FCompBar.SortMode = csMostUsed;
-  FCompBar.aCompSortPalette.Checked := FCompBar.SortMode = csPaletteOrder;
+  if Sender = FCompBar.CompPopup then FCompBar.MenuOpening;
 end;
 
 
@@ -4910,13 +4908,27 @@ begin
   else if Sender = FInspector.aOIProperties then ShowOptions(osEnvironment, EnvOptionsInspectorPage)
   else if Sender = FCompBar.aCompAdd then FCompBar.AddSelected
   else if Sender = FCompBar.aCompProperties then ShowOptions(osEnvironment, EnvOptionsComponentsPage)
-  else if (Sender = FCompBar.aCompSortName) or (Sender = FCompBar.aCompSortRecent) or (Sender = FCompBar.aCompSortMost) or (Sender = FCompBar.aCompSortPalette) then
+  else if FCompBar.Switch(Sender) then
   begin
-    { Component Bar's sort buttons: the view's order, kept with the options }
-    EnvOptions.CompSort := TAction(Sender).Tag;
+    { the view's switches are options of Environment Options | Components: kept with them }
+    EnvOptions.CompSort := Ord(FCompBar.SortMode);
+    EnvOptions.CompMatchAnywhere := FCompBar.MatchAnywhere;
+    EnvOptions.CompToolBar := FCompBar.ToolBar;
+    EnvOptions.CompLetterBar := FCompBar.LetterBar;
+    EnvOptions.CompLettersLeft := FCompBar.LettersLeft;
     EnvOptions.Save;
-    FCompBar.SortMode := TSdCompSort(EnvOptions.CompSort);
   end
+  else if Sender = FCompBar.aCompResetUsage then
+  begin
+    if MessageBox(Handle, 'Reset the usage statistics of the components?', AppTitle,
+      MB_YESNO or MB_ICONQUESTION) = IDYES then
+    begin
+      FCompBar.ResetUsage;
+      Settings.WriteString(CompSection, 'Used', '');
+    end;
+  end
+  else if Sender = FCompBar.aCompPrevCategory then FCompBar.StepCategory(-1)
+  else if Sender = FCompBar.aCompNextCategory then FCompBar.StepCategory(1)
   else if Sender = FCompBar.aCompShowCategory then FCompBar.ShowCategory(FCompBar.SelectedCategory)
   else if Sender = FCompBar.aCompAll then FCompBar.ShowCategory('');
 end;
@@ -7134,12 +7146,6 @@ begin
       WideChangeFileExt(WideFileName(DisplayPath(FProject.FileName)), '') + Copy(S, Length(AppTitle + ' - ' + FProject.Name) + 1, MaxInt));
 end;
 
-{ a file name as a menu caption: its "&" is no access key }
-function NoAccel(const S: string): string;
-begin
-  Result := StringReplace(S, '&', '&&', [rfReplaceAll]);
-end;
-
 { the Watch List's Move Watch To Group: the other groups, an action each (WatchGroupActions; Tag
   the group), made when its menu opens - as Delphi's WatchMenuPopup does }
 procedure TMainForm.WatchGroupMenu;
@@ -7154,7 +7160,7 @@ begin
     FDebug.GetWatchGroups(L);
     for I := 0 to L.Count - 1 do
       if I <> FDebug.WatchGroup then
-        NewActionItem(FWatchView.pmWatch16, NewAction(WatchGroupActions, NoAccel(L[I]), L[I], I, WatchMoveExecute));
+        NewActionItem(FWatchView.pmWatch16, NewAction(WatchGroupActions, UINoAccel(L[I]), L[I], I, WatchMoveExecute));
   finally
     L.Free;
   end;
@@ -7185,7 +7191,7 @@ begin
     FInspector.Grid.ViewCategories(L);
     for I := 0 to L.Count - 1 do
     begin
-      A := NewAction(InspCategoryActions, NoAccel(L[I]),
+      A := NewAction(InspCategoryActions, UINoAccel(L[I]),
         'Show or hide the properties of the category (Ctrl: only these, Ctrl+Shift: all others)', 0,
         InspCategoryExecute);
       A.Category := L[I];
@@ -7244,11 +7250,11 @@ begin
   try
     GetRecent('RecentProjects', L);
     for I := 0 to L.Count - 1 do
-      Add(NewAction(ReopenActions, Format('&%d %s', [I, NoAccel(L[I])]), L[I], 0, ReopenExecute));
+      Add(NewAction(ReopenActions, Format('&%d %s', [I, UINoAccel(L[I])]), L[I], 0, ReopenExecute));
     if L.Count > 0 then Add(nil);
     GetRecent('RecentFiles', L);
     for I := 0 to L.Count - 1 do
-      Add(NewAction(ReopenActions, Format('&%s %s', [Chr(Ord('A') + I), NoAccel(L[I])]), L[I], 0, ReopenExecute));
+      Add(NewAction(ReopenActions, Format('&%s %s', [Chr(Ord('A') + I), UINoAccel(L[I])]), L[I], 0, ReopenExecute));
   finally
     L.Free;
   end;
@@ -7427,7 +7433,7 @@ begin
   if Menu = WindowsMenu then Base := Menu.IndexOf(miTabsLine) + 1 else Base := 0;
   L := TStringList.Create;
   try
-    for I := 0 to FDocs.Count - 1 do L.AddObject(NoAccel(DocTitle(TWinControl(FDocs[I]))), TObject(I));
+    for I := 0 to FDocs.Count - 1 do L.AddObject(UINoAccel(DocTitle(TWinControl(FDocs[I]))), TObject(I));
     if Sorted then L.Sort;
     for I := 0 to L.Count - 1 do
     begin
@@ -7449,12 +7455,12 @@ begin
   begin
     P := FDock.Panels[I];
     if P.Visible and (P.Group <> nil) and P.Group.Floating and (P.Group.Active = P) then
-      AddFloat(P, NoAccel(P.Title));
+      AddFloat(P, UINoAccel(P.Title));
   end;
   for I := 0 to FDesignWindows.Count - 1 do
   begin
     F := FDesignWindows.Form(I);
-    if F.Visible then AddFloat(F, NoAccel(F.Caption));
+    if F.Visible then AddFloat(F, UINoAccel(F.Caption));
   end;
   if Base = K then AddOwnItem('(no windows)').Enabled := False;
 end;
@@ -8535,7 +8541,7 @@ begin
     end;
   end;
   for I := 0 to FQuickFixes.Count - 1 do
-    NewActionItem(Menu, NewAction(QuickFixActions, NoAccel(TQuickFix(FQuickFixes[I]).Caption), '', I, QuickFixExecute));
+    NewActionItem(Menu, NewAction(QuickFixActions, UINoAccel(TQuickFix(FQuickFixes[I]).Caption), '', I, QuickFixExecute));
   if FQuickFixes.Count = 0 then NewNoteItem(Menu, QuickFixActions, 'No quick fix for this error', QuickFixExecute);
 end;
 
@@ -8638,14 +8644,14 @@ begin
     P := TCIPlace(FLensPlaces[I]);
     if (Captions <> nil) and (I < Captions.Count) then
     begin
-      A := NewAction(LensActions, NoAccel(Captions[I]), P.FileName, I, LensPlaceExecute);
+      A := NewAction(LensActions, UINoAccel(Captions[I]), P.FileName, I, LensPlaceExecute);
       A.ImageIndex := Integer(Captions.Objects[I]);
     end
     else
     begin
       S := Trim(StringReplace(P.LineText, #9, ' ', [rfReplaceAll]));
       if Length(S) > 80 then S := Copy(S, 1, 77) + '...';
-      A := NewAction(LensActions, NoAccel(Format('%s(%d): %s', [ExtractFileName(P.FileName), P.Line, S])), P.FileName,
+      A := NewAction(LensActions, UINoAccel(Format('%s(%d): %s', [ExtractFileName(P.FileName), P.Line, S])), P.FileName,
         I, LensPlaceExecute);
       A.ImageIndex := IconIndex(iiGotoLine);     // a place, as the Browser's References show one
     end;
@@ -9564,14 +9570,18 @@ begin
 end;
 
 { the focus moved: the dock's captions show where it is }
-{ Environment Options | Components: the view's look, Component Bar's sort order, filter reset,
-  list colour and the shortcut of View | Components }
+{ Environment Options | Components: the view's look, its tool bar and letter bar, Component Bar's sort
+  order, filter mode, filter reset, list colour and the shortcut of View | Components }
 procedure TMainForm.ApplyCompBarOptions;
 begin
   FCompBar.Classic := EnvOptions.CompClassic;
   FCompBar.HideCategory := EnvOptions.CompHideCategory;
   if (EnvOptions.CompSort >= Ord(Low(TSdCompSort))) and (EnvOptions.CompSort <= Ord(High(TSdCompSort))) then
     FCompBar.SortMode := TSdCompSort(EnvOptions.CompSort);
+  FCompBar.MatchAnywhere := EnvOptions.CompMatchAnywhere;
+  FCompBar.ToolBar := EnvOptions.CompToolBar;
+  FCompBar.LetterBar := EnvOptions.CompLetterBar;
+  FCompBar.LettersLeft := EnvOptions.CompLettersLeft;
   FCompBar.ResetDelay := EnvOptions.CompResetDelay;
   FCompBar.ListColor := EnvOptions.CompColor;
   aViewComponents.ShortCut := EnvOptions.CompHotkey;
@@ -10257,7 +10267,7 @@ begin
     DesktopNames(L);
     for I := 0 to L.Count - 1 do
     begin
-      A := NewAction(DesktopActions, NoAccel(L[I]), L[I], I, DesktopExecute);
+      A := NewAction(DesktopActions, UINoAccel(L[I]), L[I], I, DesktopExecute);
       A.Checked := SameText(L[I], FShownDesktop);
       NewActionItem(DesktopsMenu.Items, A);
     end;
@@ -13381,7 +13391,7 @@ var
 
   procedure Add(Index: Integer);
   begin
-    NewActionItem(Menu.Items, NewAction(HistoryActions, NoAccel(FHistory.Caption(Index)),
+    NewActionItem(Menu.Items, NewAction(HistoryActions, UINoAccel(FHistory.Caption(Index)),
       FHistory[Index].FileName, Index, HistoryExecute));
   end;
 
@@ -15029,6 +15039,12 @@ end;
 procedure TMainForm.CompBarStatus(Sender: TObject);
 begin
   if FCompPanel <> nil then FCompPanel.StatusText := FCompBar.StatusText;
+end;
+
+{ Add to Form can add: a form is being designed }
+procedure TMainForm.CompBarCanAdd(Sender: TObject; var Allowed: Boolean);
+begin
+  Allowed := ActiveDesigner <> nil;
 end;
 
 { the Components view: Enter or a double click adds the component (PlaceComponent), a drag

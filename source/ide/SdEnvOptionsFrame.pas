@@ -176,6 +176,9 @@ type
     gbCompView: TGroupBox;
     chkCompClassic: TCheckBox;
     chkCompCategories: TCheckBox;
+    chkCompToolBar: TCheckBox;
+    chkCompLetterBar: TCheckBox;
+    chkCompLettersLeft: TCheckBox;
     gbCompBar: TGroupBox;
     lblCompSort: TLabel;
     lblCompReset: TLabel;
@@ -187,6 +190,7 @@ type
     udCompReset: TUpDown;
     cbCompColor: TColorBox;
     hkComp: THotKey;
+    chkCompMatchAnywhere: TCheckBox;
     lblCompNote: TLabel;
     tsMetrics: TTabSheet;
     gbMetricList: TGroupBox;
@@ -514,6 +518,10 @@ begin
   udCompReset.Position := E.CompResetDelay;
   cbCompColor.Selected := E.CompColor;
   hkComp.HotKey := E.CompHotkey;
+  chkCompToolBar.Checked := E.CompToolBar;
+  chkCompLetterBar.Checked := E.CompLetterBar;
+  chkCompLettersLeft.Checked := E.CompLettersLeft;
+  chkCompMatchAnywhere.Checked := E.CompMatchAnywhere;
   { Metrics }
   FMetrics := E.Metrics;
   FillMetrics;
@@ -620,6 +628,10 @@ begin
   E.CompResetDelay := udCompReset.Position;
   E.CompColor := cbCompColor.Selected;
   E.CompHotkey := hkComp.HotKey;
+  E.CompToolBar := chkCompToolBar.Checked;
+  E.CompLetterBar := chkCompLetterBar.Checked;
+  E.CompLettersLeft := chkCompLettersLeft.Checked;
+  E.CompMatchAnywhere := chkCompMatchAnywhere.Checked;
   for I := 0 to lvMetrics.Items.Count - 1 do
     FMetrics[TMetricId(lvMetrics.Items[I].Data)].On := lvMetrics.Items[I].Checked;
   E.Metrics := FMetrics;

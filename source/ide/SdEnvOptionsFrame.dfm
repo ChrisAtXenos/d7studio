@@ -1366,7 +1366,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       TabVisible = False
       object lblCompNote: TLabel
         Left = 9
-        Top = 237
+        Top = 329
         Width = 620
         Height = 30
         AutoSize = False
@@ -1380,7 +1380,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 9
         Top = 9
         Width = 620
-        Height = 65
+        Height = 125
         Caption = ' Components view '
         TabOrder = 0
         object chkCompClassic: TCheckBox
@@ -1399,12 +1399,36 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Caption = 'Show the c&ategory under each name'
           TabOrder = 1
         end
+        object chkCompToolBar: TCheckBox
+          Left = 9
+          Top = 58
+          Width = 593
+          Height = 19
+          Caption = 'Show the &tool bar'
+          TabOrder = 2
+        end
+        object chkCompLetterBar: TCheckBox
+          Left = 9
+          Top = 78
+          Width = 593
+          Height = 19
+          Caption = 'Show the &letter bar'
+          TabOrder = 3
+        end
+        object chkCompLettersLeft: TCheckBox
+          Left = 9
+          Top = 98
+          Width = 593
+          Height = 19
+          Caption = 'Letter bar on the left s&ide'
+          TabOrder = 4
+        end
       end
       object gbCompBar: TGroupBox
         Left = 9
-        Top = 80
+        Top = 140
         Width = 620
-        Height = 148
+        Height = 180
         Caption = ' Component Bar '
         TabOrder = 1
         object lblCompSort: TLabel
@@ -1495,6 +1519,14 @@ object EnvOptionsFrame: TEnvOptionsFrame
           InvalidKeys = [hcNone]
           Modifiers = []
           TabOrder = 4
+        end
+        object chkCompMatchAnywhere: TCheckBox
+          Left = 9
+          Top = 150
+          Width = 593
+          Height = 19
+          Caption = '&Match the filter anywhere in the names (off: at their start)'
+          TabOrder = 5
         end
       end
     end

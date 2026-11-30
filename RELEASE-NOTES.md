@@ -11,6 +11,32 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.1.0.3] - 2026-11-30
+
+### Added
+
+- **IDE**: The Components view has the commands of the Component Bar expert on a tool bar of its own (shown from its
+  menu's *Tool Bar* or Environment Options): the four sort orders, *Match Anywhere* (off: the filter keeps only the
+  names that begin with it), *Letter Bar*, *Properties* and *Reset Usage Statistics...* (no component counts as used
+  any more). A letter bar beside the list - the letters the components' names begin with, at its left or, from its
+  menu, at its right; it scrolls when the view is too short for it - shows the components whose names begin with the
+  letter clicked; a second click shows them all again. Ctrl+Enter jumps to the selected component's category.
+
+### Changed
+
+- **IDE**: The Components view looks and works as the Component Bar expert: one frame holds its tool bar, a bold header
+  in place of the category box - *All Components*, the category, or the filter typed - whose click lists the
+  categories, with buttons for the previous and the next one, and the list. Typing a filter searches every category,
+  and choosing a category clears the filter. Its menu names the selected component and its category (*Add TButton to
+  Form*, *Jump to Category: Standard*), and the status line shows the count and the order.
+
+### Fixed
+
+- **IDE**: *Properties* of the Components view and *Options* of the Metrics view open their own page of Environment
+  Options again, not the one before it. In the Components view a name too long for the list ends in an ellipsis in the
+  classic look too, also after the view is made narrower or wider, and in the current look a component added from the
+  view shows in bold at once.
+
 ## [1.1.0.2] - 2026-11-30
 
 ### Added
@@ -807,7 +833,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.2...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.3...HEAD
+[1.1.0.3]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.2...v1.1.0.3
 [1.1.0.2]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.1...v1.1.0.2
 [1.1.0.1]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.0...v1.1.0.1
 [1.1.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.3...v1.1.0.0

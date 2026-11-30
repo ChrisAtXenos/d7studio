@@ -227,6 +227,10 @@ function UINonClientFont(Which: TUINonClientFont; var LF: TLogFont): Boolean;
 function UIDragStarted(const From, P: TPoint): Boolean;
 function UICaptureLost(C: TWinControl; const Message: TMessage): Boolean;     // WM_CAPTURECHANGED
 function UIPressEscape(C: TWinControl; const Message: TWMKey): Boolean;       // CN_KEYDOWN
+{ WM_MOUSELEAVE to Wnd once the pointer leaves its client area or enters a child of it: a control that marks
+  what lies under the pointer takes the mark away then (TrackMouseEvent, TME_LEAVE: once - call it again
+  after each WM_MOUSELEAVE) }
+procedure UITrackMouseLeave(Wnd: HWND);
 { the whole wheel notches of a WM_MOUSEWHEEL delta, times PerNotch; the rest stays in Acc for the
   next message (a touch pad sends parts of a notch); a turn the other way drops it }
 function UIWheelSteps(var Acc: Integer; WheelDelta, PerNotch: Integer): Integer;
@@ -478,6 +482,8 @@ function UIBarColor: TColor;
   item whose caption cannot hold it (a Reopen entry outside the code page), '' for its caption. }
 procedure UIModernMenus(Form: TCustomForm);
 procedure UIOwnerDrawMenus(Owner: TComponent);
+{ S as a menu item's caption, its "&" shown and no access key (a file's, a category's name) }
+function UINoAccel(const S: string): string;
 procedure UIModernToolBar(Bar: TToolBar);
 { The tool bar of a view of the dock (TSdDockPanel.ToolBar gives it): flat buttons with their icons
   only in one row, the hints shown, as high as its buttons and two pixels more - on a ground of its
@@ -1014,6 +1020,17 @@ end;
 function UIPressEscape(C: TWinControl; const Message: TWMKey): Boolean;
 begin
   Result := (Message.CharCode = VK_ESCAPE) and C.HandleAllocated and (GetCapture = C.Handle);
+end;
+
+procedure UITrackMouseLeave(Wnd: HWND);
+var
+  T: Windows.TTrackMouseEvent;          // CommCtrl declares one too
+begin
+  T.cbSize := SizeOf(T);
+  T.dwFlags := TME_LEAVE;
+  T.hwndTrack := Wnd;
+  T.dwHoverTime := 0;
+  TrackMouseEvent(T);
 end;
 
 function UIWheelSteps(var Acc: Integer; WheelDelta, PerNotch: Integer): Integer;
@@ -4833,6 +4850,11 @@ begin
         of the first item makes them again. }
       if M.Items.Count > 0 then TMenuItemAccess(M.Items[0]).MenuChanged(True);
     end;
+end;
+
+function UINoAccel(const S: string): string;
+begin
+  Result := StringReplace(S, '&', '&&', [rfReplaceAll]);
 end;
 
 procedure UIModernMenus(Form: TCustomForm);

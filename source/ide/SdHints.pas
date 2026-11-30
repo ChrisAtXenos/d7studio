@@ -1301,15 +1301,9 @@ begin
 end;
 
 procedure TSdValueTip.WMMouseMove(var Message: TWMMouseMove);
-var
-  T: TTrackMouseEvent;
 begin
   SetHotRow(RowAt(Message.YPos));
-  T.cbSize := SizeOf(T);
-  T.dwFlags := TME_LEAVE;
-  T.hwndTrack := Handle;
-  T.dwHoverTime := 0;
-  TrackMouseEvent(T);
+  UITrackMouseLeave(Handle);
 end;
 
 procedure TSdValueTip.WMMouseLeave(var Message: TMessage);

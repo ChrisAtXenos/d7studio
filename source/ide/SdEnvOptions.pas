@@ -79,6 +79,8 @@ type
     { Components (D7 Studio's view of the palette; kept in [Components] as before) }
     CompClassic, CompHideCategory: Boolean;
     CompSort: Integer;                  // SdCompBar.TSdCompSort (Component Bar's sort modes)
+    CompMatchAnywhere: Boolean;         // the filter keeps names that hold it further on (Component Bar's Extended)
+    CompToolBar, CompLetterBar, CompLettersLeft: Boolean;  // the view's tool bar, its letter bar, that at the list's left
     CompResetDelay: Integer;            // seconds after which typing in the list starts a new filter
     CompColor: TColor;                  // the list's colour (clDefault: the look's)
     CompHotkey: Word;                   // the shortcut of View | Components (0: none)
@@ -472,6 +474,10 @@ begin
       OptFlag('Classic', CompClassic),
       OptFlag('HideCategory', CompHideCategory),
       OptInt('Sort', CompSort),
+      OptFlag('MatchAnywhere', CompMatchAnywhere),
+      OptFlag('LetterBar', CompLetterBar),
+      OptFlag('LettersLeft', CompLettersLeft),
+      OptFlag('ToolBar', CompToolBar),
       OptInt('ResetDelay', CompResetDelay),
       OptColor('Color', CompColor)]);
 end;
@@ -540,6 +546,10 @@ begin
   CompClassic := True;
   CompHideCategory := False;
   CompSort := 0;
+  CompMatchAnywhere := True;
+  CompLetterBar := True;
+  CompLettersLeft := True;
+  CompToolBar := False;
   CompResetDelay := 2;
   CompColor := clDefault;
   ReadOptions(EnvTable(Self), Settings, Sec, []);

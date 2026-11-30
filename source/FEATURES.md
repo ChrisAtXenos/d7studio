@@ -75,12 +75,17 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   is loading.
 - **The window's place** is kept at every close and restored, on its monitor.
 - **The Components view in place of the palette.** _View ▸ Components_ lists the installed
-  components of one palette page, or of all. Type in the list to filter it (`*` and `?` for a mask;
-  Backspace takes a letter back, Esc clears it); the status line below the list shows the filter
-  and how many components it leaves. Enter or a
-  double click puts the chosen component on the form; drag it to drop it where you want it.
-  _Tools ▸ Environment Options ▸ Components_ chooses Delphi 7's tiles or icons beside the names,
-  the order (by name, last used, most used or palette order) and a shortcut key for the view.
+  components of one palette page, or of all, as the Component Bar expert does. Its bold header shows the page
+  (_All Components_, or the filter you type): click it for the list of pages, or step through them with the arrows
+  beside it (Shift+Up / Shift+Down). Type in the list to filter it over every page (`*` and `?` for a mask;
+  Backspace takes a letter back, Esc clears it), or click a letter of the letter bar beside the list for the
+  components that begin with it. Its tool bar (_Tool Bar_ in its menu shows it) sorts the list by name, last used, most used or palette order, filters
+  by the names' start or anywhere in them (_Match Anywhere_), shows or hides the letter bar, opens its options
+  and resets the usage statistics. The status line below the
+  list shows how many components it holds and their order. Enter or a
+  double click puts the chosen component on the form; drag it to drop it where you want it; Ctrl+Enter shows its
+  page. _Tools ▸ Environment Options ▸ Components_ chooses Delphi 7's tiles or icons beside the names,
+  the order and a shortcut key for the view.
 - **IDE Insight** (_View ▸ IDE Insight_, Ctrl+.): type part of a name and one list finds it among the menu
   commands (with their menu and shortcut; experts' commands too), the commands of the code editor's right-click menu
   and of the bar at the top of the code editor, the form designer and the _Diagram_ and _History_ tabs, the open,

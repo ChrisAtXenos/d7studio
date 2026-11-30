@@ -127,7 +127,9 @@ type
       ancestor's and of one that descendants override }
     iiTypeHierarchy, iiOverriding, iiOverridden,
     { View | Bookmarks and its view's Toggle Bookmark }
-    iiBookmarks, iiBookmarkToggle);
+    iiBookmarks, iiBookmarkToggle,
+    { the Components view's tool bar: Most Used First, In Palette Order, Reset Usage Statistics, Letter Bar }
+    iiSortUsage, iiSortPalette, iiResetUsage, iiLetterBar);
 
 const
   { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items.
